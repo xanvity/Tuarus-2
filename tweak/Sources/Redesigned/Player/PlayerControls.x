@@ -419,12 +419,15 @@ static void appleMusicArrangeControls(UIView *host) {
     // layout callback, especially while replacing track metadata after a skip. Re-anchor
     // the overlay star on the next main-queue pass so it follows the Add to Library button.
     __weak UIView *weakHost = host;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        UIView *currentHost = weakHost;
-        if (!currentHost.window) return;
-        [SGRowIn(currentHost) layoutIfNeeded];
-        appleMusicFavoriteStar(currentHost);
-    });
+    for (NSNumber *delay in @[@0.0, @0.12, @0.35]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            UIView *currentHost = weakHost;
+            if (!currentHost.window || SGAppearanceModeStored() != SGAppearanceModeAppleMusic) return;
+            [currentHost layoutIfNeeded];
+            [SGRowIn(currentHost) layoutIfNeeded];
+            appleMusicFavoriteStar(currentHost);
+        });
+    }
 }
 %end
 
