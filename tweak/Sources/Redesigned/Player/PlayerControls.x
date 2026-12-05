@@ -297,6 +297,49 @@ static void suppressToggleVisuals(UIView *root, SGRGlyphView *glyph) {
     }
 }
 
+static NSInteger appleMusicRepeatMode(SPTPlayerState *state) {
+    SPTPlayerOptions *options = state.options;
+    if (!options) return 0;
+    return options.repeatingTrack ? 2 : (options.repeatingContext ? 1 : 0);
+}
+
+static BOOL appleMusicShuffleActive(SPTPlayerState *state) {
+    return state.options && state.options.shufflingContext;
+}
+
+static UIColor *appleMusicToggleTint(BOOL active) {
+    return active ? (SGRAccentColor() ?: SGRPrimary()) : SGRSecondary();
+}
+
+static void refreshAppleMusicToggleState(UIView *host) {
+    if (SGAppearanceModeStored() != SGAppearanceModeAppleMusic || !host) return;
+    SPTPlayerState *state = SGPlayerState();
+    UIView *shuffle = SGRFindByIdentifier(host, @"Components.UI.ShuffleButton", &kShuffleKey);
+    UIView *repeat = SGRFindByIdentifier(host, @"Nowplaying-RepeatButton", &kRepeatKey);
+    SGRGlyphView *shuffleGlyph = shuffle ? objc_getAssociatedObject(shuffle, &kGlyphKey) : nil;
+    SGRGlyphView *repeatGlyph = repeat ? objc_getAssociatedObject(repeat, &kGlyphKey) : nil;
+    if (shuffleGlyph) shuffleGlyph.tintColor = appleMusicToggleTint(appleMusicShuffleActive(state));
+    if (repeatGlyph) repeatGlyph.tintColor = appleMusicToggleTint(appleMusicRepeatMode(state) != 0);
+}
+
+static void scheduleAppleMusicControlLayout(UIView *host) {
+    if (!host) return;
+    __weak UIView *weakHost = host;
+    for (NSTimeInterval delay in @[@0.0, @0.12, @0.35, @0.7]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            UIView *current = weakHost;
+            if (!current || !current.window || SGAppearanceModeStored() != SGAppearanceModeAppleMusic) return;
+            [current layoutIfNeeded];
+            [SGRowIn(current) layoutIfNeeded];
+            appleMusicArrangeControls(current);
+            refreshAppleMusicToggleState(current);
+            skipGlyph(current, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, @"backward.fill");
+            skipGlyph(current, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.fill");
+            playGlyph(current);
+        });
+    }
+}
+
 static char kToggleLayoutKey;
 
 static void appleMusicToggleGlyph(UIView *host, NSString *identifier, const void *key, NSString *symbol) {
@@ -315,7 +358,7 @@ static void appleMusicToggleGlyph(UIView *host, NSString *identifier, const void
     }
 
     // Keep Spotify's original control and its tap target intact.
-    glyph.tintColor = appleMusicControlSelected(button) ? (SGRAccentColor() ?: SGRPrimary()) : SGRSecondary();
+    refreshAppleMusicToggleState(host);
     keepOnTop(glyph, button);
 }
 
@@ -396,6 +439,8 @@ static void appleMusicArrangeControls(UIView *host) {
     appleMusicToggleGlyph(host, @"Nowplaying-RepeatButton", &kRepeatKey, @"repeat");
     playGlyph(host);
     appleMusicArrangeControls(host);
+    refreshAppleMusicToggleState(host);
+    scheduleAppleMusicControlLayout(host);
 }
 %end
 
@@ -435,6 +480,11 @@ static void resetSeekHoldOnTrackChange(SPTPlayerState *state) {
         sg_hasTappedState = NO;
     }
     syncPlayGlyph(YES, YES);
+    UIView *host = sg_controlsHost;
+    if (host) {
+        refreshAppleMusicToggleState(host);
+        scheduleAppleMusicControlLayout(host);
+    }
 }
 
 @end
