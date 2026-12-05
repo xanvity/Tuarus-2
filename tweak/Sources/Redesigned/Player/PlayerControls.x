@@ -297,6 +297,8 @@ static void suppressToggleVisuals(UIView *root, SGRGlyphView *glyph) {
     }
 }
 
+static void appleMusicArrangeControls(UIView *host);
+
 static NSInteger appleMusicRepeatMode(SPTPlayerState *state) {
     SPTPlayerOptions *options = state.options;
     if (!options) return 0;
@@ -325,8 +327,8 @@ static void refreshAppleMusicToggleState(UIView *host) {
 static void scheduleAppleMusicControlLayout(UIView *host) {
     if (!host) return;
     __weak UIView *weakHost = host;
-    for (NSTimeInterval delay in @[@0.0, @0.12, @0.35, @0.7]) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    for (NSNumber *delay in @[@0.0, @0.12, @0.35, @0.7]) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             UIView *current = weakHost;
             if (!current || !current.window || SGAppearanceModeStored() != SGAppearanceModeAppleMusic) return;
             [current layoutIfNeeded];
