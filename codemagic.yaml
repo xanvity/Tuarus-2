@@ -7,54 +7,93 @@ workflows:
       xcode: 26.5
       vars:
         THEOS: $CM_BUILD_DIR/theos
+    cache:
+      cache_paths:
+        - $CM_BUILD_DIR/theos
+        - $CM_BUILD_DIR/vendor/llama.cpp
+        - $CM_BUILD_DIR/vendor/nova
+        - $HOME/Library/Caches/Homebrew
     scripts:
-      - name: Clone Theos and Submodules
+      - name: Restore or Update Theos
         script: |
-          git clone --recursive https://github.com/theos/theos.git $THEOS
-      - name: Install Build Tools
+          set -euo pipefail
+          if [ ! -d "$THEOS/.git" ]; then
+            rm -rf "$THEOS"
+            git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          else
+            git -C "$THEOS" pull --ff-only
+            git -C "$THEOS" submodule update --init --recursive
+          fi
+      - name: Install Missing Build Tools
         script: |
-          brew install make dpkg ldid zip
+          set -euo pipefail
+          missing=()
+          command -v gmake >/dev/null 2>&1 || missing+=(make)
+          command -v dpkg-deb >/dev/null 2>&1 || missing+=(dpkg)
+          command -v ldid >/dev/null 2>&1 || missing+=(ldid)
+          command -v zip >/dev/null 2>&1 || missing+=(zip)
+          command -v cmake >/dev/null 2>&1 || missing+=(cmake)
+          if [ "${#missing[@]}" -gt 0 ]; then
+            brew install "${missing[@]}"
+          else
+            echo "All required build tools are already installed."
+          fi
       - name: Download Decrypted IPA
         script: |
-          curl -Lo decrypted.ipa https://files.catbox.moe/qa5eyg.ipa
+          set -euo pipefail
+          curl -fL --retry 3 --retry-delay 2 -o decrypted.ipa https://files.catbox.moe/qa5eyg.ipa
+          test -s decrypted.ipa
       - name: Generate Flag Table
         script: |
           set -euo pipefail
           python3 scripts/extract-flags.py decrypted.ipa
           grep -q '^const SGFlagDef SGFlagTable\[\] = {' tweak/Sources/Shared/Flags/SGFlagList.m
           grep -q '^const NSUInteger SGFlagCount =' tweak/Sources/Shared/Flags/SGFlagList.m
-      - name: Build NOVA llama.cpp static engine
+      - name: Restore or Build NOVA llama.cpp Engine
         script: |
           set -euo pipefail
-          brew install cmake
-          mkdir -p vendor
-          git clone --depth 1 --recursive https://github.com/ggml-org/llama.cpp.git vendor/llama.cpp
-          cd vendor/llama.cpp
-          chmod +x build-xcframework.sh
-          ./build-xcframework.sh ios-device
-          test -d build-ios-device/framework/llama.framework/Headers
-          mkdir -p "$CM_BUILD_DIR/vendor/nova/include"
-          libs=(
-            build-ios-device/src/Release-iphoneos/libllama.a
-            build-ios-device/ggml/src/Release-iphoneos/libggml.a
-            build-ios-device/ggml/src/Release-iphoneos/libggml-base.a
-            build-ios-device/ggml/src/Release-iphoneos/libggml-cpu.a
-            build-ios-device/ggml/src/ggml-metal/Release-iphoneos/libggml-metal.a
-            build-ios-device/ggml/src/ggml-blas/Release-iphoneos/libggml-blas.a
-            build-ios-device/tools/mtmd/Release-iphoneos/libmtmd.a
-            build-ios-device/vendor/hash/Release-iphoneos/libvendor-hash.a
-          )
-          existing=()
-          for lib in "${libs[@]}"; do
-            if [ -f "$lib" ]; then existing+=("$lib"); fi
-          done
-          test "${#existing[@]}" -ge 5
-          xcrun libtool -static -o "$CM_BUILD_DIR/vendor/nova/libnova.a" "${existing[@]}"
-          cp -R build-ios-device/framework/llama.framework/Headers/. "$CM_BUILD_DIR/vendor/nova/include/"
-          test -s "$CM_BUILD_DIR/vendor/nova/libnova.a"
-      - name: Build Tweak (.deb)
-        script: |
-          env -u MAKELEVEL gmake -C tweak clean package
+          mkdir -p vendor/nova
+          LLAMA_URL="https://github.com/ggml-org/llama.cpp.git"
+          REMOTE_HEAD="$(git ls-remote "$LLAMA_URL" HEAD | awk 'NR == 1 { print $1 }')"
+          test -n "$REMOTE_HEAD"
+
+          CACHE_MARKER="vendor/nova/.llama-commit"
+          if [ -s vendor/nova/libnova.a ] \
+            && [ -d vendor/nova/include ] \
+            && [ -n "$(find vendor/nova/include -type f -print -quit)" ] \
+            && [ -f "$CACHE_MARKER" ] \
+            && [ "$(cat "$CACHE_MARKER")" = "$REMOTE_HEAD" ]; then
+            echo "NOVA engine cache hit for llama.cpp $REMOTE_HEAD; skipping native rebuild."
+          else
+            echo "NOVA engine cache miss or upstream changed; rebuilding."
+            rm -rf vendor/llama.cpp vendor/nova
+            mkdir -p vendor
+            git clone --depth 1 --recursive "$LLAMA_URL" vendor/llama.cpp
+            cd vendor/llama.cpp
+            chmod +x build-xcframework.sh
+            ./build-xcframework.sh ios-device
+            test -d build-ios-device/framework/llama.framework/Headers
+            mkdir -p "$CM_BUILD_DIR/vendor/nova/include"
+            libs=(
+              build-ios-device/src/Release-iphoneos/libllama.a
+              build-ios-device/ggml/src/Release-iphoneos/libggml.a
+              build-ios-device/ggml/src/Release-iphoneos/libggml-base.a
+              build-ios-device/ggml/src/Release-iphoneos/libggml-cpu.a
+              build-ios-device/ggml/src/ggml-metal/Release-iphoneos/libggml-metal.a
+              build-ios-device/ggml/src/ggml-blas/Release-iphoneos/libggml-blas.a
+              build-ios-device/tools/mtmd/Release-iphoneos/libmtmd.a
+              build-ios-device/vendor/hash/Release-iphoneos/libvendor-hash.a
+            )
+            existing=()
+            for lib in "${libs[@]}"; do
+              if [ -f "$lib" ]; then existing+=("$lib"); fi
+            done
+            test "${#existing[@]}" -ge 5
+            xcrun libtool -static -o "$CM_BUILD_DIR/vendor/nova/libnova.a" "${existing[@]}"
+            cp -R build-ios-device/framework/llama.framework/Headers/. "$CM_BUILD_DIR/vendor/nova/include/"
+            test -s "$CM_BUILD_DIR/vendor/nova/libnova.a"
+            printf '%s\n' "$(git -C "$CM_BUILD_DIR/vendor/llama.cpp" rev-parse HEAD)" > "$CM_BUILD_DIR/vendor/nova/.llama-commit"
+          fi
       - name: Build Merged IPA and Zip
         script: |
           set -euo pipefail
@@ -80,16 +119,27 @@ workflows:
     instance_type: mac_mini_m2
     environment:
       xcode: 26.5
+    cache:
+      cache_paths:
+        - $CM_BUILD_DIR/vendor/llama.cpp
+        - $CM_BUILD_DIR/out/NOVA_llama_static
+        - $HOME/Library/Caches/Homebrew
     scripts:
       - name: Install CMake
         script: |
           set -euo pipefail
-          brew install cmake
+          command -v cmake >/dev/null 2>&1 || brew install cmake
       - name: Download llama.cpp
         script: |
           set -euo pipefail
           mkdir -p vendor
-          git clone --depth 1 --recursive https://github.com/ggml-org/llama.cpp.git vendor/llama.cpp
+          if [ ! -d vendor/llama.cpp/.git ]; then
+            git clone --depth 1 --recursive https://github.com/ggml-org/llama.cpp.git vendor/llama.cpp
+          else
+            git -C vendor/llama.cpp fetch --depth 1 origin
+            git -C vendor/llama.cpp reset --hard origin/HEAD
+            git -C vendor/llama.cpp submodule update --init --recursive
+          fi
           git -C vendor/llama.cpp rev-parse HEAD
       - name: Build iOS device framework
         script: |
