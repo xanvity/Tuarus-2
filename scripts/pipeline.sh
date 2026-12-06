@@ -98,7 +98,12 @@ if ! xcrun -sdk iphoneos --find clang >/dev/null 2>&1; then
          TARGET_STRIP=strip TARGET_LIPO=lipo TARGET_CODESIGN_ALLOCATE=codesign_allocate TARGET_LIBTOOL=libtool
 fi
 # Theos builds its Swift support tools only at MAKELEVEL 0, and `make release` hands this script MAKELEVEL 1.
-env -u MAKELEVEL gmake -C "$ROOT/tweak" clean package >/dev/null
+if [ "${TAURUS_INCREMENTAL_BUILD:-0}" = "1" ]; then
+  echo "    using cached Theos objects for an incremental build"
+  env -u MAKELEVEL gmake -C "$ROOT/tweak" package >/dev/null
+else
+  env -u MAKELEVEL gmake -C "$ROOT/tweak" clean package >/dev/null
+fi
 TWEAK_DEB="$(ls -t "$ROOT"/tweak/packages/*.deb | head -1)"
 echo "    $TWEAK_DEB"
 
