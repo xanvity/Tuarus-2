@@ -66,6 +66,9 @@ static atomic_bool sg_laserAnalyzerReady;
 static atomic_uint_fast64_t sg_laserBPMBits;
 static atomic_uint_fast64_t sg_laserLastKick;
 static atomic_uint sg_laserKickIntensityBits;
+static atomic_uint_fast64_t sg_laserLastSnare;
+static atomic_uint sg_laserSnareIntensityBits;
+static atomic_uint sg_laserEnergyBits;
 static atomic_uint sg_laserTrackGeneration;
 static double sg_laserTicksPerSecond;
 static uint64_t sg_laserPreviousKick;
@@ -76,7 +79,10 @@ static double SGRLaserDoubleFromBits(uint64_t bits) { double value; memcpy(&valu
 
 static void SGRLaserEmit(const SGMusicEvent *event, void *context) {
     (void)context;
-    if (event->kind == SGMusicEventLevel) return;
+    uint32_t bits; memcpy(&bits, &event->intensity, sizeof(bits));
+    if (event->kind == SGMusicEventLevel) { atomic_store_explicit(&sg_laserEnergyBits, bits, memory_order_relaxed); return; }
+    if (event->kind == SGMusicEventSnare) { atomic_store_explicit(&sg_laserLastSnare, event->hostTime, memory_order_relaxed); atomic_store_explicit(&sg_laserSnareIntensityBits, bits, memory_order_relaxed); return; }
+    if (event->kind != SGMusicEventKick) return;
     if (sg_laserPreviousKick && event->hostTime > sg_laserPreviousKick) {
         double interval = (double)(event->hostTime - sg_laserPreviousKick) / sg_laserTicksPerSecond;
         if (interval >= 0.25 && interval <= 1.5) {
@@ -87,7 +93,6 @@ static void SGRLaserEmit(const SGMusicEvent *event, void *context) {
     }
     sg_laserPreviousKick = event->hostTime;
     atomic_store_explicit(&sg_laserLastKick, event->hostTime, memory_order_relaxed);
-    uint32_t bits; memcpy(&bits, &event->intensity, sizeof(bits));
     atomic_store_explicit(&sg_laserKickIntensityBits, bits, memory_order_relaxed);
 }
 
@@ -137,6 +142,11 @@ static NSDictionary *noActions(void) {
     CGFloat _laserRotation;
     CGFloat _laserHue;
     float _laserKickPulse;
+    NSUInteger _concertSection;
+    CFTimeInterval _concertSectionSince;
+    float _concertEnergy;
+    NSString *_concertPattern;
+    CFTimeInterval _concertPatternChangedAt;
 }
 
 static UIBlurEffect *blurEffect(void) {
@@ -177,6 +187,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     self.accessibilityElementsHidden = YES;
     _peak = kPeakFloor;
     _style = SGRVisCurrentStyle();
+    _concertPattern = @"Orbit";
     _content = [[UIView alloc] initWithFrame:frame];
     _backShape = [CAShapeLayer layer];
     _backFill = fill(_backShape);
@@ -262,6 +273,11 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _laserBuiltStyle = nil;
     _laserPathSize = CGSizeZero;
     _laserPathStageHeight = 0;
+    _concertSection = 0;
+    _concertSectionSince = CACurrentMediaTime();
+    _concertEnergy = 0;
+    _concertPattern = @"Orbit";
+    _concertPatternChangedAt = 0;
     _idle = NO;
     [self draw];
     [self updateMotion];
@@ -458,7 +474,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
             _last = 0;
         }
-        BOOL laserShow = [SGRPlayerLiveVisualsMode() isEqualToString:@"Laser Show"];
+        NSString *mode = SGRPlayerLiveVisualsMode();
+        BOOL laserShow = [mode isEqualToString:@"Laser Show"] || [mode isEqualToString:@"AI Concert"];
         // Ask for the display's highest native refresh rate. On 60 Hz iPhones this
         // resolves to 60; ProMotion devices can run at 120. Keep Laser Show out of
         // the idle/Reduce Motion throttles so its movement never intentionally slows.
@@ -518,17 +535,43 @@ static float ease(float value, float target, double dt, double up, double down) 
     _lastBass = bass;
     _pulseEnvelope = MAX(_pulseEnvelope * expf(-(float)dt / 0.19f), MIN(1.0f, bass * 0.42f + onset * 1.8f));
     if (_laserShowActive) {
+        NSString *liveMode = SGRPlayerLiveVisualsMode();
+        BOOL aiConcert = [liveMode isEqualToString:@"AI Concert"];
         double bpm = SGRLaserDoubleFromBits(atomic_load_explicit(&sg_laserBPMBits, memory_order_relaxed));
         if (bpm < 40 || bpm > 240) bpm = 120;
         double speed = MIN(2.0, MAX(0.55, bpm / 120.0));
-        _laserRotation += (CGFloat)(dt * (M_PI * 2.0 / 8.0) * speed);
+        uint32_t energyBits = atomic_load_explicit(&sg_laserEnergyBits, memory_order_relaxed);
+        float rawEnergy = 0; memcpy(&rawEnergy, &energyBits, sizeof(rawEnergy));
+        float energyTarget = MIN(1.0f, MAX(0.0f, rawEnergy / 0.35f));
+        _concertEnergy += (energyTarget - _concertEnergy) * (float)(1.0 - exp(-dt / (energyTarget > _concertEnergy ? 0.42 : 1.35)));
         uint64_t lastKick = atomic_load_explicit(&sg_laserLastKick, memory_order_relaxed);
         uint64_t nowTicks = mach_absolute_time();
         double age = (lastKick && nowTicks >= lastKick) ? (double)(nowTicks - lastKick) / sg_laserTicksPerSecond : 10.0;
         uint32_t intensityBits = atomic_load_explicit(&sg_laserKickIntensityBits, memory_order_relaxed);
         float intensity = 0; memcpy(&intensity, &intensityBits, sizeof(intensity));
         _laserKickPulse = intensity * expf((float)-age / 0.20f);
-        _laserHue = fmod(_laserHue + dt * 0.045 * speed, 1.0);
+        uint64_t lastSnare = atomic_load_explicit(&sg_laserLastSnare, memory_order_relaxed);
+        double snareAge = (lastSnare && nowTicks >= lastSnare) ? (double)(nowTicks - lastSnare) / sg_laserTicksPerSecond : 10.0;
+        uint32_t snareBits = atomic_load_explicit(&sg_laserSnareIntensityBits, memory_order_relaxed);
+        float snareIntensity = 0; memcpy(&snareIntensity, &snareBits, sizeof(snareIntensity));
+        float snarePulse = snareIntensity * expf((float)-snareAge / 0.16f);
+        CGFloat choreographySpeed = 1.0;
+        if (aiConcert) {
+            NSUInteger nextSection = _concertEnergy > 0.48f && (_laserKickPulse > 0.28f || snarePulse > 0.24f) ? 2
+                : (_concertEnergy > 0.22f ? 1 : (_concertSection == 2 && _concertEnergy < 0.15f ? 3 : 0));
+            if (nextSection != _concertSection && now - _concertSectionSince >= 3.0) {
+                _concertSection = nextSection;
+                _concertSectionSince = now;
+                _concertPattern = @[@"Orbit", @"Fan", @"Prism", @"Tunnel"][_concertSection];
+                _laserBuiltStyle = nil;
+                _concertPatternChangedAt = now;
+                [self rebuildLaserPathIfNeeded];
+            }
+            static const CGFloat sectionSpeeds[] = {0.78, 1.12, 1.48, 0.62};
+            choreographySpeed = sectionSpeeds[MIN(_concertSection, 3)];
+        }
+        _laserRotation += (CGFloat)(dt * (M_PI * 2.0 / 8.0) * speed * choreographySpeed);
+        _laserHue = fmod(_laserHue + dt * 0.045 * speed * (aiConcert ? choreographySpeed : 1.0), 1.0);
     }
     [self draw];
     BOOL idle = silent && self.settled && ![self nebulaDrifting];
@@ -659,7 +702,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
 
 - (void)rebuildLaserPathIfNeeded {
     CGSize size = self.bounds.size;
-    NSString *style = SGRLaserStyle();
+    NSString *style = [SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"] ? (_concertPattern ?: @"Orbit") : SGRLaserStyle();
     CGFloat stageHeight = MIN(size.height, _screenHeight > 0 ? _screenHeight : size.height);
     if (size.width <= 0 || size.height <= 0 ||
         (CGSizeEqualToSize(size, _laserPathSize) && fabs(stageHeight - _laserPathStageHeight) < 0.5 && [_laserBuiltStyle isEqualToString:style])) return;
@@ -759,7 +802,8 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     BOOL visualizerBackground = SGRPlayerVisualizerBackgroundSelected();
     NSString *liveMode = SGRPlayerLiveVisualsMode();
     BOOL flashing = [liveMode isEqualToString:@"Flashing Lights"] || [liveMode isEqualToString:@"Flashing Screen"];
-    BOOL laserShow = [liveMode isEqualToString:@"Laser Show"];
+    BOOL aiConcert = [liveMode isEqualToString:@"AI Concert"];
+    BOOL laserShow = [liveMode isEqualToString:@"Laser Show"] || aiConcert;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
 
@@ -819,8 +863,8 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     if (laserShow) {
         CGFloat energy = MIN(1.0, MAX(0.0, (_front[0] + _front[1] + _front[2] + _front[3]) * 0.25));
         CGFloat kick = MIN(1.0, MAX(0.0, _laserKickPulse));
-        CGFloat scale = 1.0 + kick * 0.13 + energy * 0.035;
-        NSString *animation = SGRLaserStyle();
+        CGFloat scale = 1.0 + kick * (aiConcert ? 0.18 : 0.13) + energy * 0.035;
+        NSString *animation = aiConcert ? (_concertPattern ?: @"Orbit") : SGRLaserStyle();
         CGFloat angle = _laserRotation;
         if ([animation isEqualToString:@"Prism"]) angle *= 0.72;
         else if ([animation isEqualToString:@"Fan"]) angle = sin(_laserRotation * 0.48) * 0.72;
@@ -828,8 +872,10 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         CATransform3D transform = CATransform3DMakeScale(scale, scale, 1);
         _laserShape.transform = CATransform3DRotate(transform, angle, 0, 0, 1);
         _laserShape.strokeColor = [UIColor colorWithHue:_laserHue saturation:0.96 brightness:1 alpha:1].CGColor;
-        _laserShape.lineWidth = 1.8 + kick * 1.5;
-        _laserShape.opacity = 0.72f + energy * 0.18f + kick * 0.10f;
+        _laserShape.lineWidth = 1.8 + kick * (aiConcert ? 2.0 : 1.5);
+        CGFloat transitionFade = aiConcert && _concertPatternChangedAt > 0
+            ? MIN(1.0, MAX(0.0, (CACurrentMediaTime() - _concertPatternChangedAt) / 0.28)) : 1.0;
+        _laserShape.opacity = (0.72f + energy * 0.18f + kick * 0.10f) * transitionFade;
     } else {
         _laserShape.opacity = 0;
     }
@@ -918,6 +964,11 @@ static void SGRVisualizerPrepareOutput(AudioUnit output) {
         sg_laserPreviousKick = 0;
         sg_laserBeatInterval = 0;
         atomic_store(&sg_laserBPMBits, SGRLaserDoubleBits(120.0));
+        atomic_store(&sg_laserLastKick, 0);
+        atomic_store(&sg_laserKickIntensityBits, 0);
+        atomic_store(&sg_laserLastSnare, 0);
+        atomic_store(&sg_laserSnareIntensityBits, 0);
+        atomic_store(&sg_laserEnergyBits, 0);
         atomic_store_explicit(&sg_laserAnalyzerReady, true, memory_order_release);
         atomic_store_explicit(&sg_visualizerOutputFormatValid, true, memory_order_release);
         SGRSpectrumPrepare();
@@ -943,6 +994,8 @@ static OSStatus SGRVisualizerRenderedOutput(void *context, AudioUnitRenderAction
             sg_laserBeatInterval = 0;
             atomic_store_explicit(&sg_laserBPMBits, SGRLaserDoubleBits(120.0), memory_order_relaxed);
             atomic_store_explicit(&sg_laserLastKick, 0, memory_order_relaxed);
+            atomic_store_explicit(&sg_laserLastSnare, 0, memory_order_relaxed);
+            atomic_store_explicit(&sg_laserEnergyBits, 0, memory_order_relaxed);
         }
         const AudioStreamBasicDescription *format = &sg_visualizerOutputFormat;
         BOOL split = (format->mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
