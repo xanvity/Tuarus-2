@@ -5,6 +5,7 @@
 #import <stdatomic.h>
 #import <mach/mach_time.h>
 #import <string.h>
+#import <math.h>
 #import "Shared/Haptics/SGMusicAnalyzer.h"
 #import "Shared/NOVA/NOVA.h"
 #import "Shared/Player/PlayerEvents.h"
@@ -337,6 +338,10 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     [self updateBlurOpacity];
     SGRObservePlayerTransition(self, ^(id owner) { [owner updateMotion]; }, ^(id owner) { [owner updateMotion]; });
     SGAddPlayerStateObserver(self);
+    if ([SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) {
+        SGNOVAStartSetup();
+        [self beginConcertPlanForCurrentTrack];
+    }
     [self artworkChanged];
     [self draw];
     return self;
@@ -512,6 +517,117 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
 }
 
 #pragma mark - moving
+
+- (void)scheduleConcertPlanRetry {
+    if (_concertPlanRetryScheduled || ![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
+    _concertPlanRetryScheduled = YES;
+    __weak SGRVisualiserView *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SGRVisualiserView *view = weakSelf;
+        if (!view) return;
+        view->_concertPlanRetryScheduled = NO;
+        if (![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
+        if (!SGNOVAEngineIsModelLoaded()) {
+            [view scheduleConcertPlanRetry];
+            return;
+        }
+        [view beginConcertPlanForCurrentTrack];
+    });
+}
+
+- (void)beginConcertPlanForCurrentTrack {
+    if (![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
+    SPTPlayerState *state = SGPlayerState();
+    NSString *uri = SGURIString(state.track.URI);
+    if (!uri.length || state.duration <= 0) return;
+    if (![_concertTimelineTrackURI isEqualToString:uri]) {
+        _concertTimelineTrackURI = [uri copy];
+        _concertTimeline = SGConcertFallbackPlan(uri, state.duration);
+        _concertCueIndex = NSNotFound;
+        _concertPlanPending = NO;
+        _concertPlanGeneration++;
+    }
+    if (_concertTimeline.count && [_concertTimelineTrackURI isEqualToString:uri] && _concertPlanPending) return;
+    NSString *cacheKey = [@"spotifyglass.taurus.aiConcert.plan." stringByAppendingString:uri];
+    NSString *cached = [NSUserDefaults.standardUserDefaults stringForKey:cacheKey];
+    NSArray *cachedPlan = cached.length ? SGConcertParsePlan(cached, state.duration) : nil;
+    if (cachedPlan.count >= 6) {
+        _concertTimeline = cachedPlan;
+        _concertPlanPending = NO;
+        [self applyConcertCueAtPosition:state.isPaused ? state.positionAsOfTimestamp : state.position duration:state.duration];
+        return;
+    }
+    if (!SGNOVAEngineIsModelLoaded()) {
+        _concertPlanPending = NO;
+        [self scheduleConcertPlanRetry];
+        return;
+    }
+    if (_concertPlanPending) return;
+    _concertPlanPending = YES;
+    NSUInteger generation = ++_concertPlanGeneration;
+    NSString *title = state.track.trackTitle.length ? state.track.trackTitle : @"Unknown track";
+    NSString *artist = state.track.artistName.length ? state.track.artistName : @"Unknown artist";
+    NSDictionary *metadata = [state.track.metadata isKindOfClass:NSDictionary.class] ? state.track.metadata : @{};
+    NSString *album = [metadata[@"album_title"] isKindOfClass:NSString.class] ? metadata[@"album_title"] : @"Unknown album";
+    double bpm = SGRLaserDoubleFromBits(atomic_load_explicit(&sg_laserBPMBits, memory_order_relaxed));
+    if (bpm < 40 || bpm > 240) bpm = 120;
+    double duration = state.duration;
+    NSString *formations = [SGConcertFormations() componentsJoinedByString:@", "];
+    NSString *prompt = [NSString stringWithFormat:
+        @"Create an original full-song laser-show cue sheet for a live arena concert. Track: %@. Artist: %@. Album: %@. Exact duration: %.1f seconds. Estimated tempo: %.0f BPM. Return ONLY valid compact JSON: {\"cues\":[{\"start\":0.0,\"section\":\"Intro\",\"formation\":\"Tunnel\",\"movement\":\"breathe\",\"speed\":0.7,\"hue\":0.52}]}. Make 12 to 20 cues distributed from 0.0 through 0.96 of the entire song; start is normalized playback fraction, not seconds. Plan a musical arc with intro, verses, builds, drops/choruses, breakdowns and outro where appropriate. Do not force sections that do not fit; infer a plausible arrangement from genre/artist/track identity, and vary the exact cue boundaries. Each cue must have a distinct deliberate lighting decision. Available formations ONLY: %@. Available movements ONLY: rotate, sweep, pulse, rock, orbit, breathe. Speed range 0.45 to 2.2. Hue is 0.0 to 1.0. Avoid repeating a formation in adjacent cues. Design the drops as the biggest visual moments, builds as rising tension, breakdowns as sparse slow scenes, and verses as evolving mid-energy movement. No explanations or markdown.", title, artist, album, duration, bpm, formations];
+    __weak SGRVisualiserView *weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSString *generated = SGNOVAEngineGenerate(prompt, 768);
+        NSArray *plan = SGConcertParsePlan(generated, duration);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGRVisualiserView *view = weakSelf;
+            if (!view || generation != view->_concertPlanGeneration ||
+                ![view->_concertTimelineTrackURI isEqualToString:uri] ||
+                ![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
+            view->_concertPlanPending = NO;
+            if (plan.count >= 6) {
+                view->_concertTimeline = plan;
+                [NSUserDefaults.standardUserDefaults setObject:generated forKey:cacheKey];
+                SGLog(@"AI Concert: NOVA generated %lu full-song cues for %@", (unsigned long)plan.count, title);
+            } else {
+                view->_concertTimeline = SGConcertFallbackPlan(uri, duration);
+                SGLog(@"AI Concert: NOVA plan unavailable; using local timeline for %@", title);
+            }
+            view->_concertCueIndex = NSNotFound;
+            SPTPlayerState *current = SGPlayerState();
+            [view applyConcertCueAtPosition:current.isPaused ? current.positionAsOfTimestamp : current.position
+                                   duration:current.duration];
+            [view draw];
+        });
+    });
+}
+
+- (void)applyConcertCueAtPosition:(double)position duration:(double)duration {
+    if (!_concertTimeline.count || duration <= 0 || !isfinite(position)) return;
+    double progress = MIN(0.9999, MAX(0.0, position / duration));
+    NSUInteger index = 0;
+    for (NSUInteger i = 1; i < _concertTimeline.count; i++) {
+        if ([_concertTimeline[i][@"start"] doubleValue] <= progress) index = i;
+        else break;
+    }
+    if (index == _concertCueIndex) return;
+    _concertCueIndex = index;
+    NSDictionary *cue = _concertTimeline[index];
+    NSString *formation = cue[@"formation"];
+    if (formation.length && ![_concertPattern isEqualToString:formation]) {
+        _concertPattern = formation;
+        _laserBuiltStyle = nil;
+        _concertPatternChangedAt = CACurrentMediaTime();
+        [self rebuildLaserPathIfNeeded];
+    }
+    _concertSectionName = cue[@"section"];
+    _concertMovement = cue[@"movement"] ?: @"rotate";
+    _concertCueSpeed = MIN(2.2, MAX(0.45, [cue[@"speed"] doubleValue]));
+    _concertCueHue = MIN(1.0, MAX(0.0, [cue[@"hue"] doubleValue]));
+    SGLog(@"AI Concert cue %lu/%lu · %@ · %@",
+          (unsigned long)(index + 1), (unsigned long)_concertTimeline.count,
+          _concertSectionName ?: @"Section", _concertPattern ?: @"Formation");
+}
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     NSString *trackURI = SGURIString(state.track.URI);
