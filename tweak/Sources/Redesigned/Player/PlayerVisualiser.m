@@ -178,15 +178,8 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
         return [a[@"start"] compare:b[@"start"]];
     }];
     if (cues.count < 6) return nil;
-    BOOL hasVerse = NO, hasBuild = NO, hasDrop = NO, hasBreakdown = NO;
-    for (NSDictionary *cue in cues) {
-        NSString *section = [cue[@"section"] lowercaseString];
-        hasVerse |= [section containsString:@"verse"];
-        hasBuild |= [section containsString:@"build"];
-        hasDrop |= [section containsString:@"drop"] || [section containsString:@"chorus"];
-        hasBreakdown |= [section containsString:@"breakdown"];
-    }
-    if (!hasVerse || !hasBuild || !hasDrop || !hasBreakdown) return nil;
+    // Do not require a verse/build/drop/breakdown template: ambient, classical,
+    // instrumental, short-form and unusual song structures must keep their own shape.
     NSMutableArray *complete = [NSMutableArray array];
     if ([cues.firstObject[@"start"] doubleValue] > 0.001) {
         NSDictionary *firstCue = cues.firstObject;
