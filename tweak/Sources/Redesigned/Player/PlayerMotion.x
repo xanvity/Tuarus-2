@@ -645,9 +645,11 @@ static void show(NSString *track, NSURL *file) {
         [sg_motion playFile:file poster:poster];
         sg_motionFile = file;
         sg_motionPoster = poster;
-        SGRPlayerVisualiserUpdate();
+        // Attach animated artwork first, then re-assert the live-visual stage as the top field subview.
+        // Otherwise this late-added video view can cover AI Concert and leave only its independent firework audio audible.
         layOut();
         holdField();
+        SGRPlayerVisualiserUpdate();
         BOOL blurLyrics = SGRPlayerLyricsOpen() && lyricsBlurEnabledForTrack(track);
         [sg_motion setBlurred:blurLyrics animated:NO];
         BOOL animated = seen(sg_motion);
