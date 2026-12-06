@@ -1013,12 +1013,12 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         if (aiConcert) {
             NSString *motion = _laserMotion ?: @"sweep";
             if ([motion isEqualToString:@"sweep"]) angle = sin(_laserRotation * 0.42) * 0.30;
-            angle += _laserTilt;
             else if ([motion isEqualToString:@"pan"]) translateX = sin(_laserRotation * 0.55) * bounds.size.width * 0.13;
             else if ([motion isEqualToString:@"rotate"]) angle *= 1.25;
             else if ([motion isEqualToString:@"scan"]) translateY = sin(_laserRotation * 0.62) * bounds.size.height * 0.09;
             else if ([motion isEqualToString:@"ripple"]) scale += sin(_laserRotation * 1.4) * 0.045;
             else if ([motion isEqualToString:@"fade"]) scale += sin(_laserRotation * 0.25) * 0.025;
+            angle += _laserTilt;
         } else if ([animation isEqualToString:@"Prism"]) angle *= 0.72;
         else if ([animation isEqualToString:@"Fan"]) angle = sin(_laserRotation * 0.48) * 0.72;
         else if ([animation isEqualToString:@"Orbit"]) angle *= -1.35;
