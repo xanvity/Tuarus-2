@@ -81,6 +81,8 @@ static NSArray<NSString *> *SGConcertFormations(void) {
 }
 
 static NSArray<NSDictionary *> *SGConcertFallbackPlan(NSString *uri, double duration) {
+    (void)duration;
+    static const double speedValues[] = {0.72, 0.95, 1.25, 1.72, 0.62};
     NSArray *sections = @[@"Intro", @"Verse", @"Build", @"Drop", @"Verse", @"Build", @"Drop", @"Breakdown", @"Final Build", @"Final Drop", @"Outro"];
     NSArray *formations = SGConcertFormations();
     NSUInteger seed = uri.length ? uri.hash : 0;
@@ -90,7 +92,7 @@ static NSArray<NSDictionary *> *SGConcertFallbackPlan(NSString *uri, double dura
         NSUInteger index = (seed + i * 7 + (i * i * 3)) % formations.count;
         [plan addObject:@{@"start": @(i / (double)count), @"section": sections[i], @"formation": formations[index],
                           @"movement": @[@"breathe", @"sweep", @"rotate", @"pulse", @"rock"][(seed + i) % 5],
-                          @"speed": @([@[@0.72, @0.95, @1.25, @1.72, @0.62][i % 5] doubleValue]),
+                          @"speed": @(speedValues[i % 5]),
                           @"hue": @((fmod((double)(seed % 997) / 997.0 + i * 0.083, 1.0)))}];
     }
     return plan;
