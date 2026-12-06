@@ -110,8 +110,9 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
 - (instancetype)init {
   if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
   self.title = @"Laser animation";
-  _styles = @[@"Tunnel", @"Prism", @"Fan", @"Orbit"];
+  _styles = @[@"AI Concert", @"Tunnel", @"Prism", @"Fan", @"Orbit"];
   _descriptions = @[
+    @"NOVA designs a full-song concert laser performance with changing formations and live beat response",
     @"Layered perspective rings with radial beams",
     @"Six-sided prism lines that rotate around the center",
     @"A sweeping fan of curved laser beams",
@@ -138,7 +139,7 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
   #pragma unused(tableView, section)
-  return @"Laser movement follows the detected rhythm of the song. Faster detected beats move the animation faster; kick hits pulse the beams.";
+  return @"AI Concert uses NOVA to create and cache a different full-song laser timeline for each track. Kick, snare, tempo and live energy drive the show. Set up the NOVA model first; other styles remain available as lightweight presets.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -242,7 +243,7 @@ static NSArray<NSString *> *backgroundNotes(void) {
     @"The cover, blurred and held still.",
     @"The cover's colors, drifting slowly.",
     @"The cover itself, blurred and slowly turning. It rests while a song is paused.",
-    @"The song's Canvas or the album's moving cover, else Fluid. The player's ⋯ menu switches between all six backgrounds.",
+    @"The song's Canvas or the album's moving cover, else Fluid. The player's â¯ menu switches between all six backgrounds.",
     @"The song's sound as gentle hills in the cover's colors, over Fluid held still. They settle while a song is paused.",
     @"The cover fades into progressively stronger blur over a dark tint sampled from its lower edge.",
   ];
@@ -628,7 +629,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     return [[SGRLaserStylePickerController alloc] init];
   });
   laserStyle.value = ^NSString *{
-    return [NSUserDefaults.standardUserDefaults stringForKey:SGKeyLaserStyle] ?: @"Tunnel";
+    return [NSUserDefaults.standardUserDefaults stringForKey:SGKeyLaserStyle] ?: @"AI Concert";
   };
   laserStyle.refreshOn = SGNotificationLaserStyleDidChange;
   laserStyle.visible = ^BOOL {
@@ -680,7 +681,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         @"Lyrics blur and source are remembered separately for each song."),
     SGSection(nil, @[animatedFallback, sources, lowData]),
     SGNotedSection(@"Live Visuals", @[liveVisuals, laserStyle],
-        @"Flashing Lights and Laser Show use a black stage, hide the album cover, and remain independent of the selected Background. Laser animations follow the detected song rhythm. Lyrics and controls stay visible."),
+        @"Flashing Lights and Laser Show use a black stage, hide the album cover, and remain independent of the selected Background. AI Concert creates a full-song formation timeline with NOVA and adapts it to live kick, snare, tempo and energy. Lyrics and controls stay visible."),
     SGNotedSection(@"Visualizer", @[visualizerStyle],
         @"Nebula, Bars and Halo compile on the GPU. Hills remains available as a fallback."),
     SGNotedSection(nil, fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
@@ -706,7 +707,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         @"Apple Music style moves the now playing bar in between two tabs as you scroll down. "
         @"The device button and moving background settings apply after you restart Spotify."), nil];
   [sections addObjectsFromArray:more];
-  NSString *footer = @"From the player's ⋯ menu, any background takes effect immediately. The background and opacity settings apply live; volume controls apply after you restart Spotify.";
+  NSString *footer = @"From the player's â¯ menu, any background takes effect immediately. The background and opacity settings apply live; volume controls apply after you restart Spotify.";
   SGRPlayerPage *page = [[SGRPlayerPage alloc] initWithTitle:@"Player" intro:nil sections:sections footer:footer];
   weakPage = page;
   page.showcase = showcase;
