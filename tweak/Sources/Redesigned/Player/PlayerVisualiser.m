@@ -478,6 +478,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     SPTPlayerState *state = SGPlayerState();
     NSString *trackURI = SGURIString(state.track.URI);
     if (!trackURI.length || [_laserPlanRequestedURI isEqualToString:trackURI]) return;
+    _laserTrackURI = [trackURI copy];
     _laserPlanRequestedURI = [trackURI copy];
     _laserPlan = nil;
     _laserCueIndex = NSNotFound;
