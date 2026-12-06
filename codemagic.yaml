@@ -10,7 +10,6 @@ workflows:
     cache:
       cache_paths:
         - $CM_BUILD_DIR/theos
-        - $CM_BUILD_DIR/vendor/llama.cpp
         - $CM_BUILD_DIR/vendor/nova
         - $HOME/Library/Caches/Homebrew
     scripts:
