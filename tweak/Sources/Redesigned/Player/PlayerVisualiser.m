@@ -30,7 +30,7 @@ static const NSTimeInterval kTransitionSlack = 0.05;
 
 static NSString *SGRLaserStyle(void) {
     NSString *style = [NSUserDefaults.standardUserDefaults stringForKey:SGKeyLaserStyle];
-    return style.length ? style : @"Tunnel";
+    return style.length ? style : @"AI Concert";
 }
 
 static NSString *SGRPlayerLiveVisualsMode(void) {
@@ -387,12 +387,18 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
                                  MIN(1, MAX(0, laserCenter.y / MAX(1, bounds.size.height))));
     if (!CGSizeEqualToSize(_laserShape.bounds.size, bounds.size) ||
         !CGPointEqualToPoint(_laserShape.position, laserCenter) ||
-        !CGPointEqualToPoint(_laserShape.anchorPoint, anchor)) {
+        !CGPointEqualToPoint(_laserShape.anchorPoint, anchor) ||
+        !CGSizeEqualToSize(_laserGlowShape.bounds.size, bounds.size) ||
+        !CGPointEqualToPoint(_laserGlowShape.position, laserCenter) ||
+        !CGPointEqualToPoint(_laserGlowShape.anchorPoint, anchor)) {
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
         _laserShape.bounds = bounds;
         _laserShape.anchorPoint = anchor;
         _laserShape.position = laserCenter;
+        _laserGlowShape.bounds = bounds;
+        _laserGlowShape.anchorPoint = anchor;
+        _laserGlowShape.position = laserCenter;
         _laserFadeMask.frame = bounds;
         [CATransaction commit];
     }
