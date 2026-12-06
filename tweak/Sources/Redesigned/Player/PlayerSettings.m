@@ -48,7 +48,7 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
     @"Keep the player artwork unchanged",
     @"A subtle bass-reactive color glow; no rapid strobing, on a black stage",
     @"Manual laser patterns with beat-synced movement and color",
-    @"Automatic concert choreography that reacts to bass, kick, snare, tempo and musical intensity"
+    @"NOVA generates and caches a full-song concert timeline with planned verses, builds, drops, breakdowns and custom laser formations. First use may need the NOVA model download."
   ];
   return self;
 }
@@ -70,7 +70,7 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
   #pragma unused(tableView, section)
-  return @"Live Visuals is independent of the Background setting. Lyrics and player controls remain in their normal layers. Reduce Motion limits the flashing effect.";
+  return @"AI Concert uses NOVA to generate a track-specific cue sheet for the full duration, then follows playback position while live beat and bass analysis adds impact. First use may need the NOVA model download. Lyrics and controls remain visible.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
