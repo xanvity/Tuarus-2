@@ -242,6 +242,9 @@ static NSDictionary *noActions(void) {
     NSUInteger _concertPlanGeneration;
     BOOL _concertPlanPending;
     BOOL _concertPlanRetryScheduled;
+    NSMutableArray<NSDictionary *> *_concertEnergyProfile;
+    double _concertProfileNextSample;
+    double _concertProfileLastPersist;
 }
 
 static UIBlurEffect *blurEffect(void) {
@@ -287,6 +290,9 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _concertCueSpeed = 1.0;
     _concertCueHue = 0.52;
     _concertTimeline = nil;
+    _concertEnergyProfile = [NSMutableArray array];
+    _concertProfileNextSample = 0;
+    _concertProfileLastPersist = 0;
     _content = [[UIView alloc] initWithFrame:frame];
     _backShape = [CAShapeLayer layer];
     _backFill = fill(_backShape);
@@ -547,6 +553,12 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     });
 }
 
+- (void)saveConcertAudioProfile {
+    if (!_concertProfileTrackURI.length || !_concertEnergyProfile.count) return;
+    NSString *key = [@"spotifyglass.taurus.aiConcert.profile." stringByAppendingString:_concertProfileTrackURI];
+    [NSUserDefaults.standardUserDefaults setObject:[_concertEnergyProfile copy] forKey:key];
+}
+
 - (void)beginConcertPlanForCurrentTrack {
     if (![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
     SPTPlayerState *state = SGPlayerState();
@@ -561,8 +573,12 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     if (_concertTimeline.count && [_concertTimelineTrackURI isEqualToString:uri] && _concertPlanPending) return;
     NSString *cacheKey = [@"spotifyglass.taurus.aiConcert.plan." stringByAppendingString:uri];
+    NSString *profileKey = [@"spotifyglass.taurus.aiConcert.profile." stringByAppendingString:uri];
+    NSString *profileUsedKey = [@"spotifyglass.taurus.aiConcert.profileUsed." stringByAppendingString:uri];
+    NSArray<NSDictionary *> *audioProfile = [NSUserDefaults.standardUserDefaults arrayForKey:profileKey];
+    BOOL needsProfilePlan = audioProfile.count >= 8 && ![NSUserDefaults.standardUserDefaults boolForKey:profileUsedKey];
     NSString *cached = [NSUserDefaults.standardUserDefaults stringForKey:cacheKey];
-    NSArray *cachedPlan = cached.length ? SGConcertParsePlan(cached, state.duration) : nil;
+    NSArray *cachedPlan = !needsProfilePlan && cached.length ? SGConcertParsePlan(cached, state.duration) : nil;
     if (cachedPlan.count >= 6) {
         _concertTimeline = cachedPlan;
         _concertPlanPending = NO;
@@ -585,8 +601,15 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (bpm < 40 || bpm > 240) bpm = 120;
     double duration = state.duration;
     NSString *formations = [SGConcertFormations() componentsJoinedByString:@", "];
+    NSMutableArray<NSString *> *profileRows = [NSMutableArray array];
+    for (NSDictionary *sample in audioProfile) {
+        [profileRows addObject:[NSString stringWithFormat:@"%.0f:%.2f/%.2f/%.2f",
+            [sample[@"time"] doubleValue], [sample[@"energy"] doubleValue],
+            [sample[@"kick"] doubleValue], [sample[@"snare"] doubleValue]]];
+    }
+    NSString *profileText = profileRows.count ? [profileRows componentsJoinedByString:@","] : @"No prior measured profile; use a conservative metadata-based arrangement estimate.";
     NSString *prompt = [NSString stringWithFormat:
-        @"Create an original full-song laser-show cue sheet for a live arena concert. Track: %@. Artist: %@. Album: %@. Exact duration: %.1f seconds. Estimated tempo: %.0f BPM. Return ONLY valid compact JSON: {\"cues\":[{\"start\":0.0,\"section\":\"Intro\",\"formation\":\"Tunnel\",\"movement\":\"breathe\",\"speed\":0.7,\"hue\":0.52}]}. Make 12 to 20 cues distributed from 0.0 through 0.96 of the entire song; start is normalized playback fraction, not seconds. Plan a musical arc and include at least one Verse, Build, Drop, and Breakdown cue, plus Intro and Outro when duration permits. Use those exact section labels. Do not force sections that do not fit; infer a plausible arrangement from genre/artist/track identity, and vary the exact cue boundaries. Each cue must have a distinct deliberate lighting decision. Available formations ONLY: %@. Available movements ONLY: rotate, sweep, pulse, rock, orbit, breathe. Speed range 0.45 to 2.2. Hue is 0.0 to 1.0. Avoid repeating a formation in adjacent cues. Design the drops as the biggest visual moments, builds as rising tension, breakdowns as sparse slow scenes, and verses as evolving mid-energy movement. No explanations or markdown.", title, artist, album, duration, bpm, formations];
+        @"Create an original full-song laser-show cue sheet for a live arena concert. Track: %@. Artist: %@. Album: %@. Exact duration: %.1f seconds. Estimated tempo: %.0f BPM. Previously measured playback energy profile (seconds:overall-energy/kick-pulse/snare-pulse): %@. Use these observed changes to place real build, drop and breakdown boundaries where possible; do not invent precise section timing when the profile does not support it. Return ONLY valid compact JSON: {\"cues\":[{\"start\":0.0,\"section\":\"Intro\",\"formation\":\"Tunnel\",\"movement\":\"breathe\",\"speed\":0.7,\"hue\":0.52}]}. Make 12 to 20 cues distributed from 0.0 through 0.96 of the entire song; start is normalized playback fraction, not seconds. Plan a musical arc and include at least one Verse, Build, Drop, and Breakdown cue, plus Intro and Outro when duration permits. Use those exact section labels. Do not force sections that do not fit; infer a plausible arrangement from genre/artist/track identity, and vary the exact cue boundaries. Each cue must have a distinct deliberate lighting decision. Available formations ONLY: %@. Available movements ONLY: rotate, sweep, pulse, rock, orbit, breathe. Speed range 0.45 to 2.2. Hue is 0.0 to 1.0. Avoid repeating a formation in adjacent cues. Design the drops as the biggest visual moments, builds as rising tension, breakdowns as sparse slow scenes, and verses as evolving mid-energy movement. No explanations or markdown.", title, artist, album, duration, bpm, profileText, formations];
     __weak SGRVisualiserView *weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSString *generated = SGNOVAEngineGenerate(prompt, 768);
@@ -600,6 +623,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             if (plan.count >= 6) {
                 view->_concertTimeline = plan;
                 [NSUserDefaults.standardUserDefaults setObject:generated forKey:cacheKey];
+                if (audioProfile.count >= 8) [NSUserDefaults.standardUserDefaults setBool:YES forKey:profileUsedKey];
                 SGLog(@"AI Concert: NOVA generated %lu full-song cues for %@", (unsigned long)plan.count, title);
             } else {
                 view->_concertTimeline = SGConcertFallbackPlan(uri, duration);
@@ -650,6 +674,11 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         _concertSectionSince = CACurrentMediaTime();
         _concertPattern = @[@"Orbit", @"Fan", @"Prism", @"Tunnel"][_concertSeed];
         _concertPatternChangedAt = CACurrentMediaTime();
+        [self saveConcertAudioProfile];
+        _concertProfileTrackURI = [trackURI copy];
+        _concertEnergyProfile = [NSMutableArray array];
+        _concertProfileNextSample = 0;
+        _concertProfileLastPersist = 0;
         _concertTimeline = nil;
         _concertTimelineTrackURI = nil;
         _concertCueIndex = NSNotFound;
@@ -801,6 +830,16 @@ static float ease(float value, float target, double dt, double up, double down) 
             SPTPlayerState *state = SGPlayerState();
             double position = state ? (state.isPaused ? state.positionAsOfTimestamp : state.position) : 0;
             [self applyConcertCueAtPosition:position duration:state.duration];
+            if (state && state.duration > 0 && isfinite(position) && position >= _concertProfileNextSample) {
+                [_concertEnergyProfile addObject:@{@"time": @(position), @"energy": @(_concertEnergy),
+                    @"kick": @(_laserKickPulse), @"snare": @(snarePulse)}];
+                if (_concertEnergyProfile.count > 120) [_concertEnergyProfile removeObjectAtIndex:0];
+                _concertProfileNextSample = position + 5.0;
+                if (position - _concertProfileLastPersist >= 30.0) {
+                    [self saveConcertAudioProfile];
+                    _concertProfileLastPersist = position;
+                }
+            }
             choreographySpeed = _concertCueSpeed;
         }
         _laserRotation += (CGFloat)(dt * (M_PI * 2.0 / 8.0) * speed * choreographySpeed);
