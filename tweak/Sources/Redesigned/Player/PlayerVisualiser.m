@@ -249,7 +249,7 @@ static NSDictionary *noActions(void) {
     NSString *_laserTrackURI;
     CGFloat _laserRotation;
     CGFloat _laserHue;
-    float _laserKickPulse;
+    float _laserKickPulse, _laserSnarePulse;
     float _concertEnergy;
     NSString *_concertPattern;
     NSDictionary *_concertDrawing;
@@ -648,8 +648,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     NSUInteger lyricLimit = MIN((NSUInteger)48, lyricLines.count);
     for (NSUInteger i = 0; i < lyricLimit; i++) {
         SGKaraokeLine *line = lyricLines[i];
-        NSString *lineText = [SGKaraokeLineText(line) stringByReplacingOccurrencesOfString:@"\\n" withString:@" "];
-        lineText = [lineText stringByReplacingOccurrencesOfString:@"\\r" withString:@" "];
+        NSString *lineText = [SGKaraokeLineText(line) stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
+        lineText = [lineText stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
         if (!lineText.length) continue;
         if (lineText.length > 96) lineText = [[lineText substringToIndex:93] stringByAppendingString:@"…"];
         if (line.start >= 0) {
@@ -913,6 +913,7 @@ static float ease(float value, float target, double dt, double up, double down) 
         uint32_t snareBits = atomic_load_explicit(&sg_laserSnareIntensityBits, memory_order_relaxed);
         float snareIntensity = 0; memcpy(&snareIntensity, &snareBits, sizeof(snareIntensity));
         float snarePulse = snareIntensity * expf((float)-snareAge / 0.16f);
+        _laserSnarePulse = snarePulse;
         CGFloat choreographySpeed = 1.0;
         if (aiConcert) {
             SPTPlayerState *state = SGPlayerState();
@@ -1565,8 +1566,8 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         _laserBeamShape.path = fanPath;
         CGPathRelease(fanPath);
         _laserBeamShape.strokeColor = [UIColor colorWithHue:fmod(_laserHue + 0.08, 1.0) saturation:0.72 brightness:1 alpha:1].CGColor;
-        _laserBeamShape.lineWidth = 0.8 + snarePulse * 1.1;
-        _laserBeamShape.opacity = aiConcert ? (0.16 + energy * 0.12 + snarePulse * 0.18) : 0.12;
+        _laserBeamShape.lineWidth = 0.8 + _laserSnarePulse * 1.1;
+        _laserBeamShape.opacity = aiConcert ? (0.16 + energy * 0.12 + _laserSnarePulse * 0.18) : 0.12;
         CGFloat transitionFade = aiConcert && _concertPatternChangedAt > 0
             ? MIN(1.0, MAX(0.0, (CACurrentMediaTime() - _concertPatternChangedAt) / 0.28)) : 1.0;
         _laserShape.opacity = (0.72f + energy * 0.18f + kick * 0.10f) * transitionFade;
