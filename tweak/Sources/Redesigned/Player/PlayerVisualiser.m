@@ -355,7 +355,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _fireworksLayer.emitterShape = kCAEmitterLayerPoint;
     _fireworksLayer.emitterMode = kCAEmitterLayerPoints;
     _fireworksLayer.renderMode = kCAEmitterLayerAdditive;
-    _fireworksLayer.birthRate = 1.0;
+    _fireworksLayer.birthRate = 0;
     _fireworksLayer.emitterSize = CGSizeMake(1, 1);
     _fireworksLayer.actions = noActions();
     UIGraphicsBeginImageContextWithOptions(CGSizeMake(8, 8), NO, 1);
@@ -368,7 +368,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         CAEmitterCell *spark = [CAEmitterCell emitterCell];
         spark.name = [NSString stringWithFormat:@"taurus.firework.spark.%lu", (unsigned long)i];
         spark.contents = (__bridge id)sparkImage.CGImage;
-        spark.birthRate = 0;
+        spark.birthRate = (CGFloat)(42 + i * 15);
         spark.lifetime = 1.45;
         spark.lifetimeRange = 0.45;
         spark.velocity = 175;
@@ -379,7 +379,10 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         spark.alphaSpeed = -0.68;
         spark.yAcceleration = 125;
         spark.spinRange = 5.0;
-        spark.color = [UIColor colorWithHue:(0.08 + i * 0.29) saturation:0.88 brightness:1 alpha:1].CGColor;
+        UIColor *sparkColor = i == 0 ? [UIColor colorWithRed:1 green:0.72 blue:0.32 alpha:1]
+            : (i == 1 ? [UIColor colorWithRed:0.38 green:0.78 blue:1 alpha:1]
+                      : [UIColor colorWithRed:1 green:0.42 blue:0.68 alpha:1]);
+        spark.color = sparkColor.CGColor;
         [sparkCells addObject:spark];
     }
     _fireworkCells = [sparkCells copy];
@@ -819,20 +822,13 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (CGRectIsEmpty(stage)) return;
     _fireworksLayer.emitterPosition = CGPointMake(MIN(CGRectGetMaxX(stage) - 8, MAX(CGRectGetMinX(stage) + 8, x)),
                                                    MIN(CGRectGetMaxY(stage) - 8, MAX(CGRectGetMinY(stage) + 8, y)));
-    for (NSUInteger i = 0; i < _fireworkCells.count; i++) {
-        CAEmitterCell *cell = _fireworkCells[i];
-        cell.birthRate = (CGFloat)(42 + i * 15) * intensity;
-        cell.velocity = (CGFloat)(145 + i * 32) * intensity;
-        cell.scale = 0.027 + i * 0.006;
-        CGFloat hue = fmod(_laserHue + (i * 0.29) + 0.08, 1.0);
-        cell.color = [UIColor colorWithHue:hue saturation:0.88 brightness:1 alpha:1].CGColor;
-    }
+    _fireworksLayer.birthRate = intensity;
     NSUInteger generation = ++_fireworkBurstGeneration;
     __weak SGRVisualiserView *weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.14 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         SGRVisualiserView *view = weakSelf;
         if (!view || view->_fireworkBurstGeneration != generation) return;
-        for (CAEmitterCell *cell in view->_fireworkCells) cell.birthRate = 0;
+        view->_fireworksLayer.birthRate = 0;
     });
 }
 
@@ -1055,6 +1051,7 @@ static float ease(float value, float target, double dt, double up, double down) 
             fireworkState && fireworkState.duration > 0 && fireworkPosition / fireworkState.duration >= 0.90 &&
             !_fireworkFinaleTriggered && [_fireworkFinaleTrackURI isEqualToString:currentFireworkTrack]) {
             _fireworkFinaleTriggered = YES;
+            _lastFireworkTime = 0;
             [self triggerConcertFireworksAtX:CGRectGetMidX(self.bounds) y:CGRectGetHeight(self.bounds) * 0.30 strength:1.0];
         }
         CGFloat choreographySpeed = 1.0;
@@ -1732,7 +1729,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         _laserShape.opacity = (0.72f + energy * 0.18f + kick * 0.10f) * transitionFade;
         _laserGlowShape.opacity = aiConcert ? (0.18 + energy * 0.10 + kick * 0.12) : 0.12;
     } else {
-        for (CAEmitterCell *cell in _fireworkCells) cell.birthRate = 0;
+        _fireworksLayer.birthRate = 0;
         _laserShape.opacity = 0;
         _laserGlowShape.opacity = 0;
         _laserBeamShape.opacity = 0;
