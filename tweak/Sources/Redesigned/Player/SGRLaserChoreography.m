@@ -103,6 +103,12 @@ static NSDictionary *SGRLaserPlanFromAIText(NSString *raw, NSTimeInterval durati
         firstCue[@"at"] = @0;
         cues[0] = firstCue;
     }
+    NSTimeInterval lastCueAt = [cues.lastObject[@"at"] doubleValue];
+    if (duration > 25 && duration - lastCueAt > 15) {
+        NSMutableDictionary *finalCue = [cues.lastObject mutableCopy];
+        finalCue[@"at"] = @(MAX(lastCueAt + 1, duration - 8));
+        cues[cues.count - 1] = finalCue;
+    }
     return @{@"ai": @YES, @"cues": [cues copy], @"duration": @(duration)};
 }
 
