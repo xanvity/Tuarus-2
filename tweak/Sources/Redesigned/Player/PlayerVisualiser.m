@@ -297,6 +297,8 @@ static NSDictionary *noActions(void) {
 - (void)beginConcertPlanForCurrentTrack;
 - (void)scheduleConcertPlanRetry;
 - (void)applyConcertCueAtPosition:(double)position duration:(double)duration;
+- (void)updateMotion;
+- (void)triggerConcertFireworksAtX:(CGFloat)x y:(CGFloat)y strength:(CGFloat)strength;
 @end
 
 @implementation SGRVisualiserView {
@@ -930,7 +932,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     NSString *nextSection = [cue[@"section"] isKindOfClass:NSString.class] ? [cue[@"section"] lowercaseString] : @"";
     BOOL majorMoment = [nextSection containsString:@"drop"] || [nextSection containsString:@"chorus"] ||
         [nextSection containsString:@"climax"] || [nextSection containsString:@"finale"];
-    if (majorMoment && _concertEnergy > 0.38) [self triggerConcertFireworkAtRandomStagePosition:0.85 + _concertEnergy * 0.15];
+    if (majorMoment) [self triggerConcertFireworkAtRandomStagePosition:0.85 + _concertEnergy * 0.15];
     NSString *formation = cue[@"formation"];
     NSDictionary *drawing = [cue[@"drawing"] isKindOfClass:NSDictionary.class] ? cue[@"drawing"] : nil;
     BOOL drawingChanged = ![_concertDrawing isEqual:drawing];
@@ -1864,15 +1866,32 @@ void SGRPlayerVisualiserUpdate(void) {
     if (made) sg_view = [[SGRVisualiserView alloc] initWithFrame:CGRectZero];
     field.artworkSuppressed = ![SGRPlayerLiveVisualsMode() isEqualToString:@"Off"];
     layOut(field);
+    [sg_view setNeedsLayout];
+    [sg_view layoutIfNeeded];
     if (made) {
         BOOL blurred = SGRPlayerLyricsOpen() && SGRPlayerMotionLyricsBlurEnabled();
         [sg_view setBlurred:blurred animated:NO];
         [sg_view appear:field.window != nil];
-        SGLog(@"redesign player: visualizer/live visuals overlay on the field");
+        SGLog(@"redesign player: visualizer/live visuals overlay on the field (mode=%@ frame=%@)",
+              SGRPlayerLiveVisualsMode(), NSStringFromCGRect(sg_view.frame));
     } else {
         [sg_view draw];
         BOOL blurred = SGRPlayerLyricsOpen() && SGRPlayerMotionLyricsBlurEnabled();
         if (blurred != sg_view.blurred) [sg_view setBlurred:blurred animated:sg_view.window != nil];
+    }
+    // Do not rely only on didMoveToWindow: the player can create its background
+    // field before the final window transition has completed.
+    [sg_view updateMotion];
+    if (made && [SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) {
+        __weak SGRVisualiserView *weakView = sg_view;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.75 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            SGRVisualiserView *view = weakView;
+            if (!view || !view.window || ![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
+            CGRect stage = view.bounds;
+            [view triggerConcertFireworksAtX:CGRectGetMidX(stage)
+                                           y:CGRectGetHeight(stage) * 0.32
+                                    strength:1.0];
+        });
     }
 }
 #pragma mark - audio output
