@@ -26,7 +26,7 @@ static NSArray<NSDictionary *> *SGRLaserFallbackCues(NSTimeInterval duration, NS
     NSUInteger hash = seed.hash;
     NSUInteger count = shapes.count;
     NSMutableArray<NSDictionary *> *cues = [NSMutableArray arrayWithCapacity:count];
-    NSTimeInterval span = MAX(1.0, duration) / (double)count;
+    NSTimeInterval span = MAX(1.0, duration - 8.0) / (double)(count - 1);
     for (NSUInteger i = 0; i < count; i++) {
         NSUInteger index = (i + hash % count) % count;
         [cues addObject:@{
@@ -125,7 +125,7 @@ static void SGRLaserStorePlan(NSDictionary *plan, NSString *trackURI) {
     NSMutableDictionary *cache = [[defaults dictionaryForKey:kSGRLaserPlanCacheKey] mutableCopy] ?: [NSMutableDictionary dictionary];
     cache[trackURI] = plan;
     if (cache.count > 24) {
-        NSArray *keys = [cache keysSortedByValueUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        NSArray *keys = [cache keysSortedByValueUsingComparator:^NSComparisonResult(id a, id b) {
             return [a[@"saved"] compare:b[@"saved"]];
         }];
         NSUInteger removeCount = cache.count - 24;
