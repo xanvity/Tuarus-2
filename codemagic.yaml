@@ -7,10 +7,12 @@ workflows:
       xcode: 26.5
       vars:
         THEOS: $CM_BUILD_DIR/theos
+        TAURUS_INCREMENTAL_BUILD: "1"
     cache:
       cache_paths:
         - $CM_BUILD_DIR/theos
         - $CM_BUILD_DIR/vendor/nova
+        - $CM_BUILD_DIR/tweak/.theos
         - $HOME/Library/Caches/Homebrew
     scripts:
       - name: Restore or Update Theos
