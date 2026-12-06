@@ -6,6 +6,7 @@
 #import <mach/mach_time.h>
 #import <string.h>
 #import <math.h>
+#import <AVFoundation/AVFoundation.h>
 #import "Shared/Haptics/SGMusicAnalyzer.h"
 #import "Shared/NOVA/NOVA.h"
 #import "Shared/Lyrics/Lyrics.h"
@@ -39,6 +40,63 @@ static NSString *SGRLaserStyle(void) {
 #define SGRKeyConcertFireworksFrequency @"spotifyglass.taurus.aiConcert.fireworks.frequency"
 #define SGRKeyConcertFireworksIntensity @"spotifyglass.taurus.aiConcert.fireworks.intensity"
 #define SGRKeyConcertFireworksFinale @"spotifyglass.taurus.aiConcert.fireworks.finale"
+#define SGRKeyConcertFireworksAudioEnabled @"spotifyglass.taurus.aiConcert.fireworks.audio"
+
+static BOOL SGRConcertFireworksAudioEnabled(void) {
+    id value = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyConcertFireworksAudioEnabled];
+    return value ? [value boolValue] : YES;
+}
+
+// A short, original, synthesized launch-crack + deep rolling boom. Generated in memory;
+// no bundled audio asset or network access is required.
+static NSData *SGRConcertFireworkSoundData(void) {
+    static NSData *sound;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        const uint32_t sampleRate = 24000;
+        const uint32_t frameCount = sampleRate * 2;
+        const uint32_t dataBytes = frameCount * 2;
+        NSMutableData *wav = [NSMutableData dataWithLength:44 + dataBytes];
+        uint8_t *header = (uint8_t *)wav.mutableBytes;
+        memcpy(header, "RIFF", 4);
+        uint32_t riffSize = 36 + dataBytes;
+        memcpy(header + 4, &riffSize, 4);
+        memcpy(header + 8, "WAVEfmt ", 8);
+        uint32_t fmtSize = 16;
+        memcpy(header + 16, &fmtSize, 4);
+        uint16_t format = 1, channels = 1, blockAlign = 2, bitsPerSample = 16;
+        memcpy(header + 20, &format, 2);
+        memcpy(header + 22, &channels, 2);
+        memcpy(header + 24, &sampleRate, 4);
+        uint32_t byteRate = sampleRate * blockAlign;
+        memcpy(header + 28, &byteRate, 4);
+        memcpy(header + 32, &blockAlign, 2);
+        memcpy(header + 34, &bitsPerSample, 2);
+        memcpy(header + 36, "data", 4);
+        memcpy(header + 40, &dataBytes, 4);
+        int16_t *samples = (int16_t *)(header + 44);
+        uint32_t randomState = 0xA17F39D5u;
+        double lowNoise = 0.0;
+        for (uint32_t i = 0; i < frameCount; i++) {
+            double t = (double)i / sampleRate;
+            randomState = randomState * 1664525u + 1013904223u;
+            double noise = ((double)(randomState >> 8) / 8388607.5) - 1.0;
+            lowNoise += (noise - lowNoise) * 0.075;
+            double crack = exp(-t * 34.0) * noise * 0.9;
+            double rumbleEnvelope = exp(-t * 2.45);
+            double pitchDrop = 52.0 - 13.0 * (1.0 - exp(-t * 7.0));
+            double rumble = sin(2.0 * M_PI * pitchDrop * t) * 0.58
+                + sin(2.0 * M_PI * 37.0 * t + 0.35) * 0.30
+                + lowNoise * 1.15;
+            double tail = exp(-t * 1.7) * lowNoise * 0.22;
+            double value = crack + rumble * rumbleEnvelope + tail;
+            value = fmax(-0.98, fmin(0.98, value * 0.88));
+            samples[i] = (int16_t)lrint(value * 32767.0);
+        }
+        sound = [wav copy];
+    });
+    return sound;
+}
 
 static BOOL SGRConcertFireworksEnabled(void) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyConcertFireworksEnabled];
@@ -249,6 +307,7 @@ static NSDictionary *noActions(void) {
     CAGradientLayer *_laserFadeMask;
     CAEmitterLayer *_fireworksLayer;
     NSArray<CAEmitterCell *> *_fireworkCells;
+    AVAudioPlayer *_fireworkAudioPlayer;
     CFTimeInterval _lastFireworkTime;
     NSString *_fireworkFinaleTrackURI;
     BOOL _fireworkFinaleTriggered;
@@ -387,6 +446,15 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     _fireworkCells = [sparkCells copy];
     _fireworksLayer.emitterCells = _fireworkCells;
+    NSError *fireworkAudioError = nil;
+    _fireworkAudioPlayer = [[AVAudioPlayer alloc] initWithData:SGRConcertFireworkSoundData() error:&fireworkAudioError];
+    if (_fireworkAudioPlayer) {
+        _fireworkAudioPlayer.numberOfLoops = 0;
+        _fireworkAudioPlayer.volume = 1.0;
+        [_fireworkAudioPlayer prepareToPlay];
+    } else {
+        SGLog(@"AI Concert: could not prepare firework audio: %@", fireworkAudioError);
+    }
     [_content.layer addSublayer:_fireworksLayer];
 
     _pulseLayer = [CALayer layer];
@@ -823,6 +891,11 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _fireworksLayer.emitterPosition = CGPointMake(MIN(CGRectGetMaxX(stage) - 8, MAX(CGRectGetMinX(stage) + 8, x)),
                                                    MIN(CGRectGetMaxY(stage) - 8, MAX(CGRectGetMinY(stage) + 8, y)));
     _fireworksLayer.birthRate = intensity;
+    if (SGRConcertFireworksAudioEnabled() && _fireworkAudioPlayer) {
+        _fireworkAudioPlayer.volume = MIN(1.0, MAX(0.35, intensity));
+        _fireworkAudioPlayer.currentTime = 0;
+        [_fireworkAudioPlayer play];
+    }
     NSUInteger generation = ++_fireworkBurstGeneration;
     __weak SGRVisualiserView *weakSelf = self;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.14 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
