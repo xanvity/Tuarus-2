@@ -118,6 +118,7 @@ static NSDictionary *noActions(void) {
 @property (nonatomic) CGRect laserArtworkFrame;
 @property (nonatomic, readonly) BOOL blurred;
 - (void)setBlurred:(BOOL)blurred animated:(BOOL)animated;
+- (void)requestLaserChoreographyForCurrentState;
 - (void)appear:(BOOL)animated;
 - (void)disappear:(void (^)(void))done;
 @end
@@ -1136,6 +1137,11 @@ static void SGRVisualizerPrepareOutput(AudioUnit output) {
         sg_laserPreviousKick = 0;
         sg_laserBeatInterval = 0;
         atomic_store(&sg_laserBPMBits, SGRLaserDoubleBits(120.0));
+        atomic_store(&sg_laserLastKick, 0);
+        atomic_store(&sg_laserLastSnare, 0);
+        atomic_store(&sg_laserKickIntensityBits, 0);
+        atomic_store(&sg_laserSnareIntensityBits, 0);
+        atomic_store(&sg_laserLevelBits, 0);
         atomic_store_explicit(&sg_laserAnalyzerReady, true, memory_order_release);
         atomic_store_explicit(&sg_visualizerOutputFormatValid, true, memory_order_release);
         SGRSpectrumPrepare();
@@ -1161,6 +1167,10 @@ static OSStatus SGRVisualizerRenderedOutput(void *context, AudioUnitRenderAction
             sg_laserBeatInterval = 0;
             atomic_store_explicit(&sg_laserBPMBits, SGRLaserDoubleBits(120.0), memory_order_relaxed);
             atomic_store_explicit(&sg_laserLastKick, 0, memory_order_relaxed);
+            atomic_store_explicit(&sg_laserLastSnare, 0, memory_order_relaxed);
+            atomic_store_explicit(&sg_laserKickIntensityBits, 0, memory_order_relaxed);
+            atomic_store_explicit(&sg_laserSnareIntensityBits, 0, memory_order_relaxed);
+            atomic_store_explicit(&sg_laserLevelBits, 0, memory_order_relaxed);
         }
         const AudioStreamBasicDescription *format = &sg_visualizerOutputFormat;
         BOOL split = (format->mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
