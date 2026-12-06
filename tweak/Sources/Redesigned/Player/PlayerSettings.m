@@ -633,7 +633,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     SGRKeyConcertFireworksEnabled: @YES,
     SGRKeyConcertFireworksFrequency: @"Balanced",
     SGRKeyConcertFireworksIntensity: @"Powerful",
-    SGRKeyConcertFireworksFinale: @YES
+    SGRKeyConcertFireworksFinale: @YES,
+    SGRKeyConcertFireworksAudioEnabled: @YES
   }];
   BOOL (^aiConcertSelected)(void) = ^BOOL {
     return [[NSUserDefaults.standardUserDefaults stringForKey:SGRKeyPlayerLiveVisuals] isEqualToString:@"AI Concert"];
@@ -656,6 +657,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
   fireworksIntensity.visible = aiConcertSelected;
   SGModRow *fireworksFinale = SGSwitchRow(@"Finale fireworks", @"Reserve a coordinated burst for the final part of the song", SGRKeyConcertFireworksFinale);
   fireworksFinale.visible = aiConcertSelected;
+  SGModRow *fireworksAudio = SGSwitchRow(@"Firework explosion audio", @"Play a deep, bass-heavy explosion synchronized with each visual burst", SGRKeyConcertFireworksAudioEnabled);
+  fireworksAudio.visible = aiConcertSelected;
 
   SGModRow *laserStyle = SGPageRow(@"Laser animation", ^UIViewController *{
     return [[SGRLaserStylePickerController alloc] init];
@@ -714,8 +717,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     SGSection(nil, @[animatedFallback, sources, lowData]),
     SGNotedSection(@"Live Visuals", @[liveVisuals, laserStyle],
         @"Flashing Lights, Laser Show and AI Concert use a black stage, hide the album cover, and remain independent of the selected Background. AI Concert changes its visual scene and movement from live bass, kick, snare, tempo and intensity analysis. Lyrics and controls stay visible."),
-    SGNotedSection(@"AI Concert Fireworks", @[fireworksEnabled, fireworksFrequency, fireworksIntensity, fireworksFinale],
-        @"Fireworks are simulated with Core Animation particles, triggered by major AI song sections and strong musical moments. They stay behind the main laser artwork and respect Reduce Motion."),
+    SGNotedSection(@"AI Concert Fireworks", @[fireworksEnabled, fireworksFrequency, fireworksIntensity, fireworksFinale, fireworksAudio],
+        @"Fireworks use Core Animation particles with an original synthesized explosion sound synchronized to each burst. They stay behind the main laser artwork and respect Reduce Motion."),
     SGNotedSection(@"Visualizer", @[visualizerStyle],
         @"Nebula, Bars and Halo compile on the GPU. Hills remains available as a fallback."),
     SGNotedSection(nil, fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
