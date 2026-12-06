@@ -884,9 +884,6 @@ static void SGRVisualizerPrepareOutput(AudioUnit output) {
         format.mSampleRate > 0;
     if (valid) {
         sg_visualizerOutputFormat = format;
-        mach_timebase_info_data_t timebase = {0};
-        mach_timebase_info(&timebase);
-        sg_laserTicksPerSecond = timebase.numer ? 1e9 * (double)timebase.denom / (double)timebase.numer : 1e9;
         SGMusicAnalyzerReset(&sg_laserAnalyzer, format.mSampleRate, sg_laserTicksPerSecond);
         sg_laserPreviousKick = 0;
         sg_laserBeatInterval = 0;
@@ -938,6 +935,9 @@ static OSStatus SGRVisualizerRenderedOutput(void *context, AudioUnitRenderAction
 
 __attribute__((constructor))
 static void SGRInstallVisualizerAudio(void) {
+    mach_timebase_info_data_t timebase = {0};
+    mach_timebase_info(&timebase);
+    sg_laserTicksPerSecond = timebase.numer ? 1e9 * (double)timebase.denom / (double)timebase.numer : 1e9;
     static const SGAudioProcessor processor = {
         SGRVisualizerPrepareOutput,
         SGRVisualizerRenderedOutput
