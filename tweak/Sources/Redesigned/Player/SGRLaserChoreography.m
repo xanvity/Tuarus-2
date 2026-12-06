@@ -68,7 +68,8 @@ static NSDictionary *SGRLaserPlanFromAIText(NSString *raw, NSTimeInterval durati
         NSString *shape = [cue[@"shape"] isKindOfClass:NSString.class] ? [cue[@"shape"] lowercaseString] : nil;
         NSString *motion = [cue[@"motion"] isKindOfClass:NSString.class] ? [cue[@"motion"] lowercaseString] : nil;
         NSString *palette = [cue[@"palette"] isKindOfClass:NSString.class] ? [cue[@"palette"] lowercaseString] : nil;
-        if (!isfinite(at) || at < 0 || at > duration || at <= previous ||
+        if (!shape.length || !motion.length || !palette.length ||
+            !isfinite(at) || at < 0 || at > duration || at <= previous ||
             ![shapes containsObject:shape] || ![motions containsObject:motion] || ![palettes containsObject:palette]) continue;
         double power = [cue[@"power"] respondsToSelector:@selector(doubleValue)] ? [cue[@"power"] doubleValue] : 0.7;
         if (!isfinite(power)) power = 0.7;
@@ -128,7 +129,7 @@ void SGRLaserChoreographyRequest(NSString *trackURI,
         if (SGNOVAEngineIsModelLoaded()) {
             NSString *prompt = [NSString stringWithFormat:
                 @"Design a complete professional concert laser-light performance for this exact song. "
-                 "Track: %@. Artist: %@. Duration: %.0f seconds. Estimated live BPM: %.0f. "
+                 @"Track: %@. Artist: %@. Duration: %.0f seconds. Estimated live BPM: %.0f. "
                  @"Create a full-song timeline, not a repeating visualizer. Output ONLY valid JSON with this exact schema: "
                  @"{\"cues\":[{\"at\":0,\"shape\":\"fan\",\"motion\":\"sweep\",\"palette\":\"ice\",\"power\":0.8}]}. "
                  @"Create 8 to 12 cues spanning from 0 seconds through the final 10 seconds. "
