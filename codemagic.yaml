@@ -51,7 +51,19 @@ workflows:
       - name: Generate Flag Table
         script: |
           set -euo pipefail
-          python3 scripts/extract-flags.py decrypted.ipa
+          mkdir -p .codemagic-cache/flags
+          IPA_HASH="$(shasum -a 256 decrypted.ipa | awk '{print $1}')"
+          CACHED_TABLE=".codemagic-cache/flags/SGFlagList.m"
+          CACHED_HASH=".codemagic-cache/flags/ipa.sha256"
+          if [ -s "$CACHED_TABLE" ] && [ -s "$CACHED_HASH" ] && [ "$(cat "$CACHED_HASH")" = "$IPA_HASH" ]; then
+            echo "Spotify IPA unchanged; restoring cached flag table."
+            cp "$CACHED_TABLE" tweak/Sources/Shared/Flags/SGFlagList.m
+          else
+            echo "Spotify IPA changed; generating flag table."
+            python3 scripts/extract-flags.py decrypted.ipa
+            cp tweak/Sources/Shared/Flags/SGFlagList.m "$CACHED_TABLE"
+            printf '%s\\n' "$IPA_HASH" > "$CACHED_HASH"
+          fi
           grep -q '^const SGFlagDef SGFlagTable\[\] = {' tweak/Sources/Shared/Flags/SGFlagList.m
           grep -q '^const NSUInteger SGFlagCount =' tweak/Sources/Shared/Flags/SGFlagList.m
       - name: Restore or Build NOVA llama.cpp Engine
