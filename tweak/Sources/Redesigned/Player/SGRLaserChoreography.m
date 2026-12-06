@@ -34,7 +34,12 @@ static NSArray<NSDictionary *> *SGRLaserFallbackCues(NSTimeInterval duration, NS
             @"shape": shapes[index],
             @"motion": motions[index],
             @"palette": palettes[index],
-            @"power": @(0.62 + 0.035 * (double)(i % 4))
+            @"power": @(0.62 + 0.035 * (double)(i % 4)),
+            @"spread": @(0.62 + 0.06 * (double)(i % 5)),
+            @"layers": @(3 + (i % 5)),
+            @"beams": @(10 + 2 * (i % 7)),
+            @"tilt": @(((double)((i % 5) - 2)) * 0.08),
+            @"depth": @(0.58 + 0.07 * (double)(i % 5))
         }];
     }
     return cues;
@@ -74,7 +79,22 @@ static NSDictionary *SGRLaserPlanFromAIText(NSString *raw, NSTimeInterval durati
         double power = [cue[@"power"] respondsToSelector:@selector(doubleValue)] ? [cue[@"power"] doubleValue] : 0.7;
         if (!isfinite(power)) power = 0.7;
         power = MIN(1.0, MAX(0.25, power));
-        [cues addObject:@{@"at": @(at), @"shape": shape, @"motion": motion, @"palette": palette, @"power": @(power)}];
+        double spread = [cue[@"spread"] respondsToSelector:@selector(doubleValue)] ? [cue[@"spread"] doubleValue] : 0.75;
+        double layers = [cue[@"layers"] respondsToSelector:@selector(doubleValue)] ? [cue[@"layers"] doubleValue] : 5;
+        double beams = [cue[@"beams"] respondsToSelector:@selector(doubleValue)] ? [cue[@"beams"] doubleValue] : 16;
+        double tilt = [cue[@"tilt"] respondsToSelector:@selector(doubleValue)] ? [cue[@"tilt"] doubleValue] : 0;
+        double depth = [cue[@"depth"] respondsToSelector:@selector(doubleValue)] ? [cue[@"depth"] doubleValue] : 0.8;
+        if (!isfinite(spread)) spread = 0.75;
+        if (!isfinite(layers)) layers = 5;
+        if (!isfinite(beams)) beams = 16;
+        if (!isfinite(tilt)) tilt = 0;
+        if (!isfinite(depth)) depth = 0.8;
+        [cues addObject:@{@"at": @(at), @"shape": shape, @"motion": motion, @"palette": palette,
+                          @"power": @(power), @"spread": @(MIN(1.0, MAX(0.35, spread))),
+                          @"layers": @(MIN(8, MAX(2, (NSInteger)lround(layers)))),
+                          @"beams": @(MIN(24, MAX(6, (NSInteger)lround(beams)))),
+                          @"tilt": @(MIN(0.45, MAX(-0.45, tilt))),
+                          @"depth": @(MIN(0.95, MAX(0.35, depth)))}];
         previous = at;
     }
     if (cues.count < 5) return nil;
@@ -131,12 +151,12 @@ void SGRLaserChoreographyRequest(NSString *trackURI,
                 @"Design a complete professional concert laser-light performance for this exact song. "
                  @"Track: %@. Artist: %@. Duration: %.0f seconds. Estimated live BPM: %.0f. "
                  @"Create a full-song timeline, not a repeating visualizer. Output ONLY valid JSON with this exact schema: "
-                 @"{\"cues\":[{\"at\":0,\"shape\":\"fan\",\"motion\":\"sweep\",\"palette\":\"ice\",\"power\":0.8}]}. "
+                 @"{\"cues\":[{\"at\":0,\"shape\":\"fan\",\"motion\":\"sweep\",\"palette\":\"ice\",\"power\":0.8,\"spread\":0.8,\"layers\":5,\"beams\":18,\"tilt\":0.1,\"depth\":0.8}]}. "
                  @"Create 8 to 12 cues spanning from 0 seconds through the final 10 seconds. "
                  @"Each cue changes the physical-looking stage formation. Allowed shapes: fan, crossed_fans, tunnel, starburst, canopy, diamond, wave. "
                  @"Allowed motions: sweep, pan, rotate, pulse, scan, ripple, fade. "
                  @"Allowed palettes: ice, blue, violet, magenta, red, amber, green, white. "
-                 @"Power must be between 0.25 and 1.0. "
+                 @"Power must be between 0.25 and 1.0. For every cue also invent distinct geometric parameters: spread 0.35-1.0, layers 2-8, beams 6-24, tilt -0.45 to 0.45, depth 0.35-0.95. "
                  @"Use authentic large concert laser design: symmetrical aerial fans, intersecting beam arrays, layered perspective tunnels, "
                  @"wide starbursts, overhead canopies and geometric beam lattices. "
                  @"Vary the formations and pacing across intro, verses, builds, drops, breakdowns and outro. "
