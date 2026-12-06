@@ -8,6 +8,7 @@
 #import <math.h>
 #import "Shared/Haptics/SGMusicAnalyzer.h"
 #import "Shared/NOVA/NOVA.h"
+#import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
@@ -226,6 +227,7 @@ static NSDictionary *noActions(void) {
     UIView *_content;
     CAGradientLayer *_backFill, *_frontFill;
     CAShapeLayer *_backShape, *_frontShape, *_laserShape;
+    CAShapeLayer *_laserGlowShape, *_laserBeamShape, *_laserTransitionShape;
     CAGradientLayer *_laserFadeMask;
     CALayer *_pulseLayer;
     UIVisualEffectView *_lyricsBlur;
@@ -342,6 +344,29 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _laserShape.allowsEdgeAntialiasing = YES;
     _laserShape.actions = noActions();
 
+    // Three coordinated laser passes: a broad glow, the crisp artwork, and live sweeping beams.
+    _laserGlowShape = [CAShapeLayer layer];
+    _laserGlowShape.fillColor = UIColor.clearColor.CGColor;
+    _laserGlowShape.lineCap = kCALineCapRound;
+    _laserGlowShape.lineJoin = kCALineJoinRound;
+    _laserGlowShape.lineWidth = 8.0;
+    _laserGlowShape.opacity = 0.22;
+    _laserGlowShape.actions = noActions();
+    _laserTransitionShape = [CAShapeLayer layer];
+    _laserTransitionShape.fillColor = UIColor.clearColor.CGColor;
+    _laserTransitionShape.lineCap = kCALineCapRound;
+    _laserTransitionShape.lineJoin = kCALineJoinRound;
+    _laserTransitionShape.lineWidth = 1.4;
+    _laserTransitionShape.opacity = 0;
+    _laserTransitionShape.actions = noActions();
+    _laserBeamShape = [CAShapeLayer layer];
+    _laserBeamShape.fillColor = UIColor.clearColor.CGColor;
+    _laserBeamShape.strokeColor = [UIColor colorWithWhite:1 alpha:0.45].CGColor;
+    _laserBeamShape.lineCap = kCALineCapRound;
+    _laserBeamShape.lineWidth = 1.0;
+    _laserBeamShape.opacity = 0.28;
+    _laserBeamShape.actions = noActions();
+
     // Fade the geometry into the lower stage instead of letting every beam/ring
     // terminate at a hard horizontal edge behind the player controls.
     _laserFadeMask = [CAGradientLayer layer];
@@ -356,7 +381,10 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _laserFadeMask.actions = noActions();
     // Apply the fade to the stationary stage container, not the rotating shape,
     // so the fade boundary itself never spins with the laser geometry.
+    [_content.layer addSublayer:_laserGlowShape];
+    [_content.layer addSublayer:_laserTransitionShape];
     [_content.layer addSublayer:_laserShape];
+    [_content.layer addSublayer:_laserBeamShape];
     [self addSubview:_content];
     _lyricsBlur = [[UIVisualEffectView alloc] initWithEffect:nil];
     _lyricsBlur.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
@@ -373,6 +401,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     [center addObserver:self selector:@selector(styleChanged) name:SGNotificationVisualizerStyleDidChange object:nil];
     [center addObserver:self selector:@selector(liveVisualsChanged) name:SGNotificationLiveVisualsDidChange object:nil];
     [center addObserver:self selector:@selector(laserStyleChanged) name:SGNotificationLaserStyleDidChange object:nil];
+    [center addObserver:self selector:@selector(karaokeLyricsDidChange:) name:SGKaraokeLinesDidChangeNotification object:nil];
     [self updateBlurOpacity];
     SGRObservePlayerTransition(self, ^(id owner) { [owner updateMotion]; }, ^(id owner) { [owner updateMotion]; });
     SGAddPlayerStateObserver(self);
@@ -390,6 +419,19 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     [_link invalidate];
     [NSObject cancelPreviousPerformRequestsWithTarget:self];
     if (_laserBasePath) CGPathRelease(_laserBasePath);
+}
+
+- (void)karaokeLyricsDidChange:(NSNotification *)notification {
+    if (![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
+    NSString *trackID = SGKaraokePlayingTrack();
+    if (!trackID.length || (notification.object && ![notification.object isEqual:trackID])) return;
+    NSArray<SGKaraokeLine *> *lines = SGKaraokeLinesForTrack(trackID);
+    if (!lines.count) return;
+    // A lyric update changes the actual visual brief. Invalidate any in-flight
+    // lyric-free plan; the lyrics fingerprint gives the replacement its own cache.
+    _concertPlanGeneration++;
+    _concertPlanPending = NO;
+    [self beginConcertPlanForCurrentTrack];
 }
 
 - (void)laserStyleChanged {
@@ -599,7 +641,26 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         _concertPlanGeneration++;
     }
     if (_concertTimeline.count && [_concertTimelineTrackURI isEqualToString:uri] && _concertPlanPending) return;
-    NSString *cacheKey = [@"spotifyglass.taurus.aiConcert.plan.v2." stringByAppendingString:uri];
+    NSString *trackID = SGKaraokePlayingTrack();
+    if (trackID.length) SGKaraokeRequestLyrics(trackID);
+    NSArray<SGKaraokeLine *> *lyricLines = trackID.length ? SGKaraokeLinesForTrack(trackID) : nil;
+    NSMutableArray<NSString *> *lyricRows = [NSMutableArray array];
+    NSUInteger lyricLimit = MIN((NSUInteger)48, lyricLines.count);
+    for (NSUInteger i = 0; i < lyricLimit; i++) {
+        SGKaraokeLine *line = lyricLines[i];
+        NSString *lineText = [SGKaraokeLineText(line) stringByReplacingOccurrencesOfString:@"\\n" withString:@" "];
+        lineText = [lineText stringByReplacingOccurrencesOfString:@"\\r" withString:@" "];
+        if (!lineText.length) continue;
+        if (lineText.length > 96) lineText = [[lineText substringToIndex:93] stringByAppendingString:@"…"];
+        if (line.start >= 0) {
+            [lyricRows addObject:[NSString stringWithFormat:@"%.2f-%.2f: %@", line.start / 1000.0, MAX(line.start, line.end) / 1000.0, lineText]];
+        } else {
+            [lyricRows addObject:[@"untimed: " stringByAppendingString:lineText]];
+        }
+    }
+    NSString *lyricsContext = lyricRows.count ? [lyricRows componentsJoinedByString:@" | "] : @"No lyrics currently available; do not invent words or claim lyric-specific imagery.";
+    NSString *lyricsFingerprint = [NSString stringWithFormat:@"%lu", (unsigned long)lyricsContext.hash];
+    NSString *cacheKey = [NSString stringWithFormat:@"spotifyglass.taurus.aiConcert.plan.v3.%@.%@", uri, lyricsFingerprint];
     NSString *profileKey = [@"spotifyglass.taurus.aiConcert.profile." stringByAppendingString:uri];
     NSString *profileUsedKey = [@"spotifyglass.taurus.aiConcert.profileUsed." stringByAppendingString:uri];
     NSArray<NSDictionary *> *audioProfile = [NSUserDefaults.standardUserDefaults arrayForKey:profileKey];
@@ -636,7 +697,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *profileText = profileRows.count ? [profileRows componentsJoinedByString:@","] : @"No prior measured profile; use a conservative metadata-based arrangement estimate.";
     NSString *prompt = [NSString stringWithFormat:
-        @"Create original, song-specific laser artwork and a full-song concert cue sheet. Track: %@. Artist: %@. Album: %@. Duration: %.1f seconds. BPM: %.0f. Measured energy profile (seconds:energy/kick/snare): %@. Infer genre, mood, lyrical themes only when lyrics are actually known, and musical structure. Return ONLY compact valid JSON with a cues array. Make 12-20 cues across normalized song progress 0.0-0.96. Each cue includes start, section, movement, speed, hue, and drawing. drawing.paths is an array of 1-6 separate vector strokes; each stroke is an array of 4-32 [x,y] points in normalized coordinates from -1 to 1. CREATE NEW ORIGINAL DRAWN ARTWORK FOR EACH CUE that visually expresses that moment of THIS song: objects, symbols, abstract scenes, silhouettes, patterns, environments, or lyrical imagery when genuinely available. Do not select from or imitate a fixed shape catalogue. Draw complete outlines and details with vector points; do not return a shape name instead of geometry. The renderer connects each stroke in order. Make every cue visually distinct. Use sparse artwork in verses and breakdowns, intricate builds, and large dramatic multi-stroke artwork for drops and choruses. For beam-fan interludes you may optionally use a formation from: %@. Movements ONLY: rotate, sweep, pulse, rock, orbit, breathe. Speed 0.45-2.2; hue 0-1. Include Verse, Build, Drop, Breakdown when musically appropriate, plus Intro and Outro when possible. Do not invent precise section boundaries unsupported by the profile. No markdown or explanations.", title, artist, album, duration, bpm, profileText, formations];
+        @"Create original, song-specific laser artwork and a full-song concert cue sheet. Track: %@. Artist: %@. Album: %@. Duration: %.1f seconds. BPM: %.0f. Measured energy profile (seconds:energy/kick/snare): %@. ACTUAL TRACK LYRICS WITH SOURCE TIMESTAMPS (milliseconds converted to seconds; untimed lines are explicitly marked): %@. Treat these lyrics as the source of truth for lyrical imagery. Align lyric-inspired artwork to the corresponding line timestamps; do not put a lyric image before its line is sung. Interpret meaning and imagery, not just literal text. If lyrics are absent, never invent lyrics. Return ONLY compact valid JSON with a cues array. Make 16-24 cues across normalized song progress 0.0-0.98, with extra cues around lyric changes, beat drops, fills, and transitions. Each cue includes start, section, movement, speed, hue, and drawing. drawing.paths is an array of 1-6 separate vector strokes; each stroke is an array of 4-32 [x,y] points in normalized coordinates from -1 to 1. CREATE NEW ORIGINAL DRAWN ARTWORK FOR EACH CUE that visually expresses that exact musical moment: lyrical imagery when timed lyrics exist, otherwise the rhythm, instrumentation, mood, and energy. Do not select from or imitate a fixed shape catalogue. Draw complete outlines and details with vector points; do not return a shape name instead of geometry. Make every cue visually distinct and compose multi-stroke illustrations rather than isolated primitive icons. Use sparse delicate artwork in verses, growing layered detail through builds, bold expansive illustrations at drops/choruses, and intentional negative space in breakdowns. The renderer adds independent beam sweeps and layered light. For occasional beam-fan interludes you may optionally use a formation from: %@. Movements ONLY: rotate, sweep, pulse, rock, orbit, breathe. Speed 0.45-2.2; hue 0-1. Include Verse, Build, Drop, Breakdown when musically appropriate, plus Intro and Outro when possible. Use actual lyric timestamps and measured audio profile; do not invent precise section boundaries unsupported by them. No markdown or explanations.", title, artist, album, duration, bpm, profileText, lyricsContext, formations];
     __weak SGRVisualiserView *weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSString *generated = SGNOVAEngineGenerate(prompt, 4096);
@@ -1013,6 +1074,17 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     if (size.width <= 0 || size.height <= 0 ||
         (CGSizeEqualToSize(size, _laserPathSize) && fabs(stageHeight - _laserPathStageHeight) < 0.5 && [_laserBuiltStyle isEqualToString:style])) return;
     if (_laserBasePath) CGPathRelease(_laserBasePath);
+    CGPathRef previousPath = _laserShape.path;
+    if (previousPath) {
+        _laserTransitionShape.path = previousPath;
+        _laserTransitionShape.strokeColor = _laserShape.strokeColor;
+        _laserTransitionShape.lineWidth = _laserShape.lineWidth;
+        _laserTransitionShape.opacity = 0.62;
+        CABasicAnimation *fadeOld = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        fadeOld.fromValue = @0.62; fadeOld.toValue = @0.0; fadeOld.duration = 0.52;
+        fadeOld.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        [_laserTransitionShape addAnimation:fadeOld forKey:@"sg.laser.artwork.crossfade"];
+    }
     _laserPathSize = size;
     _laserPathStageHeight = stageHeight;
     CGFloat w = size.width;
@@ -1345,12 +1417,20 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _laserShape.path = _laserBasePath;
+    _laserGlowShape.path = _laserBasePath;
+    _laserShape.opacity = 0;
+    CABasicAnimation *fadeNew = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    fadeNew.fromValue = @0.0; fadeNew.toValue = @0.88; fadeNew.duration = 0.52;
+    fadeNew.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    [_laserShape addAnimation:fadeNew forKey:@"sg.laser.artwork.fadein"];
     [CATransaction commit];
 }
 
 - (void)setLaserShowActive:(BOOL)active {
     [_laserShape removeAnimationForKey:@"sg.laser.rotation"];
     [_laserShape removeAnimationForKey:@"sg.laser.color"];
+    [_laserShape removeAnimationForKey:@"sg.laser.artwork.fadein"];
+    [_laserTransitionShape removeAnimationForKey:@"sg.laser.artwork.crossfade"];
     if (active) {
         _laserRotation = 0;
         _laserHue = 0;
@@ -1447,14 +1527,55 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
             else if ([animation isEqualToString:@"Orbit"]) angle *= -1.35;
         }
         CATransform3D transform = CATransform3DMakeScale(scale, scale, 1);
-        _laserShape.transform = CATransform3DRotate(transform, angle, 0, 0, 1);
-        _laserShape.strokeColor = [UIColor colorWithHue:_laserHue saturation:0.96 brightness:1 alpha:1].CGColor;
+        transform = CATransform3DRotate(transform, angle, 0, 0, 1);
+        if (aiConcert) {
+            CATransform3D perspective = CATransform3DIdentity;
+            perspective.m34 = -1.0 / 900.0;
+            perspective = CATransform3DRotate(perspective, sin(_laserRotation * 0.16) * 0.075, 1, 0, 0);
+            transform = CATransform3DConcat(perspective, transform);
+        }
+        _laserShape.transform = transform;
+        _laserGlowShape.transform = transform;
+        _laserTransitionShape.transform = transform;
+        _laserBeamShape.transform = transform;
+        UIColor *laserColor = [UIColor colorWithHue:_laserHue saturation:0.96 brightness:1 alpha:1];
+        _laserShape.strokeColor = laserColor.CGColor;
         _laserShape.lineWidth = 1.8 + kick * (aiConcert ? 2.0 : 1.5);
+        _laserGlowShape.strokeColor = laserColor.CGColor;
+        _laserGlowShape.lineWidth = 7.0 + kick * 3.5;
+        _laserGlowShape.opacity = aiConcert ? (0.18 + energy * 0.10 + kick * 0.12) : 0.12;
+        _laserTransitionShape.strokeColor = laserColor.CGColor;
+        _laserTransitionShape.lineWidth = 1.5 + kick;
+        // Independent moving fan beams create the layered, aerial laser-sweep look.
+        CGRect art = _laserArtworkFrame;
+        CGFloat fanX = !CGRectIsNull(art) && !CGRectIsEmpty(art) ? CGRectGetMidX(art) : bounds.size.width * 0.5;
+        CGFloat fanY = !CGRectIsNull(art) && !CGRectIsEmpty(art) ? CGRectGetMidY(art) : screen * 0.5;
+        CGFloat fanRadius = MIN(bounds.size.width * 0.72, screen * 0.72);
+        CGMutablePathRef fanPath = CGPathCreateMutable();
+        for (int beam = 0; beam < 12; beam++) {
+            CGFloat baseAngle = (CGFloat)(-M_PI * 0.92 + (M_PI * 0.84 * beam / 11.0));
+            CGFloat wave = sin(_laserRotation * (0.72 + beam * 0.013) + beam * 0.58) * (0.10 + energy * 0.16);
+            CGFloat a = baseAngle + wave;
+            CGPoint start = CGPointMake(fanX + cos(a) * fanRadius * 0.08, fanY + sin(a) * fanRadius * 0.08);
+            CGPoint end = CGPointMake(fanX + cos(a) * fanRadius, fanY + sin(a) * fanRadius);
+            CGPathMoveToPoint(fanPath, NULL, start.x, start.y);
+            CGPathAddQuadCurveToPoint(fanPath, NULL, fanX + cos(a + wave * 0.7) * fanRadius * 0.62,
+                                      fanY + sin(a + wave * 0.7) * fanRadius * 0.62, end.x, end.y);
+        }
+        _laserBeamShape.path = fanPath;
+        CGPathRelease(fanPath);
+        _laserBeamShape.strokeColor = [UIColor colorWithHue:fmod(_laserHue + 0.08, 1.0) saturation:0.72 brightness:1 alpha:1].CGColor;
+        _laserBeamShape.lineWidth = 0.8 + snarePulse * 1.1;
+        _laserBeamShape.opacity = aiConcert ? (0.16 + energy * 0.12 + snarePulse * 0.18) : 0.12;
         CGFloat transitionFade = aiConcert && _concertPatternChangedAt > 0
             ? MIN(1.0, MAX(0.0, (CACurrentMediaTime() - _concertPatternChangedAt) / 0.28)) : 1.0;
         _laserShape.opacity = (0.72f + energy * 0.18f + kick * 0.10f) * transitionFade;
+        _laserGlowShape.opacity = aiConcert ? (0.18 + energy * 0.10 + kick * 0.12) : 0.12;
     } else {
         _laserShape.opacity = 0;
+        _laserGlowShape.opacity = 0;
+        _laserBeamShape.opacity = 0;
+        _laserTransitionShape.opacity = 0;
     }
     [CATransaction commit];
 }
