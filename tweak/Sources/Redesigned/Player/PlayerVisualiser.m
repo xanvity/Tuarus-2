@@ -6,6 +6,7 @@
 #import <mach/mach_time.h>
 #import <string.h>
 #import "Shared/Haptics/SGMusicAnalyzer.h"
+#import "Shared/NOVA/NOVA.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
@@ -74,6 +75,74 @@ static double sg_laserTicksPerSecond;
 static uint64_t sg_laserPreviousKick;
 static double sg_laserBeatInterval;
 
+static NSArray<NSString *> *SGConcertFormations(void) {
+    return @[@"Tunnel", @"Prism", @"Fan", @"Orbit", @"Starburst", @"Double Fan", @"Crown", @"Diamond Grid", @"X Cross", @"Sweep", @"Wave", @"Infinity", @"Sunburst", @"Pyramid", @"Portal", @"Vortex", @"Crisscross", @"Comet", @"Beam Curtain", @"Cathedral"];
+}
+
+static NSArray<NSDictionary *> *SGConcertFallbackPlan(NSString *uri, double duration) {
+    NSArray *sections = @[@"Intro", @"Verse", @"Build", @"Drop", @"Verse", @"Build", @"Drop", @"Breakdown", @"Final Build", @"Final Drop", @"Outro"];
+    NSArray *formations = SGConcertFormations();
+    NSUInteger seed = uri.length ? uri.hash : 0;
+    NSMutableArray *plan = [NSMutableArray array];
+    NSUInteger count = sections.count;
+    for (NSUInteger i = 0; i < count; i++) {
+        NSUInteger index = (seed + i * 7 + (i * i * 3)) % formations.count;
+        [plan addObject:@{@"start": @(i / (double)count), @"section": sections[i], @"formation": formations[index],
+                          @"movement": @[@"breathe", @"sweep", @"rotate", @"pulse", @"rock"][(seed + i) % 5],
+                          @"speed": @([@[@0.72, @0.95, @1.25, @1.72, @0.62][i % 5] doubleValue]),
+                          @"hue": @((fmod((double)(seed % 997) / 997.0 + i * 0.083, 1.0)))}];
+    }
+    return plan;
+}
+
+static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duration) {
+    if (!raw.length || duration <= 0) return nil;
+    NSRange first = [raw rangeOfString:@"{"];
+    NSRange last = [raw rangeOfString:@"}" options:NSBackwardsSearch];
+    if (first.location == NSNotFound || last.location == NSNotFound || last.location <= first.location) return nil;
+    NSString *json = [raw substringWithRange:NSMakeRange(first.location, last.location - first.location + 1)];
+    NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
+    NSDictionary *root = data ? [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:nil] : nil;
+    NSArray *input = [root isKindOfClass:NSDictionary.class] && [root[@"cues"] isKindOfClass:NSArray.class] ? root[@"cues"] : nil;
+    if (input.count < 6) return nil;
+    NSArray *allowed = SGConcertFormations();
+    NSMutableArray *cues = [NSMutableArray array];
+    for (id item in input) {
+        if (![item isKindOfClass:NSDictionary.class]) continue;
+        NSDictionary *cue = item;
+        double start = [cue[@"start"] respondsToSelector:@selector(doubleValue)] ? [cue[@"start"] doubleValue] : -1;
+        NSString *formation = [cue[@"formation"] isKindOfClass:NSString.class] ? cue[@"formation"] : nil;
+        if (!isfinite(start) || start < 0 || start >= 1 || ![allowed containsObject:formation]) continue;
+        NSString *section = [cue[@"section"] isKindOfClass:NSString.class] ? cue[@"section"] : @"Verse";
+        NSString *movement = [cue[@"movement"] isKindOfClass:NSString.class] ? [cue[@"movement"] lowercaseString] : @"rotate";
+        if (![@[@"rotate", @"sweep", @"pulse", @"rock", @"orbit", @"breathe"] containsObject:movement]) movement = @"rotate";
+        double speed = [cue[@"speed"] respondsToSelector:@selector(doubleValue)] ? [cue[@"speed"] doubleValue] : 1.0;
+        double hue = [cue[@"hue"] respondsToSelector:@selector(doubleValue)] ? [cue[@"hue"] doubleValue] : 0.52;
+        if (!isfinite(speed)) speed = 1.0;
+        if (!isfinite(hue)) hue = 0.52;
+        [cues addObject:@{@"start": @(start), @"section": [section substringToIndex:MIN(section.length, 24)],
+                          @"formation": formation, @"movement": movement,
+                          @"speed": @(MIN(2.2, MAX(0.45, speed))), @"hue": @(fmod(fabs(hue), 1.0))}];
+        if (cues.count >= 32) break;
+    }
+    [cues sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        return [a[@"start"] compare:b[@"start"]];
+    }];
+    if (cues.count < 6) return nil;
+    NSMutableArray *complete = [NSMutableArray array];
+    if ([cues.firstObject[@"start"] doubleValue] > 0.001) {
+        NSDictionary *firstCue = cues.firstObject;
+        [complete addObject:@{@"start": @0, @"section": @"Intro", @"formation": firstCue[@"formation"],
+                              @"movement": @"breathe", @"speed": @0.65, @"hue": firstCue[@"hue"]}];
+    }
+    for (NSDictionary *cue in cues) {
+        if (complete.count && [cue[@"start"] doubleValue] - [complete.lastObject[@"start"] doubleValue] < 0.015) continue;
+        [complete addObject:cue];
+    }
+    return complete.count >= 6 ? complete : nil;
+}
+
+
 static uint64_t SGRLaserDoubleBits(double value) { uint64_t bits; memcpy(&bits, &value, sizeof(bits)); return bits; }
 static double SGRLaserDoubleFromBits(uint64_t bits) { double value; memcpy(&value, &bits, sizeof(value)); return value; }
 
@@ -114,6 +183,9 @@ static NSDictionary *noActions(void) {
 - (void)setBlurred:(BOOL)blurred animated:(BOOL)animated;
 - (void)appear:(BOOL)animated;
 - (void)disappear:(void (^)(void))done;
+- (void)beginConcertPlanForCurrentTrack;
+- (void)scheduleConcertPlanRetry;
+- (void)applyConcertCueAtPosition:(double)position duration:(double)duration;
 @end
 
 @implementation SGRVisualiserView {
@@ -148,6 +220,16 @@ static NSDictionary *noActions(void) {
     float _concertEnergy;
     NSString *_concertPattern;
     CFTimeInterval _concertPatternChangedAt;
+    NSArray<NSDictionary *> *_concertTimeline;
+    NSString *_concertTimelineTrackURI;
+    NSString *_concertMovement;
+    NSString *_concertSectionName;
+    CGFloat _concertCueSpeed;
+    CGFloat _concertCueHue;
+    NSUInteger _concertCueIndex;
+    NSUInteger _concertPlanGeneration;
+    BOOL _concertPlanPending;
+    BOOL _concertPlanRetryScheduled;
 }
 
 static UIBlurEffect *blurEffect(void) {
@@ -189,6 +271,10 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _peak = kPeakFloor;
     _style = SGRVisCurrentStyle();
     _concertPattern = @"Orbit";
+    _concertMovement = @"rotate";
+    _concertCueSpeed = 1.0;
+    _concertCueHue = 0.52;
+    _concertTimeline = nil;
     _content = [[UIView alloc] initWithFrame:frame];
     _backShape = [CAShapeLayer layer];
     _backFill = fill(_backShape);
@@ -259,6 +345,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
     [_link invalidate];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
     if (_laserBasePath) CGPathRelease(_laserBasePath);
 }
 
@@ -279,7 +366,15 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _concertEnergy = 0;
     _concertPattern = @"Orbit";
     _concertPatternChangedAt = 0;
+    _concertTimeline = nil;
+    _concertTimelineTrackURI = nil;
+    _concertPlanPending = NO;
+    _concertCueIndex = NSNotFound;
     _idle = NO;
+    if ([SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) {
+        SGNOVAStartSetup();
+        [self beginConcertPlanForCurrentTrack];
+    }
     [self draw];
     [self updateMotion];
 }
@@ -427,12 +522,22 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         _concertSectionSince = CACurrentMediaTime();
         _concertPattern = @[@"Orbit", @"Fan", @"Prism", @"Tunnel"][_concertSeed];
         _concertPatternChangedAt = CACurrentMediaTime();
+        _concertTimeline = nil;
+        _concertTimelineTrackURI = nil;
+        _concertCueIndex = NSNotFound;
+        _concertPlanPending = NO;
+        _concertPlanGeneration++;
         _laserBuiltStyle = nil;
         atomic_fetch_add_explicit(&sg_laserTrackGeneration, 1, memory_order_relaxed);
-        if ([SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) [self rebuildLaserPathIfNeeded];
+        if ([SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) {
+            _concertTimeline = SGConcertFallbackPlan(trackURI, state.duration);
+            [self rebuildLaserPathIfNeeded];
+            [self beginConcertPlanForCurrentTrack];
+        }
     }
     BOOL blurred = SGRPlayerLyricsOpen() && SGRPlayerMotionLyricsBlurEnabled();
     if (blurred != _lyricsRequested) [self setBlurred:blurred animated:NO];
+    if ([SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"] && !_concertTimelineTrackURI) [self beginConcertPlanForCurrentTrack];
     [self updateMotion];
 }
 
@@ -565,21 +670,20 @@ static float ease(float value, float target, double dt, double up, double down) 
         float snarePulse = snareIntensity * expf((float)-snareAge / 0.16f);
         CGFloat choreographySpeed = 1.0;
         if (aiConcert) {
-            NSUInteger nextSection = _concertEnergy > 0.48f && (_laserKickPulse > 0.28f || snarePulse > 0.24f) ? 2
-                : (_concertEnergy > 0.22f ? 1 : (_concertSection == 2 && _concertEnergy < 0.15f ? 3 : 0));
-            if (nextSection != _concertSection && now - _concertSectionSince >= 3.0) {
-                _concertSection = nextSection;
-                _concertSectionSince = now;
-                _concertPattern = @[@"Orbit", @"Fan", @"Prism", @"Tunnel"][( _concertSection + _concertSeed) % 4];
-                _laserBuiltStyle = nil;
-                _concertPatternChangedAt = now;
-                [self rebuildLaserPathIfNeeded];
-            }
-            static const CGFloat sectionSpeeds[] = {0.78, 1.12, 1.48, 0.62};
-            choreographySpeed = sectionSpeeds[MIN(_concertSection, 3)];
+            SPTPlayerState *state = SGPlayerState();
+            double position = state ? (state.isPaused ? state.positionAsOfTimestamp : state.position) : 0;
+            [self applyConcertCueAtPosition:position duration:state.duration];
+            choreographySpeed = _concertCueSpeed;
         }
         _laserRotation += (CGFloat)(dt * (M_PI * 2.0 / 8.0) * speed * choreographySpeed);
-        _laserHue = fmod(_laserHue + dt * 0.045 * speed * (aiConcert ? choreographySpeed : 1.0), 1.0);
+        if (aiConcert) {
+            CGFloat deltaHue = _concertCueHue - _laserHue;
+            if (deltaHue > 0.5) deltaHue -= 1.0;
+            if (deltaHue < -0.5) deltaHue += 1.0;
+            _laserHue = fmod(_laserHue + deltaHue * MIN(1.0, dt * 1.8) + dt * 0.012 * speed, 1.0);
+        } else {
+            _laserHue = fmod(_laserHue + dt * 0.045 * speed, 1.0);
+        }
     }
     [self draw];
     BOOL idle = silent && self.settled && ![self nebulaDrifting];
@@ -767,7 +871,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
             CGPathMoveToPoint(path, NULL, cx + cos(angle) * inner, cy + sin(angle) * inner);
             CGPathAddLineToPoint(path, NULL, cx + cos(angle) * radius, cy + sin(angle) * radius);
         }
-    } else {
+    } else if ([style isEqualToString:@"Tunnel"]) {
         for (int ring = 1; ring <= 6; ring++) {
             CGFloat r = radius * ring / 6.0;
             CGRect rect = CGRectMake(cx - r, cy - r * 0.82, r * 2, r * 1.64);
@@ -777,6 +881,117 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
             CGFloat angle = (CGFloat)(2.0 * M_PI * beam / 12.0);
             CGPathMoveToPoint(path, NULL, cx, cy);
             CGPathAddLineToPoint(path, NULL, cx + cos(angle) * radius, cy + sin(angle) * radius);
+        }
+    } else if ([style isEqualToString:@"Starburst"] || [style isEqualToString:@"Sunburst"]) {
+        int rays = [style isEqualToString:@"Sunburst"] ? 28 : 16;
+        for (int i = 0; i < rays; i++) {
+            CGFloat angle = (CGFloat)(2 * M_PI * i / rays);
+            CGFloat inner = radius * ([style isEqualToString:@"Sunburst"] ? 0.16 : (i % 2 ? 0.34 : 0.12));
+            CGFloat outer = radius * (i % 2 ? 0.78 : 1.0);
+            CGPathMoveToPoint(path, NULL, cx + cos(angle) * inner, cy + sin(angle) * inner);
+            CGPathAddLineToPoint(path, NULL, cx + cos(angle) * outer, cy + sin(angle) * outer);
+        }
+        for (int ring = 1; ring <= 3; ring++) CGPathAddEllipseInRect(path, NULL, CGRectMake(cx-radius*ring/4, cy-radius*ring/4, radius*ring/2, radius*ring/2));
+    } else if ([style isEqualToString:@"Double Fan"] || [style isEqualToString:@"Crisscross"]) {
+        for (int side = 0; side < 2; side++) {
+            CGFloat ox = cx + (side ? 1 : -1) * radius * 0.42;
+            for (int i = 0; i < 11; i++) {
+                CGFloat targetX = cx + (i - 5) * radius * 0.16;
+                CGFloat targetY = cy - radius * (0.2 + 0.7 * ((i % 3) / 2.0));
+                CGPathMoveToPoint(path, NULL, ox, cy + radius * 0.48);
+                CGPathAddQuadCurveToPoint(path, NULL, cx + (side ? -1 : 1) * radius * 0.2, cy - radius * 0.1, targetX, targetY);
+            }
+        }
+        for (int i = 1; i <= 4; i++) CGPathAddArc(path, NULL, cx, cy, radius * i / 5.0, (CGFloat)M_PI, (CGFloat)(2*M_PI), NO);
+    } else if ([style isEqualToString:@"Crown"] || [style isEqualToString:@"Cathedral"]) {
+        for (int i = 0; i < 7; i++) {
+            CGFloat x = cx - radius * 0.78 + i * radius * 0.26;
+            CGFloat h = radius * (0.48 + 0.42 * (i % 2 == 0));
+            CGPathMoveToPoint(path, NULL, x - radius * 0.13, cy + radius * 0.45);
+            CGPathAddLineToPoint(path, NULL, x, cy - h);
+            CGPathAddLineToPoint(path, NULL, x + radius * 0.13, cy + radius * 0.45);
+            if ([style isEqualToString:@"Cathedral"]) CGPathAddQuadCurveToPoint(path, NULL, x, cy + radius * 0.05, x - radius * 0.13, cy + radius * 0.45);
+        }
+        for (int i = 1; i <= 3; i++) CGPathAddArc(path, NULL, cx, cy + radius * 0.42, radius * i / 4.0, (CGFloat)M_PI, (CGFloat)(2*M_PI), NO);
+    } else if ([style isEqualToString:@"Diamond Grid"] || [style isEqualToString:@"Pyramid"]) {
+        for (int ring = 1; ring <= 5; ring++) {
+            CGFloat r = radius * ring / 5.0;
+            CGPathMoveToPoint(path, NULL, cx, cy-r);
+            CGPathAddLineToPoint(path, NULL, cx+r, cy);
+            CGPathAddLineToPoint(path, NULL, cx, cy+r);
+            CGPathAddLineToPoint(path, NULL, cx-r, cy);
+            CGPathCloseSubpath(path);
+        }
+        for (int i = -3; i <= 3; i++) {
+            CGFloat x = cx + i * radius * 0.22;
+            CGPathMoveToPoint(path, NULL, x, cy + radius * 0.72);
+            CGPathAddLineToPoint(path, NULL, cx, cy - radius * 0.82);
+        }
+    } else if ([style isEqualToString:@"X Cross"]) {
+        for (int i = -4; i <= 4; i++) {
+            CGFloat offset = i * radius * 0.17;
+            CGPathMoveToPoint(path, NULL, cx-radius*0.82, cy-radius*0.72+offset);
+            CGPathAddLineToPoint(path, NULL, cx+radius*0.82, cy+radius*0.72+offset);
+            CGPathMoveToPoint(path, NULL, cx-radius*0.82, cy+radius*0.72+offset);
+            CGPathAddLineToPoint(path, NULL, cx+radius*0.82, cy-radius*0.72+offset);
+        }
+    } else if ([style isEqualToString:@"Sweep"] || [style isEqualToString:@"Wave"]) {
+        for (int row = 0; row < 7; row++) {
+            CGFloat y = cy - radius * 0.62 + row * radius * 0.2;
+            CGPathMoveToPoint(path, NULL, cx-radius, y);
+            for (int step = 1; step <= 32; step++) {
+                CGFloat x = cx-radius + 2*radius*step/32.0;
+                CGFloat wave = sin(step * 0.22 + row * 0.65) * radius * (style.length == 4 ? 0.10 : 0.22);
+                CGPathAddLineToPoint(path, NULL, x, y + wave);
+            }
+        }
+        for (int i = 0; i < 5; i++) {
+            CGFloat x = cx - radius * 0.8 + i * radius * 0.4;
+            CGPathMoveToPoint(path, NULL, x, cy-radius*0.7);
+            CGPathAddQuadCurveToPoint(path, NULL, cx, cy+radius*0.8, cx+(x-cx)*-0.7, cy-radius*0.7);
+        }
+    } else if ([style isEqualToString:@"Infinity"]) {
+        for (int i = 0; i < 3; i++) {
+            CGFloat scale = 0.55 + i * 0.2;
+            CGPathMoveToPoint(path, NULL, cx-radius*scale, cy);
+            CGPathAddCurveToPoint(path, NULL, cx-radius*scale, cy-radius*scale, cx+radius*scale, cy-radius*scale, cx+radius*scale, cy);
+            CGPathAddCurveToPoint(path, NULL, cx+radius*scale, cy+radius*scale, cx-radius*scale, cy+radius*scale, cx-radius*scale, cy);
+        }
+    } else if ([style isEqualToString:@"Portal"] || [style isEqualToString:@"Vortex"]) {
+        if ([style isEqualToString:@"Portal"]) {
+            for (int ring = 1; ring <= 7; ring++) {
+                CGFloat r = radius * ring / 7.0;
+                for (int i = 0; i < 8; i++) {
+                    CGFloat angle = (CGFloat)(-M_PI_2 + i * M_PI / 4.0);
+                    CGPoint point = CGPointMake(cx + cos(angle)*r, cy + sin(angle)*r);
+                    if (!i) CGPathMoveToPoint(path, NULL, point.x, point.y); else CGPathAddLineToPoint(path, NULL, point.x, point.y);
+                }
+                CGPathCloseSubpath(path);
+            }
+        } else {
+            CGPathMoveToPoint(path, NULL, cx, cy);
+            for (int i = 1; i <= 150; i++) {
+                CGFloat t = i / 150.0, angle = t * M_PI * 7.0;
+                CGFloat r = radius * t;
+                CGPathAddLineToPoint(path, NULL, cx + cos(angle)*r, cy + sin(angle)*r);
+            }
+        }
+    } else if ([style isEqualToString:@"Comet"] || [style isEqualToString:@"Beam Curtain"]) {
+        if ([style isEqualToString:@"Comet"]) {
+            for (int i = 0; i < 9; i++) {
+                CGFloat angle = (CGFloat)(i * M_PI * 2 / 9.0);
+                CGPathMoveToPoint(path, NULL, cx, cy);
+                CGPathAddQuadCurveToPoint(path, NULL, cx+cos(angle+0.4)*radius*0.45, cy+sin(angle+0.4)*radius*0.45,
+                                          cx+cos(angle)*radius, cy+sin(angle)*radius);
+            }
+            for (int ring = 1; ring <= 4; ring++) CGPathAddEllipseInRect(path, NULL, CGRectMake(cx-radius*ring/5, cy-radius*ring/5, radius*ring*2/5, radius*ring*2/5));
+        } else {
+            for (int i = -8; i <= 8; i++) {
+                CGFloat x = cx + i * radius * 0.105;
+                CGPathMoveToPoint(path, NULL, x, cy-radius*0.9);
+                CGPathAddLineToPoint(path, NULL, x, cy+radius*0.9);
+                if (i % 2 == 0) { CGPathMoveToPoint(path, NULL, x, cy-radius*0.9); CGPathAddLineToPoint(path, NULL, cx, cy+radius*0.9); }
+            }
         }
     }
     _laserBasePath = CGPathCreateCopy(path);
@@ -871,12 +1086,21 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     if (laserShow) {
         CGFloat energy = MIN(1.0, MAX(0.0, (_front[0] + _front[1] + _front[2] + _front[3]) * 0.25));
         CGFloat kick = MIN(1.0, MAX(0.0, _laserKickPulse));
-        CGFloat scale = 1.0 + kick * (aiConcert ? 0.18 : 0.13) + energy * 0.035;
+        CGFloat breath = aiConcert && [_concertMovement isEqualToString:@"breathe"] ? 0.055 * sin(_laserRotation * 0.45) : 0;
+        CGFloat scale = 1.0 + kick * (aiConcert ? 0.18 : 0.13) + energy * 0.035 + breath;
         NSString *animation = aiConcert ? (_concertPattern ?: @"Orbit") : SGRLaserStyle();
         CGFloat angle = _laserRotation;
-        if ([animation isEqualToString:@"Prism"]) angle *= 0.72;
-        else if ([animation isEqualToString:@"Fan"]) angle = sin(_laserRotation * 0.48) * 0.72;
-        else if ([animation isEqualToString:@"Orbit"]) angle *= -1.35;
+        if (aiConcert) {
+            if ([_concertMovement isEqualToString:@"sweep"]) angle = sin(_laserRotation * 0.62) * 1.05;
+            else if ([_concertMovement isEqualToString:@"rock"]) angle = sin(_laserRotation * 0.38) * 0.48;
+            else if ([_concertMovement isEqualToString:@"breathe"]) angle = sin(_laserRotation * 0.18) * 0.12;
+            else if ([_concertMovement isEqualToString:@"orbit"]) angle *= -1.35;
+            else if ([_concertMovement isEqualToString:@"pulse"]) angle *= 0.22;
+        } else {
+            if ([animation isEqualToString:@"Prism"]) angle *= 0.72;
+            else if ([animation isEqualToString:@"Fan"]) angle = sin(_laserRotation * 0.48) * 0.72;
+            else if ([animation isEqualToString:@"Orbit"]) angle *= -1.35;
+        }
         CATransform3D transform = CATransform3DMakeScale(scale, scale, 1);
         _laserShape.transform = CATransform3DRotate(transform, angle, 0, 0, 1);
         _laserShape.strokeColor = [UIColor colorWithHue:_laserHue saturation:0.96 brightness:1 alpha:1].CGColor;
