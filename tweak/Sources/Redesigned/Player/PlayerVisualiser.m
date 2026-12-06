@@ -662,9 +662,13 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (trackID.length) SGKaraokeRequestLyrics(trackID);
     NSArray<SGKaraokeLine *> *lyricLines = trackID.length ? SGKaraokeLinesForTrack(trackID) : nil;
     NSMutableArray<NSString *> *lyricRows = [NSMutableArray array];
-    NSUInteger lyricLimit = MIN((NSUInteger)48, lyricLines.count);
+    NSUInteger lyricLimit = MIN((NSUInteger)64, lyricLines.count);
     for (NSUInteger i = 0; i < lyricLimit; i++) {
-        SGKaraokeLine *line = lyricLines[i];
+        // Sample across the whole lyric timeline so later verses and the final
+        // chorus are represented instead of feeding NOVA only the opening lines.
+        NSUInteger lineIndex = lyricLines.count > lyricLimit && lyricLimit > 1
+            ? (i * (lyricLines.count - 1) / (lyricLimit - 1)) : i;
+        SGKaraokeLine *line = lyricLines[lineIndex];
         NSString *lineText = [SGKaraokeLineText(line) stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
         lineText = [lineText stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
         if (!lineText.length) continue;
