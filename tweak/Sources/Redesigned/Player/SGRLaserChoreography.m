@@ -1,5 +1,6 @@
 #import "SGRLaserChoreography.h"
 #import "Shared/NOVA/NOVA.h"
+#import <math.h>
 
 static NSString * const kSGRLaserPlanCacheKey = @"spotifyglass.taurus.laser.aiPlans";
 static dispatch_queue_t SGRLaserPlanningQueue(void) {
@@ -128,7 +129,7 @@ void SGRLaserChoreographyRequest(NSString *trackURI,
             NSString *prompt = [NSString stringWithFormat:
                 @"Design a complete professional concert laser-light performance for this exact song. "
                  "Track: %@. Artist: %@. Duration: %.0f seconds. Estimated live BPM: %.0f. "
-                 "Create a full-song timeline, not a repeating visualizer. Output ONLY valid JSON with this exact schema: "
+                 @"Create a full-song timeline, not a repeating visualizer. Output ONLY valid JSON with this exact schema: "
                  @"{\"cues\":[{\"at\":0,\"shape\":\"fan\",\"motion\":\"sweep\",\"palette\":\"ice\",\"power\":0.8}]}. "
                  @"Create 8 to 12 cues spanning from 0 seconds through the final 10 seconds. "
                  @"Each cue changes the physical-looking stage formation. Allowed shapes: fan, crossed_fans, tunnel, starburst, canopy, diamond, wave. "
