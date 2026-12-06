@@ -143,6 +143,7 @@ static NSDictionary *noActions(void) {
     CGFloat _laserHue;
     float _laserKickPulse;
     NSUInteger _concertSection;
+    NSUInteger _concertSeed;
     CFTimeInterval _concertSectionSince;
     float _concertEnergy;
     NSString *_concertPattern;
@@ -421,7 +422,14 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     NSString *trackURI = SGURIString(state.track.URI);
     if (![_laserTrackURI isEqualToString:trackURI]) {
         _laserTrackURI = [trackURI copy];
+        _concertSeed = trackURI.length ? (trackURI.hash % 4) : 0;
+        _concertSection = 0;
+        _concertSectionSince = CACurrentMediaTime();
+        _concertPattern = @[@"Orbit", @"Fan", @"Prism", @"Tunnel"][_concertSeed];
+        _concertPatternChangedAt = CACurrentMediaTime();
+        _laserBuiltStyle = nil;
         atomic_fetch_add_explicit(&sg_laserTrackGeneration, 1, memory_order_relaxed);
+        if ([SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) [self rebuildLaserPathIfNeeded];
     }
     BOOL blurred = SGRPlayerLyricsOpen() && SGRPlayerMotionLyricsBlurEnabled();
     if (blurred != _lyricsRequested) [self setBlurred:blurred animated:NO];
@@ -562,7 +570,7 @@ static float ease(float value, float target, double dt, double up, double down) 
             if (nextSection != _concertSection && now - _concertSectionSince >= 3.0) {
                 _concertSection = nextSection;
                 _concertSectionSince = now;
-                _concertPattern = @[@"Orbit", @"Fan", @"Prism", @"Tunnel"][_concertSection];
+                _concertPattern = @[@"Orbit", @"Fan", @"Prism", @"Tunnel"][( _concertSection + _concertSeed) % 4];
                 _laserBuiltStyle = nil;
                 _concertPatternChangedAt = now;
                 [self rebuildLaserPathIfNeeded];
