@@ -1858,9 +1858,19 @@ void SGRPlayerVisualiserUpdate(void) {
     NSString *mode = SGRPlayerLiveVisualsMode();
     BOOL aiConcert = [mode isEqualToString:@"AI Concert"];
     BOOL liveVisuals = ![mode isEqualToString:@"Off"];
-    BOOL wanted = field && ((SGRPlayerVisualizerBackgroundSelected() && !SGRPlayerMotionShowing()) || liveVisuals);
+
+    // Spotify can temporarily detach/recreate its background plane while the
+    // expanded player finishes opening. Do not destroy the live renderer just
+    // because the weak field reference is momentarily nil: retain the stage and
+    // reparent it when PlayerField lays out the replacement plane.
+    if (!field) {
+        SGRPlayerSetLiveVisualsCoverHidden(liveVisuals);
+        return;
+    }
+
+    BOOL wanted = (SGRPlayerVisualizerBackgroundSelected() && !SGRPlayerMotionShowing()) || liveVisuals;
     SGRPlayerSetLiveVisualsCoverHidden(liveVisuals);
-    if (field) field.artworkSuppressed = liveVisuals;
+    field.artworkSuppressed = liveVisuals;
 
     // Tear down the renderer belonging to the mode that is no longer active.
     if (aiConcert) {
