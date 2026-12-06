@@ -243,6 +243,7 @@ static NSDictionary *noActions(void) {
     BOOL _concertPlanPending;
     BOOL _concertPlanRetryScheduled;
     NSMutableArray<NSDictionary *> *_concertEnergyProfile;
+    NSString *_concertProfileTrackURI;
     double _concertProfileNextSample;
     double _concertProfileLastPersist;
 }
