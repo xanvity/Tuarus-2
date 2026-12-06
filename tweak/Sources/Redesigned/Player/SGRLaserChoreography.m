@@ -151,38 +151,37 @@ void SGRLaserChoreographyRequest(NSString *trackURI,
             return;
         }
 
-        NSDictionary *plan = nil;
-        if (SGNOVAEngineIsModelLoaded()) {
-            NSString *prompt = [NSString stringWithFormat:
-                @"Design a complete professional concert laser-light performance for this exact song. "
-                 @"Track: %@. Artist: %@. Duration: %.0f seconds. Estimated live BPM: %.0f. "
-                 @"Create a full-song timeline, not a repeating visualizer. Output ONLY valid JSON with this exact schema: "
-                 @"{\"cues\":[{\"at\":0,\"shape\":\"fan\",\"motion\":\"sweep\",\"palette\":\"ice\",\"power\":0.8,\"spread\":0.8,\"layers\":5,\"beams\":18,\"tilt\":0.1,\"depth\":0.8}]}. "
-                 @"Create 8 to 12 cues spanning from 0 seconds through the final 10 seconds. "
-                 @"Each cue changes the physical-looking stage formation. Allowed shapes: fan, crossed_fans, tunnel, starburst, canopy, diamond, wave. "
-                 @"Allowed motions: sweep, pan, rotate, pulse, scan, ripple, fade. "
-                 @"Allowed palettes: ice, blue, violet, magenta, red, amber, green, white. "
-                 @"Power must be between 0.25 and 1.0. For every cue also invent distinct geometric parameters: spread 0.35-1.0, layers 2-8, beams 6-24, tilt -0.45 to 0.45, depth 0.35-0.95. "
-                 @"Use authentic large concert laser design: symmetrical aerial fans, intersecting beam arrays, layered perspective tunnels, "
-                 @"wide starbursts, overhead canopies and geometric beam lattices. "
-                 @"Vary the formations and pacing across intro, verses, builds, drops, breakdowns and outro. "
-                 @"Reserve the strongest, densest formations for the biggest musical moments. "
-                 @"Times must increase, start at 0, stay within the song duration, and avoid adjacent duplicate shapes. "
-                 @"Do not include markdown, commentary, or fields other than cues.",
-                safeTitle, safeArtist, safeDuration, isfinite(estimatedBPM) ? estimatedBPM : 120.0];
-            NSString *raw = SGNOVAEngineGenerate(prompt, 420);
-            plan = SGRLaserPlanFromAIText(raw, safeDuration);
+        NSDictionary *fallback = @{@ "ai": @NO, @"cues": SGRLaserFallbackCues(safeDuration, trackURI), @"duration": @(safeDuration)};
+        if (!SGNOVAEngineIsModelLoaded()) {
+            dispatch_async(dispatch_get_main_queue(), ^{ completion(fallback); });
+            return;
         }
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(fallback); });
 
-        if (plan) {
-            NSMutableDictionary *stored = [plan mutableCopy];
-            stored[@"saved"] = [NSDate date];
-            SGRLaserStorePlan(stored, trackURI);
-            plan = stored;
-        } else {
-            plan = @{@"ai": @NO, @"cues": SGRLaserFallbackCues(safeDuration, trackURI), @"duration": @(safeDuration)};
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{ completion(plan); });
+        NSString *prompt = [NSString stringWithFormat:
+            @"Design a complete professional concert laser-light performance for this exact song. "
+             @"Track: %@. Artist: %@. Duration: %.0f seconds. Estimated live BPM: %.0f. "
+             @"Create a full-song timeline, not a repeating visualizer. Output ONLY valid JSON with this exact schema: "
+             @"{\"cues\":[{\"at\":0,\"shape\":\"fan\",\"motion\":\"sweep\",\"palette\":\"ice\",\"power\":0.8,\"spread\":0.8,\"layers\":5,\"beams\":18,\"tilt\":0.1,\"depth\":0.8}]}. "
+             @"Create 8 to 12 cues spanning from 0 seconds through the final 10 seconds. "
+             @"Each cue changes the physical-looking stage formation. Allowed shapes: fan, crossed_fans, tunnel, starburst, canopy, diamond, wave. "
+             @"Allowed motions: sweep, pan, rotate, pulse, scan, ripple, fade. "
+             @"Allowed palettes: ice, blue, violet, magenta, red, amber, green, white. "
+             @"Power must be between 0.25 and 1.0. For every cue also invent distinct geometric parameters: spread 0.35-1.0, layers 2-8, beams 6-24, tilt -0.45 to 0.45, depth 0.35-0.95. "
+             @"Use authentic large concert laser design: symmetrical aerial fans, intersecting beam arrays, layered perspective tunnels, "
+             @"wide starbursts, overhead canopies and geometric beam lattices. "
+             @"Vary the formations and pacing across intro, verses, builds, drops, breakdowns and outro. "
+             @"Reserve the strongest, densest formations for the biggest musical moments. "
+             @"Times must increase, start at 0, stay within the song duration, and avoid adjacent duplicate shapes. "
+             @"Do not include markdown, commentary, or fields other than cues.",
+            safeTitle, safeArtist, safeDuration, isfinite(estimatedBPM) ? estimatedBPM : 120.0];
+        NSString *raw = SGNOVAEngineGenerate(prompt, 420);
+        NSDictionary *plan = SGRLaserPlanFromAIText(raw, safeDuration);
+        if (!plan) return;
+        NSMutableDictionary *stored = [plan mutableCopy];
+        stored[@"saved"] = [NSDate date];
+        SGRLaserStorePlan(stored, trackURI);
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(stored); });
     });
 }
 
