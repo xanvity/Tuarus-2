@@ -12,6 +12,7 @@
 #import "Player.h"
 #import "SGRSpectrum.h"
 #import "SGRLaserChoreography.h"
+#import "Shared/NOVA/NOVA.h"
 
 enum { kBands = SGRSpectrumBands, kPoints = 2 * kBands - 1 };
 static const float kRange = 40, kPeakFall = 4, kPeakFloor = -60;
@@ -119,6 +120,7 @@ static NSDictionary *noActions(void) {
 @property (nonatomic, readonly) BOOL blurred;
 - (void)setBlurred:(BOOL)blurred animated:(BOOL)animated;
 - (void)requestLaserChoreographyForCurrentState;
+- (void)novaModelDidUpdate;
 - (void)appear:(BOOL)animated;
 - (void)disappear:(void (^)(void))done;
 @end
@@ -271,6 +273,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     [center addObserver:self selector:@selector(styleChanged) name:SGNotificationVisualizerStyleDidChange object:nil];
     [center addObserver:self selector:@selector(liveVisualsChanged) name:SGNotificationLiveVisualsDidChange object:nil];
     [center addObserver:self selector:@selector(laserStyleChanged) name:SGNotificationLaserStyleDidChange object:nil];
+    [center addObserver:self selector:@selector(novaModelDidUpdate) name:@"com.taurus.nova.model.updated" object:nil];
     [self updateBlurOpacity];
     SGRObservePlayerTransition(self, ^(id owner) { [owner updateMotion]; }, ^(id owner) { [owner updateMotion]; });
     SGAddPlayerStateObserver(self);
@@ -460,6 +463,13 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     BOOL blurred = SGRPlayerLyricsOpen() && SGRPlayerMotionLyricsBlurEnabled();
     if (blurred != _lyricsRequested) [self setBlurred:blurred animated:NO];
     [self updateMotion];
+}
+
+- (void)novaModelDidUpdate {
+    if (SGNOVAEngineIsModelLoaded()) {
+        _laserPlanRequestedURI = nil;
+        [self requestLaserChoreographyForCurrentState];
+    }
 }
 
 - (void)requestLaserChoreographyForCurrentState {
