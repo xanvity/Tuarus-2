@@ -379,7 +379,7 @@ static void watchHold(UIView *tilt) {
     syncLocalCanvasOnCover(cover, coverRadius);
     // Only refresh the active cover's laser origin; queued/offscreen cells must not trigger player layout work.
     if (tilt == showingTilt() &&
-        [[NSUserDefaults.standardUserDefaults stringForKey:SGRKeyPlayerLiveVisuals] isEqualToString:@"Laser Show"]) {
+        ([[NSUserDefaults.standardUserDefaults stringForKey:SGRKeyPlayerLiveVisuals] isEqualToString:@"Laser Show"] || [[NSUserDefaults.standardUserDefaults stringForKey:SGRKeyPlayerLiveVisuals] isEqualToString:@"AI Concert"])) {
         SGRPlayerVisualiserUpdate();
     }
 
