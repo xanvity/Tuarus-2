@@ -138,7 +138,7 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
   #pragma unused(tableView, section)
-  return @"Laser movement follows the detected rhythm of the song. Faster detected beats move the animation faster; kick hits pulse the beams.";
+  return @"Laser movement follows the detected rhythm of the song. Faster detected beats move the animation faster; kick and snare hits pulse the beams.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
