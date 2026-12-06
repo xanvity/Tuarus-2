@@ -76,7 +76,7 @@ static double SGRLaserDoubleFromBits(uint64_t bits) { double value; memcpy(&valu
 
 static void SGRLaserEmit(const SGMusicEvent *event, void *context) {
     (void)context;
-    if (event->kind != SGMusicEventKick) return;
+    if (event->kind == SGMusicEventLevel) return;
     if (sg_laserPreviousKick && event->hostTime > sg_laserPreviousKick) {
         double interval = (double)(event->hostTime - sg_laserPreviousKick) / sg_laserTicksPerSecond;
         if (interval >= 0.25 && interval <= 1.5) {
