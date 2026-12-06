@@ -146,7 +146,7 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
   UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"SGRLaserStyleCell"];
   if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"SGRLaserStyleCell"];
   NSString *style = _styles[indexPath.row];
-  NSString *selected = [NSUserDefaults.standardUserDefaults stringForKey:SGKeyLaserStyle] ?: @"Tunnel";
+  NSString *selected = [NSUserDefaults.standardUserDefaults stringForKey:SGKeyLaserStyle] ?: @"AI Concert";
   cell.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
   cell.textLabel.text = style;
   cell.textLabel.textColor = UIColor.whiteColor;
@@ -243,7 +243,7 @@ static NSArray<NSString *> *backgroundNotes(void) {
     @"The cover, blurred and held still.",
     @"The cover's colors, drifting slowly.",
     @"The cover itself, blurred and slowly turning. It rests while a song is paused.",
-    @"The song's Canvas or the album's moving cover, else Fluid. The player's â¯ menu switches between all six backgrounds.",
+    @"The song's Canvas or the album's moving cover, else Fluid. The player's Ã¢ÂÂ¯ menu switches between all six backgrounds.",
     @"The song's sound as gentle hills in the cover's colors, over Fluid held still. They settle while a song is paused.",
     @"The cover fades into progressively stronger blur over a dark tint sampled from its lower edge.",
   ];
@@ -707,7 +707,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         @"Apple Music style moves the now playing bar in between two tabs as you scroll down. "
         @"The device button and moving background settings apply after you restart Spotify."), nil];
   [sections addObjectsFromArray:more];
-  NSString *footer = @"From the player's â¯ menu, any background takes effect immediately. The background and opacity settings apply live; volume controls apply after you restart Spotify.";
+  NSString *footer = @"From the player's Ã¢ÂÂ¯ menu, any background takes effect immediately. The background and opacity settings apply live; volume controls apply after you restart Spotify.";
   SGRPlayerPage *page = [[SGRPlayerPage alloc] initWithTitle:@"Player" intro:nil sections:sections footer:footer];
   weakPage = page;
   page.showcase = showcase;
