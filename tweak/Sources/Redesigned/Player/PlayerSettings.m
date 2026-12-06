@@ -48,7 +48,7 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
     @"Keep the player artwork unchanged",
     @"A subtle bass-reactive color glow; no rapid strobing, on a black stage",
     @"Manual laser patterns with beat-synced movement and color",
-    @"NOVA generates and caches a full-song concert timeline with planned verses, builds, drops, breakdowns and custom laser formations. First use may need the NOVA model download."
+    @"NOVA plans a unique laser show for the full song."
   ];
   return self;
 }
