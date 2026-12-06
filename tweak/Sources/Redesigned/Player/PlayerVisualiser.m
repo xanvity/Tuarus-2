@@ -77,7 +77,7 @@ static uint64_t sg_laserPreviousKick;
 static double sg_laserBeatInterval;
 
 static NSArray<NSString *> *SGConcertFormations(void) {
-    return @[@"Tunnel", @"Prism", @"Fan", @"Orbit", @"Starburst", @"Double Fan", @"Crown", @"Diamond Grid", @"X Cross", @"Sweep", @"Wave", @"Infinity", @"Sunburst", @"Pyramid", @"Portal", @"Vortex", @"Crisscross", @"Comet", @"Beam Curtain", @"Cathedral"];
+    return @[@"Tunnel", @"Prism", @"Fan", @"Orbit", @"Starburst", @"Double Fan", @"Crown", @"Diamond Grid", @"X Cross", @"Sweep", @"Wave", @"Infinity", @"Sunburst", @"Pyramid", @"Portal", @"Vortex", @"Crisscross", @"Comet", @"Beam Curtain", @"Cathedral", @"Heart", @"Five Point Star", @"Lightning", @"Butterfly", @"Rose", @"Helix", @"Music Note", @"Double Heart", @"Spiral Galaxy", @"Shooting Star"];
 }
 
 static NSArray<NSDictionary *> *SGConcertFallbackPlan(NSString *uri, double duration) {
@@ -613,7 +613,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *profileText = profileRows.count ? [profileRows componentsJoinedByString:@","] : @"No prior measured profile; use a conservative metadata-based arrangement estimate.";
     NSString *prompt = [NSString stringWithFormat:
-        @"Create an original full-song laser-show cue sheet for a live arena concert. Track: %@. Artist: %@. Album: %@. Exact duration: %.1f seconds. Estimated tempo: %.0f BPM. Previously measured playback energy profile (seconds:overall-energy/kick-pulse/snare-pulse): %@. Use these observed changes to place real build, drop and breakdown boundaries where possible; do not invent precise section timing when the profile does not support it. Return ONLY valid compact JSON: {\"cues\":[{\"start\":0.0,\"section\":\"Intro\",\"formation\":\"Tunnel\",\"movement\":\"breathe\",\"speed\":0.7,\"hue\":0.52}]}. Make 12 to 20 cues distributed from 0.0 through 0.96 of the entire song; start is normalized playback fraction, not seconds. Plan a musical arc and include at least one Verse, Build, Drop, and Breakdown cue, plus Intro and Outro when duration permits. Use those exact section labels. Do not force sections that do not fit; infer a plausible arrangement from genre/artist/track identity, and vary the exact cue boundaries. Each cue must have a distinct deliberate lighting decision. Available formations ONLY: %@. Available movements ONLY: rotate, sweep, pulse, rock, orbit, breathe. Speed range 0.45 to 2.2. Hue is 0.0 to 1.0. Avoid repeating a formation in adjacent cues. Design the drops as the biggest visual moments, builds as rising tension, breakdowns as sparse slow scenes, and verses as evolving mid-energy movement. No explanations or markdown.", title, artist, album, duration, bpm, profileText, formations];
+        @"Create an original full-song laser-show cue sheet for a live arena concert. Track: %@. Artist: %@. Album: %@. Exact duration: %.1f seconds. Estimated tempo: %.0f BPM. Previously measured playback energy profile (seconds:overall-energy/kick-pulse/snare-pulse): %@. Use these observed changes to place real build, drop and breakdown boundaries where possible; do not invent precise section timing when the profile does not support it. Return ONLY valid compact JSON: {\"cues\":[{\"start\":0.0,\"section\":\"Intro\",\"formation\":\"Tunnel\",\"movement\":\"breathe\",\"speed\":0.7,\"hue\":0.52}]}. Make 12 to 20 cues distributed from 0.0 through 0.96 of the entire song; start is normalized playback fraction, not seconds. Plan a musical arc and include at least one Verse, Build, Drop, and Breakdown cue, plus Intro and Outro when duration permits. Use those exact section labels. Do not force sections that do not fit; infer a plausible arrangement from genre/artist/track identity, and vary the exact cue boundaries. Each cue must have a distinct deliberate lighting decision. Prefer recognizable drawn laser illustrations when the music supports them (Heart, Five Point Star, Lightning, Butterfly, Rose, Helix, Music Note, Double Heart, Spiral Galaxy, Shooting Star), and use large-scale beam formations for transitions and drops. Available formations ONLY: %@. Available movements ONLY: rotate, sweep, pulse, rock, orbit, breathe. Speed range 0.45 to 2.2. Hue is 0.0 to 1.0. Avoid repeating a formation in adjacent cues. Design the drops as the biggest visual moments, builds as rising tension, breakdowns as sparse slow scenes, and verses as evolving mid-energy movement. No explanations or markdown.", title, artist, album, duration, bpm, profileText, formations];
     __weak SGRVisualiserView *weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSString *generated = SGNOVAEngineGenerate(prompt, 768);
@@ -1193,6 +1193,114 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
                 if (i % 2 == 0) { CGPathMoveToPoint(path, NULL, x, cy-radius*0.9); CGPathAddLineToPoint(path, NULL, cx, cy+radius*0.9); }
             }
         }
+    } else if ([style isEqualToString:@"Heart"] || [style isEqualToString:@"Double Heart"]) {
+        int hearts = [style isEqualToString:@"Double Heart"] ? 2 : 1;
+        for (int h = 0; h < hearts; h++) {
+            CGFloat scale = hearts == 1 ? 1.0 : (h == 0 ? 0.68 : 0.38);
+            CGFloat ox = cx + (hearts == 1 ? 0 : (h == 0 ? 0 : radius * 0.04));
+            CGFloat oy = cy + (hearts == 1 ? 0 : (h == 0 ? 0 : radius * 0.05));
+            CGFloat r = radius * scale;
+            CGPathMoveToPoint(path, NULL, ox, oy + r * 0.72);
+            CGPathAddCurveToPoint(path, NULL, ox-r*1.18, oy-r*0.02, ox-r*0.72, oy-r*0.98, ox, oy-r*0.38);
+            CGPathAddCurveToPoint(path, NULL, ox+r*0.72, oy-r*0.98, ox+r*1.18, oy-r*0.02, ox, oy+r*0.72);
+        }
+    } else if ([style isEqualToString:@"Five Point Star"] || [style isEqualToString:@"Shooting Star"]) {
+        CGFloat starRadius = radius * ([style isEqualToString:@"Shooting Star"] ? 0.48 : 0.88);
+        CGPoint pts[10];
+        for (int i = 0; i < 10; i++) {
+            CGFloat a = (CGFloat)(-M_PI_2 + i * M_PI / 5.0);
+            CGFloat r = starRadius * (i % 2 ? 0.43 : 1.0);
+            pts[i] = CGPointMake(cx + cos(a)*r, cy + sin(a)*r);
+        }
+        CGPathMoveToPoint(path, NULL, pts[0].x, pts[0].y);
+        for (int i = 1; i < 10; i++) CGPathAddLineToPoint(path, NULL, pts[i].x, pts[i].y);
+        CGPathCloseSubpath(path);
+        if ([style isEqualToString:@"Shooting Star"]) {
+            CGPathMoveToPoint(path, NULL, cx-starRadius*0.35, cy+starRadius*0.42);
+            CGPathAddLineToPoint(path, NULL, cx-radius*1.05, cy+radius*0.92);
+            CGPathMoveToPoint(path, NULL, cx-starRadius*0.08, cy+starRadius*0.55);
+            CGPathAddLineToPoint(path, NULL, cx-radius*0.72, cy+radius*1.02);
+        }
+    } else if ([style isEqualToString:@"Lightning"]) {
+        CGPoint p[] = {
+            CGPointMake(cx+radius*0.18, cy-radius*0.98),
+            CGPointMake(cx-radius*0.48, cy+radius*0.06),
+            CGPointMake(cx-radius*0.04, cy+radius*0.06),
+            CGPointMake(cx-radius*0.30, cy+radius*0.98),
+            CGPointMake(cx+radius*0.56, cy-radius*0.20),
+            CGPointMake(cx+radius*0.12, cy-radius*0.20)
+        };
+        CGPathMoveToPoint(path, NULL, p[0].x, p[0].y);
+        for (int i = 1; i < 6; i++) CGPathAddLineToPoint(path, NULL, p[i].x, p[i].y);
+        CGPathCloseSubpath(path);
+        for (int i = 0; i < 3; i++) {
+            CGFloat x = cx + (i-1)*radius*0.42;
+            CGPathMoveToPoint(path, NULL, x-radius*0.08, cy-radius*0.92);
+            CGPathAddLineToPoint(path, NULL, x+radius*0.08, cy-radius*0.55);
+        }
+    } else if ([style isEqualToString:@"Butterfly"]) {
+        for (int side = -1; side <= 1; side += 2) {
+            CGPathMoveToPoint(path, NULL, cx, cy);
+            CGPathAddCurveToPoint(path, NULL, cx+side*radius*0.18, cy-radius*0.98,
+                                  cx+side*radius*1.02, cy-radius*0.88, cx+side*radius*0.78, cy-radius*0.18);
+            CGPathAddCurveToPoint(path, NULL, cx+side*radius*0.62, cy+radius*0.22,
+                                  cx+side*radius*0.98, cy+radius*0.62, cx+side*radius*0.48, cy+radius*0.58);
+            CGPathAddCurveToPoint(path, NULL, cx+side*radius*0.20, cy+radius*0.48, cx+side*radius*0.12, cy+radius*0.18, cx, cy);
+        }
+        CGPathMoveToPoint(path, NULL, cx, cy-radius*0.55);
+        CGPathAddLineToPoint(path, NULL, cx, cy+radius*0.72);
+        CGPathMoveToPoint(path, NULL, cx, cy-radius*0.50);
+        CGPathAddQuadCurveToPoint(path, NULL, cx-radius*0.30, cy-radius*0.95, cx-radius*0.48, cy-radius*0.72);
+        CGPathMoveToPoint(path, NULL, cx, cy-radius*0.50);
+        CGPathAddQuadCurveToPoint(path, NULL, cx+radius*0.30, cy-radius*0.95, cx+radius*0.48, cy-radius*0.72);
+    } else if ([style isEqualToString:@"Rose"]) {
+        for (int petal = 0; petal < 8; petal++) {
+            CGFloat a = (CGFloat)(petal * M_PI / 4.0);
+            CGFloat px = cx + cos(a)*radius*0.34, py = cy + sin(a)*radius*0.34;
+            CGPathMoveToPoint(path, NULL, cx, cy);
+            CGPathAddCurveToPoint(path, NULL, px-cos(a+0.8)*radius*0.44, py-sin(a+0.8)*radius*0.44,
+                                  px+cos(a+0.8)*radius*0.44, py+sin(a+0.8)*radius*0.44,
+                                  cx, cy);
+        }
+        for (int ring = 1; ring <= 3; ring++) CGPathAddEllipseInRect(path, NULL, CGRectMake(cx-radius*ring*0.16, cy-radius*ring*0.16, radius*ring*0.32, radius*ring*0.32));
+    } else if ([style isEqualToString:@"Helix"]) {
+        for (int strand = 0; strand < 2; strand++) {
+            CGPathMoveToPoint(path, NULL, cx, cy-radius*0.92);
+            for (int step = 1; step <= 64; step++) {
+                CGFloat t = step/64.0;
+                CGFloat x = cx + sin(t*M_PI*4 + strand*M_PI)*radius*0.62;
+                CGFloat y = cy-radius*0.92+t*radius*1.84;
+                CGPathAddLineToPoint(path, NULL, x, y);
+            }
+        }
+        for (int rung = 0; rung <= 12; rung++) {
+            CGFloat t = rung/12.0, y = cy-radius*0.92+t*radius*1.84;
+            CGFloat x1 = cx + sin(t*M_PI*4)*radius*0.62;
+            CGFloat x2 = cx - sin(t*M_PI*4)*radius*0.62;
+            CGPathMoveToPoint(path, NULL, x1, y);
+            CGPathAddLineToPoint(path, NULL, x2, y);
+        }
+    } else if ([style isEqualToString:@"Music Note"]) {
+        CGPathMoveToPoint(path, NULL, cx+radius*0.32, cy-radius*0.72);
+        CGPathAddLineToPoint(path, NULL, cx+radius*0.32, cy+radius*0.38);
+        CGPathAddCurveToPoint(path, NULL, cx+radius*0.30, cy+radius*0.78, cx-radius*0.12, cy+radius*0.82, cx-radius*0.38, cy+radius*0.62);
+        CGPathAddCurveToPoint(path, NULL, cx-radius*0.68, cy+radius*0.38, cx-radius*0.30, cy+radius*0.18, cx-radius*0.02, cy+radius*0.32);
+        CGPathAddCurveToPoint(path, NULL, cx+radius*0.10, cy+radius*0.38, cx+radius*0.22, cy+radius*0.40, cx+radius*0.32, cy+radius*0.38);
+        CGPathMoveToPoint(path, NULL, cx+radius*0.32, cy-radius*0.72);
+        CGPathAddLineToPoint(path, NULL, cx+radius*0.92, cy-radius*0.88);
+        CGPathAddLineToPoint(path, NULL, cx+radius*0.92, cy-radius*0.64);
+        CGPathAddLineToPoint(path, NULL, cx+radius*0.32, cy-radius*0.48);
+    } else if ([style isEqualToString:@"Spiral Galaxy"]) {
+        for (int arm = 0; arm < 3; arm++) {
+            CGPathMoveToPoint(path, NULL, cx, cy);
+            for (int step = 1; step <= 96; step++) {
+                CGFloat t = step/96.0;
+                CGFloat angle = t*M_PI*3.8 + arm*(2.0*M_PI/3.0);
+                CGFloat r = radius*(0.08+0.88*t);
+                CGPathAddLineToPoint(path, NULL, cx+cos(angle)*r, cy+sin(angle)*r*0.78);
+            }
+        }
+        for (int ring = 1; ring <= 3; ring++) CGPathAddEllipseInRect(path, NULL, CGRectMake(cx-radius*ring*0.10, cy-radius*ring*0.10, radius*ring*0.20, radius*ring*0.20));
     }
     _laserBasePath = CGPathCreateCopy(path);
     _laserBuiltStyle = [style copy];
