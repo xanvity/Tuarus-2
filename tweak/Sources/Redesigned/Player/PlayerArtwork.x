@@ -377,6 +377,8 @@ static void watchHold(UIView *tilt) {
     // The same value an animation in flight is heading to, so a layout pass never cuts one short.
     scaleCover(tilt, currentScale());
     syncLocalCanvasOnCover(cover, coverRadius);
+    // Live Visuals uses the real cover frame as its stage origin, not the expanded background plane center.
+    SGRPlayerVisualiserUpdate();
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{ SGLog(@"redesign player: cover %@ rounded %.0f with a shadow plate, scale %.2f", NSStringFromClass(cover.class), SGRRadiusArtwork, currentScale()); });
