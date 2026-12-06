@@ -1068,7 +1068,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
             CGPathAddLineToPoint(path, NULL, cx + cos(angle) * outer, cy + sin(angle) * outer);
         }
         for (int ring = 1; ring <= 3; ring++) CGPathAddEllipseInRect(path, NULL, CGRectMake(cx-radius*ring/4, cy-radius*ring/4, radius*ring/2, radius*ring/2));
-    } else if ([style isEqualToString:@"Double Fan"] || [style isEqualToString:@"Crisscross"]) {
+    } else if ([style isEqualToString:@"Double Fan"]) {
         for (int side = 0; side < 2; side++) {
             CGFloat ox = cx + (side ? 1 : -1) * radius * 0.42;
             for (int i = 0; i < 11; i++) {
@@ -1079,6 +1079,19 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
             }
         }
         for (int i = 1; i <= 4; i++) CGPathAddArc(path, NULL, cx, cy, radius * i / 5.0, (CGFloat)M_PI, (CGFloat)(2*M_PI), NO);
+    } else if ([style isEqualToString:@"Crisscross"]) {
+        for (int i = -6; i <= 6; i++) {
+            CGFloat offset = i * radius * 0.13;
+            CGPathMoveToPoint(path, NULL, cx-radius*0.92, cy-radius*0.72+offset);
+            CGPathAddLineToPoint(path, NULL, cx+radius*0.92, cy+radius*0.72-offset);
+            CGPathMoveToPoint(path, NULL, cx-radius*0.92, cy+radius*0.72-offset);
+            CGPathAddLineToPoint(path, NULL, cx+radius*0.92, cy-radius*0.72+offset);
+        }
+        for (int i = 0; i < 5; i++) {
+            CGFloat x = cx-radius*0.8+i*radius*0.4;
+            CGPathMoveToPoint(path, NULL, x, cy-radius*0.82);
+            CGPathAddLineToPoint(path, NULL, cx, cy+radius*0.82);
+        }
     } else if ([style isEqualToString:@"Crown"] || [style isEqualToString:@"Cathedral"]) {
         for (int i = 0; i < 7; i++) {
             CGFloat x = cx - radius * 0.78 + i * radius * 0.26;
@@ -1089,7 +1102,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
             if ([style isEqualToString:@"Cathedral"]) CGPathAddQuadCurveToPoint(path, NULL, x, cy + radius * 0.05, x - radius * 0.13, cy + radius * 0.45);
         }
         for (int i = 1; i <= 3; i++) CGPathAddArc(path, NULL, cx, cy + radius * 0.42, radius * i / 4.0, (CGFloat)M_PI, (CGFloat)(2*M_PI), NO);
-    } else if ([style isEqualToString:@"Diamond Grid"] || [style isEqualToString:@"Pyramid"]) {
+    } else if ([style isEqualToString:@"Diamond Grid"]) {
         for (int ring = 1; ring <= 5; ring++) {
             CGFloat r = radius * ring / 5.0;
             CGPathMoveToPoint(path, NULL, cx, cy-r);
@@ -1103,6 +1116,17 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
             CGPathMoveToPoint(path, NULL, x, cy + radius * 0.72);
             CGPathAddLineToPoint(path, NULL, cx, cy - radius * 0.82);
         }
+    } else if ([style isEqualToString:@"Pyramid"]) {
+        for (int tier = 0; tier < 7; tier++) {
+            CGFloat y = cy + radius * 0.78 - tier * radius * 0.23;
+            CGFloat half = radius * (0.82 - tier * 0.105);
+            CGPathMoveToPoint(path, NULL, cx-half, y);
+            CGPathAddLineToPoint(path, NULL, cx+half, y);
+            CGPathMoveToPoint(path, NULL, cx-half, y);
+            CGPathAddLineToPoint(path, NULL, cx, cy-radius*0.82);
+            CGPathMoveToPoint(path, NULL, cx+half, y);
+            CGPathAddLineToPoint(path, NULL, cx, cy-radius*0.82);
+        }
     } else if ([style isEqualToString:@"X Cross"]) {
         for (int i = -4; i <= 4; i++) {
             CGFloat offset = i * radius * 0.17;
@@ -1111,20 +1135,28 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
             CGPathMoveToPoint(path, NULL, cx-radius*0.82, cy+radius*0.72+offset);
             CGPathAddLineToPoint(path, NULL, cx+radius*0.82, cy-radius*0.72+offset);
         }
-    } else if ([style isEqualToString:@"Sweep"] || [style isEqualToString:@"Wave"]) {
-        for (int row = 0; row < 7; row++) {
-            CGFloat y = cy - radius * 0.62 + row * radius * 0.2;
+    } else if ([style isEqualToString:@"Wave"]) {
+        for (int row = 0; row < 8; row++) {
+            CGFloat y = cy - radius * 0.72 + row * radius * 0.205;
             CGPathMoveToPoint(path, NULL, cx-radius, y);
-            for (int step = 1; step <= 32; step++) {
-                CGFloat x = cx-radius + 2*radius*step/32.0;
-                CGFloat wave = sin(step * 0.22 + row * 0.65) * radius * ([style isEqualToString:@"Wave"] ? 0.22 : 0.10);
+            for (int step = 1; step <= 48; step++) {
+                CGFloat x = cx-radius + 2*radius*step/48.0;
+                CGFloat wave = sin(step * 0.18 + row * 0.72) * radius * 0.18
+                    + cos(step * 0.09 - row * 0.4) * radius * 0.08;
                 CGPathAddLineToPoint(path, NULL, x, y + wave);
             }
         }
-        for (int i = 0; i < 5; i++) {
-            CGFloat x = cx - radius * 0.8 + i * radius * 0.4;
-            CGPathMoveToPoint(path, NULL, x, cy-radius*0.7);
-            CGPathAddQuadCurveToPoint(path, NULL, cx, cy+radius*0.8, cx+(x-cx)*-0.7, cy-radius*0.7);
+    } else if ([style isEqualToString:@"Sweep"]) {
+        for (int i = 0; i < 9; i++) {
+            CGFloat angle = (CGFloat)(-M_PI * 0.82 + i * M_PI * 0.205);
+            CGPathMoveToPoint(path, NULL, cx-radius*0.88, cy+radius*0.72);
+            CGPathAddCurveToPoint(path, NULL, cx-radius*0.3, cy-radius*1.1,
+                                  cx+cos(angle)*radius*0.9, cy+sin(angle)*radius*0.9,
+                                  cx+cos(angle)*radius, cy+sin(angle)*radius);
+        }
+        for (int i = 1; i <= 4; i++) {
+            CGFloat r = radius * i / 4.0;
+            CGPathAddArc(path, NULL, cx, cy, r, (CGFloat)(-M_PI*0.8), (CGFloat)(-M_PI*0.2), NO);
         }
     } else if ([style isEqualToString:@"Infinity"]) {
         for (int i = 0; i < 3; i++) {
