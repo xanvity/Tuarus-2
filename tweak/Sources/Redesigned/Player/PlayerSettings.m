@@ -43,11 +43,12 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
 - (instancetype)init {
   if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
   self.title = @"Live Visuals";
-  _modes = @[@"Off", @"Flashing Lights", @"Laser Show"];
+  _modes = @[@"Off", @"Flashing Lights", @"Laser Show", @"AI Concert"];
   _descriptions = @[
     @"Keep the player artwork unchanged",
     @"A subtle bass-reactive color glow; no rapid strobing, on a black stage",
-    @"Fast, colorful audio-reactive geometric beams on a black stage"
+    @"Manual laser patterns with beat-synced movement and color",
+    @"Automatic concert choreography that reacts to bass, kick, snare, tempo and musical intensity"
   ];
   return self;
 }
@@ -680,7 +681,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         @"Lyrics blur and source are remembered separately for each song."),
     SGSection(nil, @[animatedFallback, sources, lowData]),
     SGNotedSection(@"Live Visuals", @[liveVisuals, laserStyle],
-        @"Flashing Lights and Laser Show use a black stage, hide the album cover, and remain independent of the selected Background. Laser animations follow the detected song rhythm. Lyrics and controls stay visible."),
+        @"Flashing Lights, Laser Show and AI Concert use a black stage, hide the album cover, and remain independent of the selected Background. AI Concert changes its visual scene and movement from live bass, kick, snare, tempo and intensity analysis. Lyrics and controls stay visible."),
     SGNotedSection(@"Visualizer", @[visualizerStyle],
         @"Nebula, Bars and Halo compile on the GPU. Hills remains available as a fallback."),
     SGNotedSection(nil, fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
