@@ -1820,7 +1820,14 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
 
 #pragma mark - in the player
 
+@interface SGRAIConcertStageView : SGRVisualiserView
+@end
+@implementation SGRAIConcertStageView
+@end
+
+// Standard visualizer and AI Concert own separate view instances and lifecycles.
 static SGRVisualiserView *sg_view;
+static SGRAIConcertStageView *sg_concertView;
 
 BOOL SGRPlayerVisualiserShowing(void) {
     return SGRPlayerVisualizerBackgroundSelected() || ![SGRPlayerLiveVisualsMode() isEqualToString:@"Off"];
@@ -1832,60 +1839,75 @@ UIView *SGRPlayerVisualiserPreview(void) {
     return view;
 }
 
-static void layOut(SGRArtworkField *field) {
-    if (sg_view.superview != field) [field addSubview:sg_view];
-    else if (field.subviews.lastObject != sg_view) [field bringSubviewToFront:sg_view];
+static void layOut(SGRVisualiserView *view, SGRArtworkField *field) {
+    if (view.superview != field) [field addSubview:view];
+    else if (field.subviews.lastObject != view) [field bringSubviewToFront:view];
     CGSize size = field.bounds.size;
     CGFloat screen = field.window.bounds.size.height ?: size.height;
     CGRect frame = CGRectMake(0, 0, size.width, MAX(size.height, screen) + field.bleed.bottom);
-    if (!CGRectEqualToRect(sg_view.frame, frame)) sg_view.frame = frame;
-    sg_view.baseline = screen;
-    sg_view.screenHeight = screen;
+    if (!CGRectEqualToRect(view.frame, frame)) view.frame = frame;
+    view.baseline = screen;
+    view.screenHeight = screen;
     CGRect artworkFrame = SGRPlayerCoverFrameIn(field);
-    sg_view.laserArtworkFrame = (!CGRectIsNull(artworkFrame) && !CGRectIsEmpty(artworkFrame))
+    view.laserArtworkFrame = (!CGRectIsNull(artworkFrame) && !CGRectIsEmpty(artworkFrame))
         ? artworkFrame : CGRectNull;
 }
 
 void SGRPlayerVisualiserUpdate(void) {
     SGRArtworkField *field = SGRPlayerField();
-    BOOL liveVisuals = ![SGRPlayerLiveVisualsMode() isEqualToString:@"Off"];
+    NSString *mode = SGRPlayerLiveVisualsMode();
+    BOOL aiConcert = [mode isEqualToString:@"AI Concert"];
+    BOOL liveVisuals = ![mode isEqualToString:@"Off"];
     BOOL wanted = field && ((SGRPlayerVisualizerBackgroundSelected() && !SGRPlayerMotionShowing()) || liveVisuals);
-    // The album cover is a separate Spotify view above the background field.
-    // Hide it independently while Live Visuals is active; PlayerArtwork.x keeps
-    // newly laid-out cover cells hidden until the mode is turned off.
     SGRPlayerSetLiveVisualsCoverHidden(liveVisuals);
     if (field) field.artworkSuppressed = liveVisuals;
-    if (!wanted) {
+
+    // Tear down the renderer belonging to the mode that is no longer active.
+    if (aiConcert) {
         SGRVisualiserView *old = sg_view;
         sg_view = nil;
-        if (old.window) [old disappear:^{ [old removeFromSuperview]; }];
-        else [old removeFromSuperview];
+        if (old) { if (old.window) [old disappear:^{ [old removeFromSuperview]; }]; else [old removeFromSuperview]; }
+    } else {
+        SGRAIConcertStageView *old = sg_concertView;
+        sg_concertView = nil;
+        if (old) { if (old.window) [old disappear:^{ [old removeFromSuperview]; }]; else [old removeFromSuperview]; }
+    }
+
+    SGRVisualiserView *activeView = aiConcert ? (SGRVisualiserView *)sg_concertView : sg_view;
+    if (!wanted) {
+        if (activeView) {
+            if (aiConcert) sg_concertView = nil; else sg_view = nil;
+            if (activeView.window) [activeView disappear:^{ [activeView removeFromSuperview]; }];
+            else [activeView removeFromSuperview];
+        }
         return;
     }
-    BOOL made = !sg_view;
-    if (made) sg_view = [[SGRVisualiserView alloc] initWithFrame:CGRectZero];
-    field.artworkSuppressed = ![SGRPlayerLiveVisualsMode() isEqualToString:@"Off"];
-    layOut(field);
-    [sg_view setNeedsLayout];
-    [sg_view layoutIfNeeded];
+    BOOL made = activeView == nil;
+    if (made) {
+        if (aiConcert) sg_concertView = [[SGRAIConcertStageView alloc] initWithFrame:CGRectZero];
+        else sg_view = [[SGRVisualiserView alloc] initWithFrame:CGRectZero];
+        activeView = aiConcert ? (SGRVisualiserView *)sg_concertView : sg_view;
+    }
+    field.artworkSuppressed = liveVisuals;
+    layOut(activeView, field);
+    [activeView setNeedsLayout];
+    [activeView layoutIfNeeded];
     if (made) {
         BOOL blurred = SGRPlayerLyricsOpen() && SGRPlayerMotionLyricsBlurEnabled();
-        [sg_view setBlurred:blurred animated:NO];
-        [sg_view appear:field.window != nil];
-        SGLog(@"redesign player: visualizer/live visuals overlay on the field (mode=%@ frame=%@)",
-              SGRPlayerLiveVisualsMode(), NSStringFromCGRect(sg_view.frame));
+        [activeView setBlurred:blurred animated:NO];
+        [activeView appear:field.window != nil];
+        SGLog(@"redesign player: %@ stage overlay on field (frame=%@)",
+              aiConcert ? @"AI Concert" : @"visualizer", NSStringFromCGRect(activeView.frame));
     } else {
-        [sg_view draw];
+        [activeView draw];
         BOOL blurred = SGRPlayerLyricsOpen() && SGRPlayerMotionLyricsBlurEnabled();
-        if (blurred != sg_view.blurred) [sg_view setBlurred:blurred animated:sg_view.window != nil];
+        if (blurred != activeView.blurred) [activeView setBlurred:blurred animated:activeView.window != nil];
     }
-    // Do not rely only on didMoveToWindow: the player can create its background
-    // field before the final window transition has completed.
-    [sg_view updateMotion];
-    if (made && [SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) {
-        __weak SGRVisualiserView *weakView = sg_view;
+    [activeView updateMotion];
+    if (made && aiConcert) {
+        __weak SGRAIConcertStageView *weakView = sg_concertView;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.75 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            SGRVisualiserView *view = weakView;
+            SGRAIConcertStageView *view = weakView;
             if (!view || !view.window || ![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
             CGRect stage = view.bounds;
             [view triggerConcertFireworksAtX:CGRectGetMidX(stage)
