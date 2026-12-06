@@ -66,6 +66,7 @@ static atomic_bool sg_laserAnalyzerReady;
 static atomic_uint_fast64_t sg_laserBPMBits;
 static atomic_uint_fast64_t sg_laserLastKick;
 static atomic_uint sg_laserKickIntensityBits;
+static atomic_uint sg_laserTrackGeneration;
 static double sg_laserTicksPerSecond;
 static uint64_t sg_laserPreviousKick;
 static double sg_laserBeatInterval;
@@ -131,6 +132,7 @@ static NSDictionary *noActions(void) {
     BOOL _laserShowActive;
     NSString *_style;
     NSString *_laserBuiltStyle;
+    NSString *_laserTrackURI;
     CGFloat _laserRotation;
     CGFloat _laserHue;
     float _laserKickPulse;
@@ -384,6 +386,11 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
 #pragma mark - moving
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
+    NSString *trackURI = SGURIString(state.track.URI);
+    if (![_laserTrackURI isEqualToString:trackURI]) {
+        _laserTrackURI = [trackURI copy];
+        atomic_fetch_add_explicit(&sg_laserTrackGeneration, 1, memory_order_relaxed);
+    }
     BOOL blurred = SGRPlayerLyricsOpen() && SGRPlayerMotionLyricsBlurEnabled();
     if (blurred != _lyricsRequested) [self setBlurred:blurred animated:NO];
     [self updateMotion];
@@ -904,6 +911,16 @@ static OSStatus SGRVisualizerRenderedOutput(void *context, AudioUnitRenderAction
         !atomic_load_explicit(&sg_visualizerOutputFormatValid, memory_order_acquire)) return noErr;
     SGRSpectrumFeedAudioBufferList(data, frames, &sg_visualizerOutputFormat);
     if (atomic_load_explicit(&sg_laserAnalyzerReady, memory_order_acquire)) {
+        static unsigned analyzedTrackGeneration;
+        unsigned trackGeneration = atomic_load_explicit(&sg_laserTrackGeneration, memory_order_relaxed);
+        if (trackGeneration != analyzedTrackGeneration) {
+            SGMusicAnalyzerReset(&sg_laserAnalyzer, sg_visualizerOutputFormat.mSampleRate, sg_laserTicksPerSecond);
+            analyzedTrackGeneration = trackGeneration;
+            sg_laserPreviousKick = 0;
+            sg_laserBeatInterval = 0;
+            atomic_store_explicit(&sg_laserBPMBits, SGRLaserDoubleBits(120.0), memory_order_relaxed);
+            atomic_store_explicit(&sg_laserLastKick, 0, memory_order_relaxed);
+        }
         const AudioStreamBasicDescription *format = &sg_visualizerOutputFormat;
         BOOL split = (format->mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
         UInt32 channels = format->mChannelsPerFrame;
