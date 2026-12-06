@@ -70,7 +70,7 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
   #pragma unused(tableView, section)
-  return @"AI Concert uses NOVA to generate a track-specific cue sheet for the full duration, then follows playback position while live beat and bass analysis adds impact. First use may need the NOVA model download. Lyrics and controls remain visible.";
+  return @"NOVA creates a full-song, track-specific cue sheet. The first play uses a metadata-based arrangement estimate; Taurus records the song\u2019s energy, kick and snare profile so NOVA can refine section timing on later plays. Cues follow playback position and seeks. First use may need the NOVA model download.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
