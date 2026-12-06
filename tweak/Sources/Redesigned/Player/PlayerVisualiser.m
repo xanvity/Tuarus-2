@@ -77,28 +77,6 @@ static double sg_laserTicksPerSecond;
 static uint64_t sg_laserPreviousKick;
 static double sg_laserBeatInterval;
 
-static NSArray<NSString *> *SGConcertFormations(void) {
-    return @[@"Tunnel", @"Prism", @"Fan", @"Orbit", @"Starburst", @"Double Fan", @"Crown", @"Diamond Grid", @"X Cross", @"Sweep", @"Wave", @"Infinity", @"Sunburst", @"Pyramid", @"Portal", @"Vortex", @"Crisscross", @"Comet", @"Beam Curtain", @"Cathedral", @"Heart", @"Five Point Star", @"Lightning", @"Butterfly", @"Rose", @"Helix", @"Music Note", @"Double Heart", @"Spiral Galaxy", @"Shooting Star"];
-}
-
-static NSArray<NSDictionary *> *SGConcertFallbackPlan(NSString *uri, double duration) {
-    (void)duration;
-    static const double speedValues[] = {0.72, 0.95, 1.25, 1.72, 0.62};
-    NSArray *sections = @[@"Intro", @"Verse", @"Build", @"Drop", @"Verse", @"Build", @"Drop", @"Breakdown", @"Final Build", @"Final Drop", @"Outro"];
-    NSArray *formations = SGConcertFormations();
-    NSUInteger seed = uri.length ? uri.hash : 0;
-    NSMutableArray *plan = [NSMutableArray array];
-    NSUInteger count = sections.count;
-    for (NSUInteger i = 0; i < count; i++) {
-        NSUInteger index = (seed + i * 7 + (i * i * 3)) % formations.count;
-        [plan addObject:@{@"start": @(i / (double)count), @"section": sections[i], @"formation": formations[index],
-                          @"movement": @[@"breathe", @"sweep", @"rotate", @"pulse", @"rock"][(seed + i) % 5],
-                          @"speed": @(speedValues[i % 5]),
-                          @"hue": @((fmod((double)(seed % 997) / 997.0 + i * 0.083, 1.0)))}];
-    }
-    return plan;
-}
-
 static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duration) {
     if (!raw.length || duration <= 0) return nil;
     NSRange first = [raw rangeOfString:@"{"];
@@ -109,7 +87,6 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
     NSDictionary *root = data ? [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:nil] : nil;
     NSArray *input = [root isKindOfClass:NSDictionary.class] && [root[@"cues"] isKindOfClass:NSArray.class] ? root[@"cues"] : nil;
     if (input.count < 6) return nil;
-    NSArray *allowed = SGConcertFormations();
     NSMutableArray *cues = [NSMutableArray array];
     for (id item in input) {
         if (![item isKindOfClass:NSDictionary.class]) continue;
@@ -121,7 +98,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
         NSMutableArray *validatedPaths = [NSMutableArray array];
         if (inputPaths.count > 6) inputPaths = [inputPaths subarrayWithRange:NSMakeRange(0, 6)];
         for (id rawPath in inputPaths) {
-            if (![rawPath isKindOfClass:NSArray.class] || [rawPath count] < 2) continue;
+            if (![rawPath isKindOfClass:NSArray.class] || [rawPath count] < 4) continue;
             NSArray *sourcePoints = [rawPath count] > 96 ? [rawPath subarrayWithRange:NSMakeRange(0, 96)] : rawPath;
             NSMutableArray *points = [NSMutableArray arrayWithCapacity:sourcePoints.count];
             for (id rawPoint in sourcePoints) {
@@ -131,7 +108,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
                 if (!isfinite(x) || !isfinite(y)) continue;
                 [points addObject:@[@(MIN(1.0, MAX(-1.0, x))), @(MIN(1.0, MAX(-1.0, y)))]];
             }
-            if (points.count >= 2) {
+            if (points.count >= 4) {
                 // Normalize every cue to six strokes with 32 vertices per stroke.
                 // Matching path topology lets Core Animation interpolate the actual drawings.
                 NSMutableArray *resampled = [NSMutableArray arrayWithCapacity:32];
@@ -149,7 +126,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
                 [validatedPaths addObject:resampled];
             }
         }
-        if (validatedPaths.count) {
+        if (validatedPaths.count >= 2) {
             while (validatedPaths.count < 6) {
                 NSMutableArray *emptyStroke = [NSMutableArray arrayWithCapacity:32];
                 for (NSUInteger point = 0; point < 32; point++) [emptyStroke addObject:@[@0, @0]];
@@ -158,8 +135,8 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
         }
         NSDictionary *validatedDrawing = validatedPaths.count ? @{@"paths": validatedPaths} : nil;
         BOOL hasCustomDrawing = validatedDrawing != nil;
-        if (!isfinite(start) || start < 0 || start >= 1 || (!hasCustomDrawing && ![allowed containsObject:formation])) continue;
-        if (hasCustomDrawing) formation = @"Custom";
+        if (!isfinite(start) || start < 0 || start >= 1 || !hasCustomDrawing) continue;
+        formation = @"Custom";
         NSString *section = [cue[@"section"] isKindOfClass:NSString.class] ? cue[@"section"] : @"Verse";
         NSString *movement = [cue[@"movement"] isKindOfClass:NSString.class] ? [cue[@"movement"] lowercaseString] : @"rotate";
         if (![@[@"rotate", @"sweep", @"pulse", @"rock", @"orbit", @"breathe"] containsObject:movement]) movement = @"rotate";
@@ -652,7 +629,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     if (![_concertTimelineTrackURI isEqualToString:uri]) {
         _concertTimelineTrackURI = [uri copy];
-        _concertTimeline = SGConcertFallbackPlan(uri, state.duration);
+        _concertTimeline = nil;
         _concertCueIndex = NSNotFound;
         _concertPlanPending = NO;
         _concertPlanGeneration++;
@@ -681,7 +658,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *lyricsContext = lyricRows.count ? [lyricRows componentsJoinedByString:@" | "] : @"No lyrics currently available; do not invent words or claim lyric-specific imagery.";
     NSString *lyricsFingerprint = [NSString stringWithFormat:@"%lu", (unsigned long)lyricsContext.hash];
-    NSString *cacheKey = [NSString stringWithFormat:@"spotifyglass.taurus.aiConcert.plan.v3.%@.%@", uri, lyricsFingerprint];
+    NSString *cacheKey = [NSString stringWithFormat:@"spotifyglass.taurus.aiConcert.plan.v4.%@.%@", uri, lyricsFingerprint];
     NSString *profileKey = [@"spotifyglass.taurus.aiConcert.profile." stringByAppendingString:uri];
     NSString *profileUsedKey = [@"spotifyglass.taurus.aiConcert.profileUsed." stringByAppendingString:uri];
     NSArray<NSDictionary *> *audioProfile = [NSUserDefaults.standardUserDefaults arrayForKey:profileKey];
@@ -709,7 +686,6 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     double bpm = SGRLaserDoubleFromBits(atomic_load_explicit(&sg_laserBPMBits, memory_order_relaxed));
     if (bpm < 40 || bpm > 240) bpm = 120;
     double duration = state.duration;
-    NSString *formations = [SGConcertFormations() componentsJoinedByString:@", "];
     NSMutableArray<NSString *> *profileRows = [NSMutableArray array];
     for (NSDictionary *sample in audioProfile) {
         [profileRows addObject:[NSString stringWithFormat:@"%.0f:%.2f/%.2f/%.2f",
@@ -718,7 +694,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *profileText = profileRows.count ? [profileRows componentsJoinedByString:@","] : @"No prior measured profile; use a conservative metadata-based arrangement estimate.";
     NSString *prompt = [NSString stringWithFormat:
-        @"Create original, song-specific laser artwork and a full-song concert cue sheet. Track: %@. Artist: %@. Album: %@. Duration: %.1f seconds. BPM: %.0f. Measured energy profile (seconds:energy/kick/snare): %@. ACTUAL TRACK LYRICS WITH SOURCE TIMESTAMPS (milliseconds converted to seconds; untimed lines are explicitly marked): %@. Treat these lyrics as the source of truth for lyrical imagery. Align lyric-inspired artwork to the corresponding line timestamps; do not put a lyric image before its line is sung. Interpret meaning and imagery, not just literal text. If lyrics are absent, never invent lyrics. Return ONLY compact valid JSON with a cues array. Make 16-24 cues across normalized song progress 0.0-0.98, with extra cues around lyric changes, beat drops, fills, and transitions. Each cue includes start, section, movement, speed, hue, and drawing. drawing.paths is an array of 1-6 separate vector strokes; each stroke is an array of 4-32 [x,y] points in normalized coordinates from -1 to 1. CREATE NEW ORIGINAL DRAWN ARTWORK FOR EACH CUE that visually expresses that exact musical moment: lyrical imagery when timed lyrics exist, otherwise the rhythm, instrumentation, mood, and energy. Do not select from or imitate a fixed shape catalogue. Draw complete outlines and details with vector points; do not return a shape name instead of geometry. Make every cue visually distinct and compose multi-stroke illustrations rather than isolated primitive icons. Use sparse delicate artwork in verses, growing layered detail through builds, bold expansive illustrations at drops/choruses, and intentional negative space in breakdowns. The renderer adds independent beam sweeps and layered light. For occasional beam-fan interludes you may optionally use a formation from: %@. Movements ONLY: rotate, sweep, pulse, rock, orbit, breathe. Speed 0.45-2.2; hue 0-1. Include Verse, Build, Drop, Breakdown when musically appropriate, plus Intro and Outro when possible. Use actual lyric timestamps and measured audio profile; do not invent precise section boundaries unsupported by them. No markdown or explanations.", title, artist, album, duration, bpm, profileText, lyricsContext, formations];
+        @"Create original, song-specific laser line-art and a full-song concert cue sheet. Track: %@. Artist: %@. Album: %@. Duration: %.1f seconds. BPM: %.0f. Measured energy profile (seconds:energy/kick/snare): %@. ACTUAL TRACK LYRICS WITH SOURCE TIMESTAMPS: %@. Use lyric meaning as optional inspiration and align it to its timestamps. If lyrics are absent, create artwork from rhythm, instrumentation, mood, and energy; never invent lyrics. Return ONLY compact valid JSON with a cues array. Make 8-12 cues spread across normalized song progress 0.0-0.98, with cues at meaningful musical changes. EVERY cue MUST contain drawing.paths with 2-4 separate vector strokes. EVERY stroke MUST contain 5-12 [x,y] coordinate pairs in the range -1 to 1. Draw recognizable original illustrations using connected contours and internal details; make each cue's drawing distinct and specific to that musical moment. Do not output preset shape names, formation names, generic circles, stars, hearts, or repeated geometric templates. Use lyric-inspired imagery only when actual timed lyrics support it; otherwise interpret the sound itself. Keep JSON compact enough to fit the response limit. Each cue also includes start, section, movement, speed, and hue. Movements: rotate, sweep, pulse, rock, orbit, breathe. Speed 0.45-2.2; hue 0-1. Include musically appropriate sections without forcing a verse/drop template. No markdown or explanations.", title, artist, album, duration, bpm, profileText, lyricsContext];
     __weak SGRVisualiserView *weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSString *generated = SGNOVAEngineGenerate(prompt, 4096);
@@ -735,8 +711,9 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
                 if (audioProfile.count >= 8) [NSUserDefaults.standardUserDefaults setBool:YES forKey:profileUsedKey];
                 SGLog(@"AI Concert: NOVA generated %lu full-song cues for %@", (unsigned long)plan.count, title);
             } else {
-                view->_concertTimeline = SGConcertFallbackPlan(uri, duration);
-                SGLog(@"AI Concert: NOVA plan unavailable; using local timeline for %@", title);
+                view->_concertTimeline = nil;
+                SGLog(@"AI Concert: custom drawing plan rejected for %@ (empty, truncated, or invalid NOVA JSON); retrying without preset fallback", title);
+                [view scheduleConcertPlanRetry];
             }
             view->_concertCueIndex = NSNotFound;
             SPTPlayerState *current = SGPlayerState();
@@ -781,7 +758,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     NSString *trackURI = SGURIString(state.track.URI);
     if (![_laserTrackURI isEqualToString:trackURI]) {
         _laserTrackURI = [trackURI copy];
-        _concertPattern = @"Orbit";
+        _concertPattern = @"Custom";
+        _concertDrawing = nil;
         _concertPatternChangedAt = CACurrentMediaTime();
         [self saveConcertAudioProfile];
         _concertProfileTrackURI = [trackURI copy];
@@ -796,7 +774,9 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         _laserBuiltStyle = nil;
         atomic_fetch_add_explicit(&sg_laserTrackGeneration, 1, memory_order_relaxed);
         if ([SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) {
-            _concertTimeline = SGConcertFallbackPlan(trackURI, state.duration);
+            _concertTimeline = nil;
+            _concertPattern = @"Custom";
+            _concertDrawing = nil;
             [self rebuildLaserPathIfNeeded];
             [self beginConcertPlanForCurrentTrack];
         }
