@@ -152,6 +152,11 @@ static NSDictionary *noActions(void) {
     NSString *_laserPalette;
     NSUInteger _laserCueIndex;
     CGFloat _laserPower;
+    CGFloat _laserSpread;
+    CGFloat _laserTilt;
+    CGFloat _laserDepth;
+    NSUInteger _laserLayers;
+    NSUInteger _laserBeamCount;
     CGFloat _laserRotation;
     CGFloat _laserHue;
     float _laserKickPulse;
@@ -620,6 +625,11 @@ static float ease(float value, float target, double dt, double up, double down) 
                 _laserMotion = cue[@"motion"];
                 _laserPalette = cue[@"palette"];
                 _laserPower = [cue[@"power"] doubleValue];
+                _laserSpread = [cue[@"spread"] doubleValue];
+                _laserTilt = [cue[@"tilt"] doubleValue];
+                _laserDepth = [cue[@"depth"] doubleValue];
+                _laserLayers = [cue[@"layers"] unsignedIntegerValue];
+                _laserBeamCount = [cue[@"beams"] unsignedIntegerValue];
                 _laserBuiltStyle = nil;
                 [self rebuildLaserPathIfNeeded];
             }
@@ -771,26 +781,32 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     CGFloat radius = hasArtworkFrame
         ? MIN(MIN(_laserArtworkFrame.size.width, _laserArtworkFrame.size.height) * 0.58, MIN(w * 0.46, stageHeight * 0.46))
         : MIN(w * 0.43, stageHeight * 0.42);
+    NSUInteger aiLayers = MIN(8, MAX(2, _laserLayers ? _laserLayers : 5));
+    NSUInteger aiBeams = MIN(24, MAX(6, _laserBeamCount ? _laserBeamCount : 16));
+    CGFloat aiSpread = MIN(1.0, MAX(0.35, _laserSpread > 0 ? _laserSpread : 0.78));
+    CGFloat aiDepth = MIN(0.95, MAX(0.35, _laserDepth > 0 ? _laserDepth : 0.8));
+    if (aiConcert) radius *= aiDepth;
     CGMutablePathRef path = CGPathCreateMutable();
     // Each style has a distinct geometry, centered on the former album-art position.
     if (aiConcert && [formation isEqualToString:@"fan"]) {
         CGFloat originY = cy + radius * 0.58;
-        for (int beam = 0; beam < 17; beam++) {
-            CGFloat x = cx - radius * 0.94 + radius * 1.88 * beam / 16.0;
+        for (NSUInteger beam = 0; beam < aiBeams; beam++) {
+            CGFloat x = cx - radius * aiSpread + radius * 2.0 * aiSpread * beam / MAX(1, aiBeams - 1);
             CGPathMoveToPoint(path, NULL, cx, originY);
             CGPathAddLineToPoint(path, NULL, x, cy - radius * 0.78);
         }
-        for (int arc = 1; arc <= 4; arc++) {
-            CGFloat r = radius * (0.34 + 0.15 * arc);
+        for (NSUInteger arc = 1; arc <= aiLayers; arc++) {
+            CGFloat r = radius * (0.34 + 0.52 * arc / aiLayers);
             CGPathAddArc(path, NULL, cx, originY, r, (CGFloat)(M_PI * 1.12), (CGFloat)(M_PI * 1.88), NO);
         }
     } else if (aiConcert && [formation isEqualToString:@"crossed_fans"]) {
         for (int side = 0; side < 2; side++) {
             CGFloat originX = cx + (side ? 1 : -1) * radius * 0.55;
             CGFloat originY = cy + radius * 0.60;
-            for (int beam = 0; beam < 10; beam++) {
-                CGFloat targetX = cx - radius * 0.96 + radius * 1.92 * beam / 9.0;
-                CGFloat targetY = cy - radius * (0.72 + 0.12 * (beam % 3));
+            for (NSUInteger beam = 0; beam < MAX(6, aiBeams / 2); beam++) {
+                CGFloat count = MAX(1, MAX(6, aiBeams / 2) - 1);
+                CGFloat targetX = cx - radius * aiSpread + radius * 2.0 * aiSpread * beam / count;
+                CGFloat targetY = cy - radius * (0.68 + 0.16 * (beam % 3));
                 CGPathMoveToPoint(path, NULL, originX, originY);
                 CGPathAddLineToPoint(path, NULL, targetX, targetY);
             }
@@ -798,8 +814,8 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         CGPathAddArc(path, NULL, cx, cy + radius * 0.60, radius * 0.60,
                      (CGFloat)(M_PI * 1.12), (CGFloat)(M_PI * 1.88), NO);
     } else if (aiConcert && [formation isEqualToString:@"starburst"]) {
-        for (int beam = 0; beam < 24; beam++) {
-            CGFloat angle = (CGFloat)(2.0 * M_PI * beam / 24.0);
+        for (NSUInteger beam = 0; beam < aiBeams; beam++) {
+            CGFloat angle = (CGFloat)(2.0 * M_PI * beam / aiBeams);
             CGFloat inner = radius * (beam % 2 ? 0.12 : 0.22);
             CGPathMoveToPoint(path, NULL, cx + cos(angle) * inner, cy + sin(angle) * inner);
             CGPathAddLineToPoint(path, NULL, cx + cos(angle) * radius, cy + sin(angle) * radius * 0.78);
@@ -808,32 +824,32 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
                                                        radius * 0.48, radius * 0.38));
     } else if (aiConcert && [formation isEqualToString:@"canopy"]) {
         CGFloat originY = cy + radius * 0.72;
-        for (int arc = 1; arc <= 7; arc++) {
-            CGFloat r = radius * (0.35 + arc * 0.105);
+        for (NSUInteger arc = 1; arc <= aiLayers; arc++) {
+            CGFloat r = radius * (0.30 + 0.65 * arc / aiLayers);
             CGPathAddArc(path, NULL, cx, originY, r, (CGFloat)(M_PI * 1.10), (CGFloat)(M_PI * 1.90), NO);
         }
-        for (int beam = 0; beam < 13; beam++) {
-            CGFloat angle = (CGFloat)(M_PI * 1.10 + M_PI * 0.80 * beam / 12.0);
+        for (NSUInteger beam = 0; beam < aiBeams; beam++) {
+            CGFloat angle = (CGFloat)(M_PI * (1.10 + 0.80 * beam / MAX(1, aiBeams - 1)));
             CGPathMoveToPoint(path, NULL, cx, originY);
             CGPathAddLineToPoint(path, NULL, cx + cos(angle) * radius, originY + sin(angle) * radius);
         }
     } else if (aiConcert && [formation isEqualToString:@"diamond"]) {
-        for (int ring = 1; ring <= 6; ring++) {
-            CGFloat r = radius * ring / 6.0;
+        for (NSUInteger ring = 1; ring <= aiLayers; ring++) {
+            CGFloat r = radius * ring / aiLayers;
             CGPathMoveToPoint(path, NULL, cx, cy - r);
             CGPathAddLineToPoint(path, NULL, cx + r, cy);
             CGPathAddLineToPoint(path, NULL, cx, cy + r);
             CGPathAddLineToPoint(path, NULL, cx - r, cy);
             CGPathCloseSubpath(path);
         }
-        for (int beam = 0; beam < 8; beam++) {
-            CGFloat angle = (CGFloat)(M_PI * 2.0 * beam / 8.0);
+        for (NSUInteger beam = 0; beam < aiBeams; beam++) {
+            CGFloat angle = (CGFloat)(M_PI * 2.0 * beam / aiBeams);
             CGPathMoveToPoint(path, NULL, cx, cy);
             CGPathAddLineToPoint(path, NULL, cx + cos(angle) * radius, cy + sin(angle) * radius * 0.78);
         }
     } else if (aiConcert && [formation isEqualToString:@"wave"]) {
-        for (int line = 0; line < 8; line++) {
-            CGFloat y = cy - radius * 0.60 + radius * 1.20 * line / 7.0;
+        for (NSUInteger line = 0; line < aiLayers; line++) {
+            CGFloat y = cy - radius * 0.60 + radius * 1.20 * line / MAX(1, aiLayers - 1);
             CGPathMoveToPoint(path, NULL, 0, y);
             for (int step = 1; step <= 24; step++) {
                 CGFloat x = w * step / 24.0;
@@ -883,13 +899,15 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
             CGPathAddLineToPoint(path, NULL, cx + cos(angle) * radius, cy + sin(angle) * radius);
         }
     } else {
-        for (int ring = 1; ring <= 6; ring++) {
-            CGFloat r = radius * ring / 6.0;
+        NSUInteger ringCount = aiConcert ? aiLayers : 6;
+        NSUInteger spokeCount = aiConcert ? aiBeams : 12;
+        for (NSUInteger ring = 1; ring <= ringCount; ring++) {
+            CGFloat r = radius * ring / ringCount;
             CGRect rect = CGRectMake(cx - r, cy - r * 0.82, r * 2, r * 1.64);
             CGPathAddRoundedRect(path, NULL, rect, r * 0.12, r * 0.12);
         }
-        for (int beam = 0; beam < 12; beam++) {
-            CGFloat angle = (CGFloat)(2.0 * M_PI * beam / 12.0);
+        for (NSUInteger beam = 0; beam < spokeCount; beam++) {
+            CGFloat angle = (CGFloat)(2.0 * M_PI * beam / spokeCount);
             CGPathMoveToPoint(path, NULL, cx, cy);
             CGPathAddLineToPoint(path, NULL, cx + cos(angle) * radius, cy + sin(angle) * radius);
         }
@@ -995,6 +1013,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         if (aiConcert) {
             NSString *motion = _laserMotion ?: @"sweep";
             if ([motion isEqualToString:@"sweep"]) angle = sin(_laserRotation * 0.42) * 0.30;
+            angle += _laserTilt;
             else if ([motion isEqualToString:@"pan"]) translateX = sin(_laserRotation * 0.55) * bounds.size.width * 0.13;
             else if ([motion isEqualToString:@"rotate"]) angle *= 1.25;
             else if ([motion isEqualToString:@"scan"]) translateY = sin(_laserRotation * 0.62) * bounds.size.height * 0.09;
