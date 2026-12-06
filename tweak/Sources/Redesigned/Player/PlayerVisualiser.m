@@ -163,6 +163,7 @@ static NSDictionary *noActions(void) {
     CGFloat _laserRotation;
     CGFloat _laserHue;
     float _laserKickPulse;
+    float _laserAudioEnergy;
 }
 
 static UIBlurEffect *blurEffect(void) {
@@ -457,6 +458,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         _laserPlanRequestedURI = nil;
         _laserCueIndex = NSNotFound;
         _laserFormation = nil;
+        _laserAudioEnergy = 0;
+        _laserKickPulse = 0;
         atomic_fetch_add_explicit(&sg_laserTrackGeneration, 1, memory_order_relaxed);
     }
     [self requestLaserChoreographyForCurrentState];
@@ -608,7 +611,12 @@ static float ease(float value, float target, double dt, double up, double down) 
     if (_laserShowActive) {
         double bpm = SGRLaserDoubleFromBits(atomic_load_explicit(&sg_laserBPMBits, memory_order_relaxed));
         if (bpm < 40 || bpm > 240) bpm = 120;
-        CGFloat energy = MIN(1.0, MAX(0.0, (_front[0] + _front[1] + _front[2] + _front[3]) * 0.25));
+        CGFloat spectrumEnergy = MIN(1.0, MAX(0.0, (_front[0] + _front[1] + _front[2] + _front[3]) * 0.25));
+        uint32_t levelBits = atomic_load_explicit(&sg_laserLevelBits, memory_order_relaxed);
+        float level = 0; memcpy(&level, &levelBits, sizeof(level));
+        CGFloat targetEnergy = MAX(spectrumEnergy, MIN(1.0, MAX(0.0, level / 0.35f)));
+        _laserAudioEnergy = ease(_laserAudioEnergy, targetEnergy, dt, 0.035, 0.18);
+        CGFloat energy = _laserAudioEnergy;
         double speed = MIN(2.4, MAX(0.45, (bpm / 120.0) * (0.72 + energy * 0.55)));
         _laserRotation += (CGFloat)(dt * (M_PI * 2.0 / 8.0) * speed);
         uint64_t nowTicks = mach_absolute_time();
@@ -1015,7 +1023,8 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     CALayer *stageMask = laserShow ? _laserFadeMask : nil;
     if (_content.layer.mask != stageMask) _content.layer.mask = stageMask;
     if (laserShow) {
-        CGFloat energy = MIN(1.0, MAX(0.0, (_front[0] + _front[1] + _front[2] + _front[3]) * 0.25));
+        CGFloat spectrumEnergy = MIN(1.0, MAX(0.0, (_front[0] + _front[1] + _front[2] + _front[3]) * 0.25));
+        CGFloat energy = MAX(spectrumEnergy, _laserAudioEnergy);
         CGFloat kick = MIN(1.0, MAX(0.0, _laserKickPulse));
         CGFloat scale = 1.0 + kick * 0.13 + energy * 0.035;
         NSString *animation = SGRLaserStyle();
