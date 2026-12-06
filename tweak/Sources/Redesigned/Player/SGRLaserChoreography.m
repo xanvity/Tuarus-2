@@ -38,7 +38,7 @@ static NSArray<NSDictionary *> *SGRLaserFallbackCues(NSTimeInterval duration, NS
             @"spread": @(0.62 + 0.06 * (double)(i % 5)),
             @"layers": @(3 + (i % 5)),
             @"beams": @(10 + 2 * (i % 7)),
-            @"tilt": @(((double)((i % 5) - 2)) * 0.08),
+            @"tilt": @(((double)((NSInteger)(i % 5) - 2)) * 0.08),
             @"depth": @(0.58 + 0.07 * (double)(i % 5))
         }];
     }
