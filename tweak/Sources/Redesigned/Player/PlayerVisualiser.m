@@ -115,7 +115,27 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
         NSDictionary *cue = item;
         double start = [cue[@"start"] respondsToSelector:@selector(doubleValue)] ? [cue[@"start"] doubleValue] : -1;
         NSString *formation = [cue[@"formation"] isKindOfClass:NSString.class] ? cue[@"formation"] : nil;
-        if (!isfinite(start) || start < 0 || start >= 1 || ![allowed containsObject:formation]) continue;
+        NSDictionary *drawingInput = [cue[@"drawing"] isKindOfClass:NSDictionary.class] ? cue[@"drawing"] : nil;
+        NSArray *inputPaths = [drawingInput[@"paths"] isKindOfClass:NSArray.class] ? drawingInput[@"paths"] : nil;
+        NSMutableArray *validatedPaths = [NSMutableArray array];
+        if (inputPaths.count > 8) inputPaths = [inputPaths subarrayWithRange:NSMakeRange(0, 8)];
+        for (id rawPath in inputPaths) {
+            if (![rawPath isKindOfClass:NSArray.class] || [rawPath count] < 2) continue;
+            NSArray *sourcePoints = [rawPath count] > 96 ? [rawPath subarrayWithRange:NSMakeRange(0, 96)] : rawPath;
+            NSMutableArray *points = [NSMutableArray arrayWithCapacity:sourcePoints.count];
+            for (id rawPoint in sourcePoints) {
+                if (![rawPoint isKindOfClass:NSArray.class] || [rawPoint count] < 2) continue;
+                double x = [rawPoint[0] respondsToSelector:@selector(doubleValue)] ? [rawPoint[0] doubleValue] : NAN;
+                double y = [rawPoint[1] respondsToSelector:@selector(doubleValue)] ? [rawPoint[1] doubleValue] : NAN;
+                if (!isfinite(x) || !isfinite(y)) continue;
+                [points addObject:@[@(MIN(1.0, MAX(-1.0, x))), @(MIN(1.0, MAX(-1.0, y)))]];
+            }
+            if (points.count >= 2) [validatedPaths addObject:points];
+        }
+        NSDictionary *validatedDrawing = validatedPaths.count ? @{@"paths": validatedPaths} : nil;
+        BOOL hasCustomDrawing = validatedDrawing != nil;
+        if (!isfinite(start) || start < 0 || start >= 1 || (!hasCustomDrawing && ![allowed containsObject:formation])) continue;
+        if (hasCustomDrawing) formation = @"Custom";
         NSString *section = [cue[@"section"] isKindOfClass:NSString.class] ? cue[@"section"] : @"Verse";
         NSString *movement = [cue[@"movement"] isKindOfClass:NSString.class] ? [cue[@"movement"] lowercaseString] : @"rotate";
         if (![@[@"rotate", @"sweep", @"pulse", @"rock", @"orbit", @"breathe"] containsObject:movement]) movement = @"rotate";
@@ -123,9 +143,11 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
         double hue = [cue[@"hue"] respondsToSelector:@selector(doubleValue)] ? [cue[@"hue"] doubleValue] : 0.52;
         if (!isfinite(speed)) speed = 1.0;
         if (!isfinite(hue)) hue = 0.52;
-        [cues addObject:@{@"start": @(start), @"section": [section substringToIndex:MIN(section.length, 24)],
-                          @"formation": formation, @"movement": movement,
-                          @"speed": @(MIN(2.2, MAX(0.45, speed))), @"hue": @(fmod(fabs(hue), 1.0))}];
+        NSMutableDictionary *cleanCue = [@{@"start": @(start), @"section": [section substringToIndex:MIN(section.length, 24)],
+                          @"formation": formation ?: @"Orbit", @"movement": movement,
+                          @"speed": @(MIN(2.2, MAX(0.45, speed))), @"hue": @(fmod(fabs(hue), 1.0))} mutableCopy];
+        if (validatedDrawing) cleanCue[@"drawing"] = validatedDrawing;
+        [cues addObject:cleanCue];
         if (cues.count >= 32) break;
     }
     [cues sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
@@ -228,6 +250,7 @@ static NSDictionary *noActions(void) {
     float _laserKickPulse;
     float _concertEnergy;
     NSString *_concertPattern;
+    NSDictionary *_concertDrawing;
     CFTimeInterval _concertPatternChangedAt;
     NSArray<NSDictionary *> *_concertTimeline;
     NSString *_concertTimelineTrackURI;
@@ -576,7 +599,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         _concertPlanGeneration++;
     }
     if (_concertTimeline.count && [_concertTimelineTrackURI isEqualToString:uri] && _concertPlanPending) return;
-    NSString *cacheKey = [@"spotifyglass.taurus.aiConcert.plan." stringByAppendingString:uri];
+    NSString *cacheKey = [@"spotifyglass.taurus.aiConcert.plan.v2." stringByAppendingString:uri];
     NSString *profileKey = [@"spotifyglass.taurus.aiConcert.profile." stringByAppendingString:uri];
     NSString *profileUsedKey = [@"spotifyglass.taurus.aiConcert.profileUsed." stringByAppendingString:uri];
     NSArray<NSDictionary *> *audioProfile = [NSUserDefaults.standardUserDefaults arrayForKey:profileKey];
@@ -613,10 +636,10 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *profileText = profileRows.count ? [profileRows componentsJoinedByString:@","] : @"No prior measured profile; use a conservative metadata-based arrangement estimate.";
     NSString *prompt = [NSString stringWithFormat:
-        @"Create an original full-song laser-show cue sheet for a live arena concert. Track: %@. Artist: %@. Album: %@. Exact duration: %.1f seconds. Estimated tempo: %.0f BPM. Previously measured playback energy profile (seconds:overall-energy/kick-pulse/snare-pulse): %@. Use these observed changes to place real build, drop and breakdown boundaries where possible; do not invent precise section timing when the profile does not support it. Return ONLY valid compact JSON: {\"cues\":[{\"start\":0.0,\"section\":\"Intro\",\"formation\":\"Tunnel\",\"movement\":\"breathe\",\"speed\":0.7,\"hue\":0.52}]}. Make 12 to 20 cues distributed from 0.0 through 0.96 of the entire song; start is normalized playback fraction, not seconds. Plan a musical arc and include at least one Verse, Build, Drop, and Breakdown cue, plus Intro and Outro when duration permits. Use those exact section labels. Do not force sections that do not fit; infer a plausible arrangement from genre/artist/track identity, and vary the exact cue boundaries. Each cue must have a distinct deliberate lighting decision. Prefer recognizable drawn laser illustrations when the music supports them (Heart, Five Point Star, Lightning, Butterfly, Rose, Helix, Music Note, Double Heart, Spiral Galaxy, Shooting Star), and use large-scale beam formations for transitions and drops. Available formations ONLY: %@. Available movements ONLY: rotate, sweep, pulse, rock, orbit, breathe. Speed range 0.45 to 2.2. Hue is 0.0 to 1.0. Avoid repeating a formation in adjacent cues. Design the drops as the biggest visual moments, builds as rising tension, breakdowns as sparse slow scenes, and verses as evolving mid-energy movement. No explanations or markdown.", title, artist, album, duration, bpm, profileText, formations];
+        @"Create original, song-specific laser artwork and a full-song concert cue sheet. Track: %@. Artist: %@. Album: %@. Duration: %.1f seconds. BPM: %.0f. Measured energy profile (seconds:energy/kick/snare): %@. Infer genre, mood, lyrical themes only when lyrics are actually known, and musical structure. Return ONLY compact valid JSON with a cues array. Make 12-20 cues across normalized song progress 0.0-0.96. Each cue includes start, section, movement, speed, hue, and drawing. drawing.paths is an array of 1-6 separate vector strokes; each stroke is an array of 4-32 [x,y] points in normalized coordinates from -1 to 1. CREATE NEW ORIGINAL DRAWN ARTWORK FOR EACH CUE that visually expresses that moment of THIS song: objects, symbols, abstract scenes, silhouettes, patterns, environments, or lyrical imagery when genuinely available. Do not select from or imitate a fixed shape catalogue. Draw complete outlines and details with vector points; do not return a shape name instead of geometry. The renderer connects each stroke in order. Make every cue visually distinct. Use sparse artwork in verses and breakdowns, intricate builds, and large dramatic multi-stroke artwork for drops and choruses. For beam-fan interludes you may optionally use a formation from: %@. Movements ONLY: rotate, sweep, pulse, rock, orbit, breathe. Speed 0.45-2.2; hue 0-1. Include Verse, Build, Drop, Breakdown when musically appropriate, plus Intro and Outro when possible. Do not invent precise section boundaries unsupported by the profile. No markdown or explanations.", title, artist, album, duration, bpm, profileText, formations];
     __weak SGRVisualiserView *weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSString *generated = SGNOVAEngineGenerate(prompt, 768);
+        NSString *generated = SGNOVAEngineGenerate(prompt, 4096);
         NSArray *plan = SGConcertParsePlan(generated, duration);
         dispatch_async(dispatch_get_main_queue(), ^{
             SGRVisualiserView *view = weakSelf;
@@ -654,8 +677,11 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _concertCueIndex = index;
     NSDictionary *cue = _concertTimeline[index];
     NSString *formation = cue[@"formation"];
-    if (formation.length && ![_concertPattern isEqualToString:formation]) {
+    NSDictionary *drawing = [cue[@"drawing"] isKindOfClass:NSDictionary.class] ? cue[@"drawing"] : nil;
+    BOOL drawingChanged = ![_concertDrawing isEqual:drawing];
+    if (formation.length && (![_concertPattern isEqualToString:formation] || drawingChanged)) {
         _concertPattern = formation;
+        _concertDrawing = drawing;
         _laserBuiltStyle = nil;
         _concertPatternChangedAt = CACurrentMediaTime();
         [self rebuildLaserPathIfNeeded];
@@ -997,8 +1023,19 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         ? MIN(MIN(_laserArtworkFrame.size.width, _laserArtworkFrame.size.height) * 0.58, MIN(w * 0.46, stageHeight * 0.46))
         : MIN(w * 0.43, stageHeight * 0.42);
     CGMutablePathRef path = CGPathCreateMutable();
-    // Each style has a distinct geometry, centered on the former album-art position.
-    if ([style isEqualToString:@"Prism"]) {
+    // AI Concert renders bounded original vector artwork generated independently for each cue.
+    if ([style isEqualToString:@"Custom"] && [_concertDrawing[@"paths"] isKindOfClass:NSArray.class]) {
+        for (NSArray *stroke in _concertDrawing[@"paths"]) {
+            BOOL firstPoint = YES;
+            for (NSArray *point in stroke) {
+                if (![point isKindOfClass:NSArray.class] || point.count < 2) continue;
+                CGFloat x = cx + [point[0] doubleValue] * radius;
+                CGFloat y = cy + [point[1] doubleValue] * radius;
+                if (firstPoint) { CGPathMoveToPoint(path, NULL, x, y); firstPoint = NO; }
+                else CGPathAddLineToPoint(path, NULL, x, y);
+            }
+        }
+    } else if ([style isEqualToString:@"Prism"]) {
         for (int ring = 1; ring <= 5; ring++) {
             CGFloat r = radius * ring / 5.0;
             CGPoint points[6];
