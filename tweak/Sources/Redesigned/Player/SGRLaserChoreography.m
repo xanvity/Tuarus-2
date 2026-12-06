@@ -151,7 +151,7 @@ void SGRLaserChoreographyRequest(NSString *trackURI,
             return;
         }
 
-        NSDictionary *fallback = @{@ "ai": @NO, @"cues": SGRLaserFallbackCues(safeDuration, trackURI), @"duration": @(safeDuration)};
+        NSDictionary *fallback = @{@"ai": @NO, @"cues": SGRLaserFallbackCues(safeDuration, trackURI), @"duration": @(safeDuration)};
         if (!SGNOVAEngineIsModelLoaded()) {
             dispatch_async(dispatch_get_main_queue(), ^{ completion(fallback); });
             return;
