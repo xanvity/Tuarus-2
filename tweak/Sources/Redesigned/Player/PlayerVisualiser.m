@@ -226,9 +226,6 @@ static NSDictionary *noActions(void) {
     CGFloat _laserRotation;
     CGFloat _laserHue;
     float _laserKickPulse;
-    NSUInteger _concertSection;
-    NSUInteger _concertSeed;
-    CFTimeInterval _concertSectionSince;
     float _concertEnergy;
     NSString *_concertPattern;
     CFTimeInterval _concertPatternChangedAt;
@@ -384,8 +381,6 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _laserBuiltStyle = nil;
     _laserPathSize = CGSizeZero;
     _laserPathStageHeight = 0;
-    _concertSection = 0;
-    _concertSectionSince = CACurrentMediaTime();
     _concertEnergy = 0;
     _concertPattern = @"Orbit";
     _concertPatternChangedAt = 0;
@@ -678,10 +673,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     NSString *trackURI = SGURIString(state.track.URI);
     if (![_laserTrackURI isEqualToString:trackURI]) {
         _laserTrackURI = [trackURI copy];
-        _concertSeed = trackURI.length ? (trackURI.hash % 4) : 0;
-        _concertSection = 0;
-        _concertSectionSince = CACurrentMediaTime();
-        _concertPattern = @[@"Orbit", @"Fan", @"Prism", @"Tunnel"][_concertSeed];
+        _concertPattern = @"Orbit";
         _concertPatternChangedAt = CACurrentMediaTime();
         [self saveConcertAudioProfile];
         _concertProfileTrackURI = [trackURI copy];
