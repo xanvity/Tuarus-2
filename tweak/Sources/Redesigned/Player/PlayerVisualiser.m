@@ -119,7 +119,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
         NSDictionary *drawingInput = [cue[@"drawing"] isKindOfClass:NSDictionary.class] ? cue[@"drawing"] : nil;
         NSArray *inputPaths = [drawingInput[@"paths"] isKindOfClass:NSArray.class] ? drawingInput[@"paths"] : nil;
         NSMutableArray *validatedPaths = [NSMutableArray array];
-        if (inputPaths.count > 8) inputPaths = [inputPaths subarrayWithRange:NSMakeRange(0, 8)];
+        if (inputPaths.count > 6) inputPaths = [inputPaths subarrayWithRange:NSMakeRange(0, 6)];
         for (id rawPath in inputPaths) {
             if (![rawPath isKindOfClass:NSArray.class] || [rawPath count] < 2) continue;
             NSArray *sourcePoints = [rawPath count] > 96 ? [rawPath subarrayWithRange:NSMakeRange(0, 96)] : rawPath;
@@ -131,7 +131,30 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
                 if (!isfinite(x) || !isfinite(y)) continue;
                 [points addObject:@[@(MIN(1.0, MAX(-1.0, x))), @(MIN(1.0, MAX(-1.0, y)))]];
             }
-            if (points.count >= 2) [validatedPaths addObject:points];
+            if (points.count >= 2) {
+                // Normalize every cue to six strokes with 32 vertices per stroke.
+                // Matching path topology lets Core Animation interpolate the actual drawings.
+                NSMutableArray *resampled = [NSMutableArray arrayWithCapacity:32];
+                for (NSUInteger sample = 0; sample < 32; sample++) {
+                    double location = (sample / 31.0) * (points.count - 1);
+                    NSUInteger lower = (NSUInteger)floor(location);
+                    NSUInteger upper = MIN(lower + 1, points.count - 1);
+                    double fraction = location - lower;
+                    double x = [points[lower][0] doubleValue] +
+                        ([points[upper][0] doubleValue] - [points[lower][0] doubleValue]) * fraction;
+                    double y = [points[lower][1] doubleValue] +
+                        ([points[upper][1] doubleValue] - [points[lower][1] doubleValue]) * fraction;
+                    [resampled addObject:@[@(x), @(y)]];
+                }
+                [validatedPaths addObject:resampled];
+            }
+        }
+        if (validatedPaths.count) {
+            while (validatedPaths.count < 6) {
+                NSMutableArray *emptyStroke = [NSMutableArray arrayWithCapacity:32];
+                for (NSUInteger point = 0; point < 32; point++) [emptyStroke addObject:@[@0, @0]];
+                [validatedPaths addObject:emptyStroke];
+            }
         }
         NSDictionary *validatedDrawing = validatedPaths.count ? @{@"paths": validatedPaths} : nil;
         BOOL hasCustomDrawing = validatedDrawing != nil;
@@ -1076,7 +1099,8 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         (CGSizeEqualToSize(size, _laserPathSize) && fabs(stageHeight - _laserPathStageHeight) < 0.5 && [_laserBuiltStyle isEqualToString:style])) return;
     if (_laserBasePath) CGPathRelease(_laserBasePath);
     CGPathRef previousPath = _laserShape.path;
-    if (previousPath) {
+    BOOL canMorph = previousPath && [style isEqualToString:@"Custom"] && [_laserBuiltStyle isEqualToString:@"Custom"];
+    if (previousPath && !canMorph) {
         _laserTransitionShape.path = previousPath;
         _laserTransitionShape.strokeColor = _laserShape.strokeColor;
         _laserTransitionShape.lineWidth = _laserShape.lineWidth;
@@ -1085,6 +1109,8 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         fadeOld.fromValue = @0.62; fadeOld.toValue = @0.0; fadeOld.duration = 0.52;
         fadeOld.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
         [_laserTransitionShape addAnimation:fadeOld forKey:@"sg.laser.artwork.crossfade"];
+    } else {
+        _laserTransitionShape.opacity = 0;
     }
     _laserPathSize = size;
     _laserPathStageHeight = stageHeight;
@@ -1419,11 +1445,21 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     [CATransaction setDisableActions:YES];
     _laserShape.path = _laserBasePath;
     _laserGlowShape.path = _laserBasePath;
-    _laserShape.opacity = 0;
-    CABasicAnimation *fadeNew = [CABasicAnimation animationWithKeyPath:@"opacity"];
-    fadeNew.fromValue = @0.0; fadeNew.toValue = @0.88; fadeNew.duration = 0.52;
-    fadeNew.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-    [_laserShape addAnimation:fadeNew forKey:@"sg.laser.artwork.fadein"];
+    if (canMorph) {
+        CABasicAnimation *morph = [CABasicAnimation animationWithKeyPath:@"path"];
+        morph.fromValue = (__bridge id)previousPath;
+        morph.toValue = (__bridge id)_laserBasePath;
+        morph.duration = 0.72;
+        morph.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        [_laserShape addAnimation:morph forKey:@"sg.laser.artwork.morph"];
+        [_laserGlowShape addAnimation:[morph copy] forKey:@"sg.laser.glow.morph"];
+    } else {
+        _laserShape.opacity = 0;
+        CABasicAnimation *fadeNew = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        fadeNew.fromValue = @0.0; fadeNew.toValue = @0.88; fadeNew.duration = 0.52;
+        fadeNew.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        [_laserShape addAnimation:fadeNew forKey:@"sg.laser.artwork.fadein"];
+    }
     [CATransaction commit];
 }
 
@@ -1431,6 +1467,8 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     [_laserShape removeAnimationForKey:@"sg.laser.rotation"];
     [_laserShape removeAnimationForKey:@"sg.laser.color"];
     [_laserShape removeAnimationForKey:@"sg.laser.artwork.fadein"];
+    [_laserShape removeAnimationForKey:@"sg.laser.artwork.morph"];
+    [_laserGlowShape removeAnimationForKey:@"sg.laser.glow.morph"];
     [_laserTransitionShape removeAnimationForKey:@"sg.laser.artwork.crossfade"];
     if (active) {
         _laserRotation = 0;
