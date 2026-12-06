@@ -553,6 +553,21 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         _laserFadeMask.frame = bounds;
         [CATransaction commit];
     }
+    // Every concert pass uses the same full-stage coordinate space as the
+    // primary artwork. Without explicit geometry these added sublayers retain
+    // zero-sized bounds, making the live fan beams and glow completely invisible.
+    for (CAShapeLayer *laserPass in @[_laserGlowShape, _laserTransitionShape, _laserBeamShape]) {
+        if (!CGSizeEqualToSize(laserPass.bounds.size, bounds.size) ||
+            !CGPointEqualToPoint(laserPass.position, laserCenter) ||
+            !CGPointEqualToPoint(laserPass.anchorPoint, anchor)) {
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            laserPass.bounds = bounds;
+            laserPass.anchorPoint = anchor;
+            laserPass.position = laserCenter;
+            [CATransaction commit];
+        }
+    }
     // The artwork field grows beyond the visible player by its bleed inset. Keep
     // the fade tied to the visible screen height, not that expanded backing view,
     // so the laser geometry fades out before the timer and transport controls.
