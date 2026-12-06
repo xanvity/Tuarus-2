@@ -342,7 +342,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         [CATransaction setDisableActions:YES];
         _laserShape.bounds = (CGRect){CGPointZero, laserSize};
         _laserShape.position = laserPosition;
-            _laserFadeMask.frame = (CGRect){CGPointZero, laserSize};
+            _laserFadeMask.frame = bounds;
         [CATransaction commit];
     }
     // The artwork field grows beyond the visible player by its bleed inset. Keep
@@ -910,6 +910,12 @@ static OSStatus SGRVisualizerRenderedOutput(void *context, AudioUnitRenderAction
         const AudioStreamBasicDescription *format = &sg_visualizerOutputFormat;
         BOOL split = (format->mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
         UInt32 channels = format->mChannelsPerFrame;
+        BOOL validBuffers = split ? data->mNumberBuffers >= channels : data->mNumberBuffers == 1;
+        for (UInt32 b = 0; validBuffers && b < (split ? channels : 1); b++) {
+            UInt32 expectedBytes = frames * sizeof(float) * (split ? 1 : channels);
+            validBuffers = data->mBuffers[b].mData && data->mBuffers[b].mDataByteSize >= expectedBytes;
+        }
+        if (!validBuffers) return noErr;
         const float *left = data->mBuffers[0].mData;
         const float *right = split && channels > 1 ? data->mBuffers[1].mData : left;
         UInt32 stride = split ? 1 : channels;
