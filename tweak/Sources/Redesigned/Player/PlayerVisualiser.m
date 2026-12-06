@@ -104,6 +104,7 @@ static NSDictionary *noActions(void) {
 @interface SGRVisualiserView : UIView <SGPlayerStateObserver>
 @property (nonatomic) CGFloat baseline;
 @property (nonatomic) CGFloat screenHeight;
+@property (nonatomic) CGRect laserArtworkFrame;
 @property (nonatomic, readonly) BOOL blurred;
 - (void)setBlurred:(BOOL)blurred animated:(BOOL)animated;
 - (void)appear:(BOOL)animated;
@@ -316,6 +317,15 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
 
 #pragma mark - showing
 
+- (void)setLaserArtworkFrame:(CGRect)laserArtworkFrame {
+    if (CGRectEqualToRect(_laserArtworkFrame, laserArtworkFrame)) return;
+    _laserArtworkFrame = laserArtworkFrame;
+    _laserPathSize = CGSizeZero;
+    _laserPathStageHeight = 0;
+    _laserBuiltStyle = nil;
+    [self setNeedsLayout];
+}
+
 - (void)setBaseline:(CGFloat)baseline {
     if (baseline == _baseline) return;
     _baseline = baseline;
@@ -336,15 +346,21 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     // Update bounds/position only when the actual layout geometry changes, with
     // implicit actions disabled so rotation keeps its presentation transform.
     CGFloat stageHeight = _screenHeight > 0 ? MIN(_screenHeight, bounds.size.height) : bounds.size.height;
-    CGSize laserSize = CGSizeMake(bounds.size.width, stageHeight);
-    CGPoint laserPosition = CGPointMake(CGRectGetMidX(bounds), stageHeight * 0.5);
-    if (!CGSizeEqualToSize(_laserShape.bounds.size, laserSize) ||
-        !CGPointEqualToPoint(_laserShape.position, laserPosition)) {
+    BOOL hasArtworkFrame = !CGRectIsNull(_laserArtworkFrame) && !CGRectIsEmpty(_laserArtworkFrame);
+    CGPoint laserCenter = hasArtworkFrame
+        ? CGPointMake(CGRectGetMidX(_laserArtworkFrame), CGRectGetMidY(_laserArtworkFrame))
+        : CGPointMake(CGRectGetMidX(bounds), stageHeight * 0.5);
+    CGPoint anchor = CGPointMake(MIN(1, MAX(0, laserCenter.x / MAX(1, bounds.size.width))),
+                                 MIN(1, MAX(0, laserCenter.y / MAX(1, bounds.size.height))));
+    if (!CGSizeEqualToSize(_laserShape.bounds.size, bounds.size) ||
+        !CGPointEqualToPoint(_laserShape.position, laserCenter) ||
+        !CGPointEqualToPoint(_laserShape.anchorPoint, anchor)) {
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
-        _laserShape.bounds = (CGRect){CGPointZero, laserSize};
-        _laserShape.position = laserPosition;
-            _laserFadeMask.frame = bounds;
+        _laserShape.bounds = bounds;
+        _laserShape.anchorPoint = anchor;
+        _laserShape.position = laserCenter;
+        _laserFadeMask.frame = bounds;
         [CATransaction commit];
     }
     // The artwork field grows beyond the visible player by its bleed inset. Keep
@@ -651,8 +667,12 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     _laserPathSize = size;
     _laserPathStageHeight = stageHeight;
     CGFloat w = size.width;
-    CGFloat cx = w * 0.5, cy = stageHeight * 0.5;
-    CGFloat radius = MIN(w * 0.43, stageHeight * 0.42);
+    BOOL hasArtworkFrame = !CGRectIsNull(_laserArtworkFrame) && !CGRectIsEmpty(_laserArtworkFrame);
+    CGFloat cx = hasArtworkFrame ? CGRectGetMidX(_laserArtworkFrame) : w * 0.5;
+    CGFloat cy = hasArtworkFrame ? CGRectGetMidY(_laserArtworkFrame) : stageHeight * 0.5;
+    CGFloat radius = hasArtworkFrame
+        ? MIN(MIN(_laserArtworkFrame.size.width, _laserArtworkFrame.size.height) * 0.58, MIN(w * 0.46, stageHeight * 0.46))
+        : MIN(w * 0.43, stageHeight * 0.42);
     CGMutablePathRef path = CGPathCreateMutable();
     // Each style has a distinct geometry, centered on the former album-art position.
     if ([style isEqualToString:@"Prism"]) {
@@ -841,6 +861,9 @@ static void layOut(SGRArtworkField *field) {
     if (!CGRectEqualToRect(sg_view.frame, frame)) sg_view.frame = frame;
     sg_view.baseline = screen;
     sg_view.screenHeight = screen;
+    CGRect artworkFrame = SGRPlayerCoverFrameIn(field);
+    sg_view.laserArtworkFrame = (!CGRectIsNull(artworkFrame) && !CGRectIsEmpty(artworkFrame))
+        ? artworkFrame : CGRectNull;
 }
 
 void SGRPlayerVisualiserUpdate(void) {
