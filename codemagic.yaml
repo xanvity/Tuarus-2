@@ -13,6 +13,10 @@ workflows:
         - $CM_BUILD_DIR/theos
         - $CM_BUILD_DIR/vendor/nova
         - $CM_BUILD_DIR/tweak/.theos
+        - $CM_BUILD_DIR/.codemagic-cache/flags
+        - $HOME/.local/bin
+        - $HOME/.local/share/uv
+        - $HOME/.cache/uv
         - $HOME/Library/Caches/Homebrew
     scripts:
       - name: Restore or Update Theos
@@ -109,7 +113,7 @@ workflows:
           mkdir -p out
           chmod +x scripts/pipeline.sh
           bash ./scripts/pipeline.sh decrypted.ipa --no-flex -o out/Taurus.ipa
-          zip -j out/Taurus_ipa.zip out/Taurus.ipa
+          zip -0 -j out/Taurus_ipa.zip out/Taurus.ipa
     artifacts:
       - "out/Taurus_ipa.zip"
       - "tweak/packages/*.deb"
