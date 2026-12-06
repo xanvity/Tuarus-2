@@ -557,6 +557,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (!_concertProfileTrackURI.length || !_concertEnergyProfile.count) return;
     NSString *key = [@"spotifyglass.taurus.aiConcert.profile." stringByAppendingString:_concertProfileTrackURI];
     [NSUserDefaults.standardUserDefaults setObject:[_concertEnergyProfile copy] forKey:key];
+    if (_concertEnergyProfile.count >= 8) [NSUserDefaults.standardUserDefaults setBool:NO forKey:[@"spotifyglass.taurus.aiConcert.profileUsed." stringByAppendingString:_concertProfileTrackURI]];
 }
 
 - (void)beginConcertPlanForCurrentTrack {
@@ -564,6 +565,13 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     SPTPlayerState *state = SGPlayerState();
     NSString *uri = SGURIString(state.track.URI);
     if (!uri.length || state.duration <= 0) return;
+    if (![_concertProfileTrackURI isEqualToString:uri]) {
+        [self saveConcertAudioProfile];
+        _concertProfileTrackURI = [uri copy];
+        _concertEnergyProfile = [NSMutableArray array];
+        _concertProfileNextSample = 0;
+        _concertProfileLastPersist = 0;
+    }
     if (![_concertTimelineTrackURI isEqualToString:uri]) {
         _concertTimelineTrackURI = [uri copy];
         _concertTimeline = SGConcertFallbackPlan(uri, state.duration);
