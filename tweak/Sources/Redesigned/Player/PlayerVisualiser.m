@@ -35,6 +35,31 @@ static NSString *SGRLaserStyle(void) {
     return style.length ? style : @"Tunnel";
 }
 
+#define SGRKeyConcertFireworksEnabled @"spotifyglass.taurus.aiConcert.fireworks.enabled"
+#define SGRKeyConcertFireworksFrequency @"spotifyglass.taurus.aiConcert.fireworks.frequency"
+#define SGRKeyConcertFireworksIntensity @"spotifyglass.taurus.aiConcert.fireworks.intensity"
+#define SGRKeyConcertFireworksFinale @"spotifyglass.taurus.aiConcert.fireworks.finale"
+
+static BOOL SGRConcertFireworksEnabled(void) {
+    id value = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyConcertFireworksEnabled];
+    return value ? [value boolValue] : YES;
+}
+static NSString *SGRConcertFireworksFrequency(void) {
+    return [NSUserDefaults.standardUserDefaults stringForKey:SGRKeyConcertFireworksFrequency] ?: @"Balanced";
+}
+static CGFloat SGRConcertFireworksIntensity(void) {
+    NSString *value = [NSUserDefaults.standardUserDefaults stringForKey:SGRKeyConcertFireworksIntensity] ?: @"Powerful";
+    if ([value isEqualToString:@"Subtle"]) return 0.65;
+    if ([value isEqualToString:@"Maximum"]) return 1.25;
+    return 1.0;
+}
+static NSTimeInterval SGRConcertFireworksCooldown(void) {
+    NSString *value = SGRConcertFireworksFrequency();
+    if ([value isEqualToString:@"Rare"]) return 15.0;
+    if ([value isEqualToString:@"Frequent"]) return 5.5;
+    return 9.0;
+}
+
 static NSString *SGRPlayerLiveVisualsMode(void) {
     NSString *mode = [NSUserDefaults.standardUserDefaults stringForKey:SGRKeyPlayerLiveVisuals];
     return mode.length ? mode : @"Off";
@@ -222,6 +247,12 @@ static NSDictionary *noActions(void) {
     CAShapeLayer *_backShape, *_frontShape, *_laserShape;
     CAShapeLayer *_laserGlowShape, *_laserBeamShape, *_laserTransitionShape;
     CAGradientLayer *_laserFadeMask;
+    CAEmitterLayer *_fireworksLayer;
+    NSArray<CAEmitterCell *> *_fireworkCells;
+    CFTimeInterval _lastFireworkTime;
+    NSString *_fireworkFinaleTrackURI;
+    BOOL _fireworkFinaleTriggered;
+    NSUInteger _fireworkBurstGeneration;
     CALayer *_pulseLayer;
     UIVisualEffectView *_lyricsBlur;
     UIViewPropertyAnimator *_lyricsBlurAnimator;
@@ -318,6 +349,43 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _frontShape = [CAShapeLayer layer];
     _frontFill = fill(_frontShape);
     [_content.layer addSublayer:_frontFill];
+    // A lightweight Core Animation particle emitter sits behind the main laser artwork.
+    // It stays dormant until a planned musical moment requests a burst.
+    _fireworksLayer = [CAEmitterLayer layer];
+    _fireworksLayer.emitterShape = kCAEmitterLayerPoint;
+    _fireworksLayer.emitterMode = kCAEmitterLayerPoints;
+    _fireworksLayer.renderMode = kCAEmitterLayerAdditive;
+    _fireworksLayer.birthRate = 1.0;
+    _fireworksLayer.emitterSize = CGSizeMake(1, 1);
+    _fireworksLayer.actions = noActions();
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(8, 8), NO, 1);
+    [[UIColor whiteColor] setFill];
+    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(1, 1, 6, 6)] fill];
+    UIImage *sparkImage = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+    NSMutableArray<CAEmitterCell *> *sparkCells = [NSMutableArray array];
+    for (NSUInteger i = 0; i < 3; i++) {
+        CAEmitterCell *spark = [CAEmitterCell emitterCell];
+        spark.name = [NSString stringWithFormat:@"taurus.firework.spark.%lu", (unsigned long)i];
+        spark.contents = (__bridge id)sparkImage.CGImage;
+        spark.birthRate = 0;
+        spark.lifetime = 1.45;
+        spark.lifetimeRange = 0.45;
+        spark.velocity = 175;
+        spark.velocityRange = 105;
+        spark.emissionRange = (CGFloat)(M_PI * 2.0);
+        spark.scale = 0.035;
+        spark.scaleRange = 0.025;
+        spark.alphaSpeed = -0.68;
+        spark.yAcceleration = 125;
+        spark.spinRange = 5.0;
+        spark.color = [UIColor colorWithHue:(0.08 + i * 0.29) saturation:0.88 brightness:1 alpha:1].CGColor;
+        [sparkCells addObject:spark];
+    }
+    _fireworkCells = [sparkCells copy];
+    _fireworksLayer.emitterCells = _fireworkCells;
+    [_content.layer addSublayer:_fireworksLayer];
+
     _pulseLayer = [CALayer layer];
     _pulseLayer.backgroundColor = [UIColor colorWithHue:0.76 saturation:0.72 brightness:1 alpha:1].CGColor;
     _pulseLayer.opacity = 0;
@@ -527,6 +595,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     CGRect bounds = self.bounds;
     _content.frame = bounds;
     _lyricsBlur.frame = bounds;
+    _fireworksLayer.frame = bounds;
     _backFill.frame = bounds;
     _frontFill.frame = bounds;
     _backShape.frame = bounds;
@@ -739,6 +808,45 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     });
 }
 
+- (void)triggerConcertFireworksAtX:(CGFloat)x y:(CGFloat)y strength:(CGFloat)strength {
+    if (![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"] ||
+        !SGRConcertFireworksEnabled() || SGRReduceMotion() || !_fireworksLayer || !_fireworkCells.count) return;
+    CFTimeInterval now = CACurrentMediaTime();
+    if (now - _lastFireworkTime < SGRConcertFireworksCooldown()) return;
+    _lastFireworkTime = now;
+    CGFloat intensity = SGRConcertFireworksIntensity() * MIN(1.0, MAX(0.35, strength));
+    CGRect stage = self.bounds;
+    if (CGRectIsEmpty(stage)) return;
+    _fireworksLayer.emitterPosition = CGPointMake(MIN(CGRectGetMaxX(stage) - 8, MAX(CGRectGetMinX(stage) + 8, x)),
+                                                   MIN(CGRectGetMaxY(stage) - 8, MAX(CGRectGetMinY(stage) + 8, y)));
+    for (NSUInteger i = 0; i < _fireworkCells.count; i++) {
+        CAEmitterCell *cell = _fireworkCells[i];
+        cell.birthRate = (CGFloat)(42 + i * 15) * intensity;
+        cell.velocity = (CGFloat)(145 + i * 32) * intensity;
+        cell.scale = 0.027 + i * 0.006;
+        CGFloat hue = fmod(_laserHue + (i * 0.29) + 0.08, 1.0);
+        cell.color = [UIColor colorWithHue:hue saturation:0.88 brightness:1 alpha:1].CGColor;
+    }
+    NSUInteger generation = ++_fireworkBurstGeneration;
+    __weak SGRVisualiserView *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.14 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SGRVisualiserView *view = weakSelf;
+        if (!view || view->_fireworkBurstGeneration != generation) return;
+        for (CAEmitterCell *cell in view->_fireworkCells) cell.birthRate = 0;
+    });
+}
+
+- (void)triggerConcertFireworkAtRandomStagePosition:(CGFloat)strength {
+    CGRect art = _laserArtworkFrame;
+    CGFloat centerX = !CGRectIsNull(art) && !CGRectIsEmpty(art) ? CGRectGetMidX(art) : CGRectGetMidX(self.bounds);
+    CGFloat centerY = !CGRectIsNull(art) && !CGRectIsEmpty(art) ? CGRectGetMidY(art) : CGRectGetHeight(self.bounds) * 0.42;
+    CGFloat spread = MAX(24, MIN(CGRectGetWidth(self.bounds) * 0.34, 150));
+    CGFloat side = (arc4random_uniform(3) == 0) ? -1.0 : 1.0;
+    CGFloat x = centerX + side * spread * (0.55 + (arc4random_uniform(45) / 100.0));
+    CGFloat y = centerY - MIN(110, CGRectGetHeight(self.bounds) * 0.20) * (0.25 + arc4random_uniform(70) / 100.0);
+    [self triggerConcertFireworksAtX:x y:y strength:strength];
+}
+
 - (void)applyConcertCueAtPosition:(double)position duration:(double)duration {
     if (!_concertTimeline.count || duration <= 0 || !isfinite(position)) return;
     double progress = MIN(0.9999, MAX(0.0, position / duration));
@@ -750,6 +858,10 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (index == _concertCueIndex) return;
     _concertCueIndex = index;
     NSDictionary *cue = _concertTimeline[index];
+    NSString *nextSection = [cue[@"section"] isKindOfClass:NSString.class] ? [cue[@"section"] lowercaseString] : @"";
+    BOOL majorMoment = [nextSection containsString:@"drop"] || [nextSection containsString:@"chorus"] ||
+        [nextSection containsString:@"climax"] || [nextSection containsString:@"finale"];
+    if (majorMoment && _concertEnergy > 0.38) [self triggerConcertFireworkAtRandomStagePosition:0.85 + _concertEnergy * 0.15];
     NSString *formation = cue[@"formation"];
     NSDictionary *drawing = [cue[@"drawing"] isKindOfClass:NSDictionary.class] ? cue[@"drawing"] : nil;
     BOOL drawingChanged = ![_concertDrawing isEqual:drawing];
@@ -784,6 +896,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         _concertTimeline = nil;
         _concertTimelineTrackURI = nil;
         _concertCueIndex = NSNotFound;
+        _fireworkFinaleTriggered = NO;
+        _fireworkFinaleTrackURI = [trackURI copy];
         _concertPlanPending = NO;
         _concertPlanGeneration++;
         _laserBuiltStyle = nil;
@@ -930,6 +1044,19 @@ static float ease(float value, float target, double dt, double up, double down) 
         float snareIntensity = 0; memcpy(&snareIntensity, &snareBits, sizeof(snareIntensity));
         float snarePulse = snareIntensity * expf((float)-snareAge / 0.16f);
         _laserSnarePulse = snarePulse;
+        if (aiConcert && intensity > 0.92f && energyTarget > 0.68f) {
+            [self triggerConcertFireworkAtRandomStagePosition:0.62 + energyTarget * 0.38];
+        }
+        SPTPlayerState *fireworkState = aiConcert ? SGPlayerState() : nil;
+        double fireworkPosition = fireworkState ? (fireworkState.isPaused ? fireworkState.positionAsOfTimestamp : fireworkState.position) : 0;
+        NSString *currentFireworkTrack = fireworkState ? SGURIString(fireworkState.track.URI) : nil;
+        BOOL finaleEnabled = [([NSUserDefaults.standardUserDefaults objectForKey:SGRKeyConcertFireworksFinale] ?: @YES) boolValue];
+        if (aiConcert && SGRConcertFireworksEnabled() && finaleEnabled &&
+            fireworkState && fireworkState.duration > 0 && fireworkPosition / fireworkState.duration >= 0.90 &&
+            !_fireworkFinaleTriggered && [_fireworkFinaleTrackURI isEqualToString:currentFireworkTrack]) {
+            _fireworkFinaleTriggered = YES;
+            [self triggerConcertFireworksAtX:CGRectGetMidX(self.bounds) y:CGRectGetHeight(self.bounds) * 0.30 strength:1.0];
+        }
         CGFloat choreographySpeed = 1.0;
         if (aiConcert) {
             SPTPlayerState *state = SGPlayerState();
@@ -1605,6 +1732,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         _laserShape.opacity = (0.72f + energy * 0.18f + kick * 0.10f) * transitionFade;
         _laserGlowShape.opacity = aiConcert ? (0.18 + energy * 0.10 + kick * 0.12) : 0.12;
     } else {
+        for (CAEmitterCell *cell in _fireworkCells) cell.birthRate = 0;
         _laserShape.opacity = 0;
         _laserGlowShape.opacity = 0;
         _laserBeamShape.opacity = 0;
