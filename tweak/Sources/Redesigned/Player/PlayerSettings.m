@@ -110,8 +110,9 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
 - (instancetype)init {
   if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
   self.title = @"Laser animation";
-  _styles = @[@"Tunnel", @"Prism", @"Fan", @"Orbit"];
+  _styles = @[@"AI Concert", @"Tunnel", @"Prism", @"Fan", @"Orbit"];
   _descriptions = @[
+    @"NOVA designs a full-song concert laser performance with custom formations and live beat response",
     @"Layered perspective rings with radial beams",
     @"Six-sided prism lines that rotate around the center",
     @"A sweeping fan of curved laser beams",
@@ -138,14 +139,14 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
   #pragma unused(tableView, section)
-  return @"Laser movement follows the detected rhythm of the song. Faster detected beats move the animation faster; kick and snare hits pulse the beams.";
+  return @"AI Concert uses NOVA to create and cache a different full-song laser timeline for each track. Kick, snare, tempo and live energy drive the show. Set up the NOVA model first; other styles remain available as lightweight presets.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
   UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"SGRLaserStyleCell"];
   if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"SGRLaserStyleCell"];
   NSString *style = _styles[indexPath.row];
-  NSString *selected = [NSUserDefaults.standardUserDefaults stringForKey:SGKeyLaserStyle] ?: @"Tunnel";
+  NSString *selected = [NSUserDefaults.standardUserDefaults stringForKey:SGKeyLaserStyle] ?: @"AI Concert";
   cell.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
   cell.textLabel.text = style;
   cell.textLabel.textColor = UIColor.whiteColor;
@@ -680,7 +681,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         @"Lyrics blur and source are remembered separately for each song."),
     SGSection(nil, @[animatedFallback, sources, lowData]),
     SGNotedSection(@"Live Visuals", @[liveVisuals, laserStyle],
-        @"Flashing Lights and Laser Show use a black stage, hide the album cover, and remain independent of the selected Background. Laser animations follow the detected song rhythm. Lyrics and controls stay visible."),
+        @"Flashing Lights and Laser Show use a black stage, hide the album cover, and remain independent of the selected Background. AI Concert creates a full-song formation timeline with NOVA and adapts it to live kick, snare, tempo and energy. Lyrics and controls stay visible."),
     SGNotedSection(@"Visualizer", @[visualizerStyle],
         @"Nebula, Bars and Halo compile on the GPU. Hills remains available as a fallback."),
     SGNotedSection(nil, fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
