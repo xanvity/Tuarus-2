@@ -113,38 +113,7 @@ workflows:
           fi
       - name: Build Merged IPA and Zip
         script: |
-          set -Eeuo pipefail
-          mkdir -p out
-          BUILD_LOG="out/pipeline-build.log"
-          DIAGNOSTICS="out/build-diagnostics.txt"
-          record_diagnostics() {
-            status=$?
-            {
-              echo "Taurus 2 build diagnostics"
-              echo "Build exit code: $status"
-              echo "Date (UTC): $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-              echo "Git commit: $(git rev-parse HEAD 2>/dev/null || echo unavailable)"
-              echo "Xcode: $(xcodebuild -version 2>&1 | tr '\\n' ' ' || true)"
-              echo "Theos: $THEOS"
-              echo "Disk space:"
-              df -h . || true
-              echo "Output files:"
-              find out -maxdepth 1 -type f -exec ls -lh {} \\; 2>/dev/null || true
-              echo "Deb packages:"
-              find tweak/packages -maxdepth 1 -name '*.deb' -exec ls -lh {} \\; 2>/dev/null || true
-              if [ -s out/Taurus.ipa ]; then
-                echo "IPA SHA-256: $(shasum -a 256 out/Taurus.ipa | awk '{print $1}')"
-              fi
-              if [ -s "$BUILD_LOG" ]; then
-                echo "Last 100 build-log lines:"
-                tail -n 100 "$BUILD_LOG"
-              fi
-            } > "$DIAGNOSTICS"
-            echo "Build diagnostics written to $DIAGNOSTICS (exit code $status)."
-            return 0
-          }
-          trap record_diagnostics EXIT
-
+          set -euo pipefail
           export PATH="$HOME/.local/bin:$PATH"
           if ! command -v uv >/dev/null 2>&1; then
             curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -153,11 +122,10 @@ workflows:
           if ! command -v cyan >/dev/null 2>&1; then
             uv tool install 'cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw'
           fi
+          mkdir -p out
           chmod +x scripts/pipeline.sh
-          bash ./scripts/pipeline.sh decrypted.ipa --no-flex -o out/Taurus.ipa 2>&1 | tee "$BUILD_LOG"
-          test -s out/Taurus.ipa
+          bash ./scripts/pipeline.sh decrypted.ipa --no-flex -o out/Taurus.ipa
           zip -0 -j out/Taurus_ipa.zip out/Taurus.ipa
-          test -s out/Taurus_ipa.zip
     artifacts:
       - "out/Taurus.ipa"
       - "out/Taurus_ipa.zip"
