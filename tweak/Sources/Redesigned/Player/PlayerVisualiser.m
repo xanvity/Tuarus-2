@@ -1010,9 +1010,16 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     BOOL front = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     BOOL may = self.window && front && !NSProcessInfo.processInfo.lowPowerModeEnabled;
     NSTimeInterval wait = SGPlayerTransitionEnds() - CACurrentMediaTime();
-    if (may && (wait > 0 || SGRPlayerIsTransitioning())) {
+    BOOL transitioning = SGRPlayerIsTransitioning();
+    if (may && (wait > 0 || transitioning)) {
         may = NO;
-        if (wait > 0) [self performSelector:@selector(updateMotion) withObject:nil afterDelay:wait + kTransitionSlack inModes:@[NSRunLoopCommonModes]];
+        // A transition flag can outlive its end timestamp. Previously we only
+        // scheduled a retry when the timestamp was still in the future; if the
+        // flag remained set with wait <= 0, the display link could stay stopped
+        // until an unrelated player-state event happened (for example pause).
+        // Always schedule a short retry while the player reports transitioning.
+        NSTimeInterval retryDelay = wait > 0 ? wait + kTransitionSlack : 0.12;
+        [self performSelector:@selector(updateMotion) withObject:nil afterDelay:retryDelay inModes:@[NSRunLoopCommonModes]];
     }
     BOOL playing = !SGPlayerState().isPaused;
     BOOL nebulaActive = may && [self nebulaDrifting];
