@@ -70,7 +70,7 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
   #pragma unused(tableView, section)
-  return @"NOVA creates a full-song, track-specific cue sheet. The first play uses a metadata-based arrangement estimate; Taurus records the song\u2019s energy, kick and snare profile so NOVA can refine section timing on later plays. Cues follow playback position and seeks. First use may need the NOVA model download.";
+  return @"NOVA creates original laser artwork and a full-song cue sheet for each track. When timed lyrics are available, their timestamps and meaning guide the artwork; live BPM, kicks, snares and energy shape the choreography. Custom vector drawings morph between cues, with layered glow and moving fan beams. Taurus can save measured audio profiles to improve later arrangements. Cues follow playback position and seeks. First use may need the NOVA model download.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
