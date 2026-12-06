@@ -64,6 +64,7 @@ static NSDictionary *SGRLaserPlanFromAIText(NSString *raw, NSTimeInterval durati
 
     NSMutableArray<NSDictionary *> *cues = [NSMutableArray arrayWithCapacity:source.count];
     NSTimeInterval previous = -1;
+    NSString *previousShape = nil;
     for (id item in source) {
         if (![item isKindOfClass:NSDictionary.class]) continue;
         NSDictionary *cue = item;
@@ -75,7 +76,8 @@ static NSDictionary *SGRLaserPlanFromAIText(NSString *raw, NSTimeInterval durati
         NSString *palette = [cue[@"palette"] isKindOfClass:NSString.class] ? [cue[@"palette"] lowercaseString] : nil;
         if (!shape.length || !motion.length || !palette.length ||
             !isfinite(at) || at < 0 || at > duration || at <= previous ||
-            ![shapes containsObject:shape] || ![motions containsObject:motion] || ![palettes containsObject:palette]) continue;
+            ![shapes containsObject:shape] || ![motions containsObject:motion] || ![palettes containsObject:palette] ||
+            [shape isEqualToString:previousShape]) continue;
         double power = [cue[@"power"] respondsToSelector:@selector(doubleValue)] ? [cue[@"power"] doubleValue] : 0.7;
         if (!isfinite(power)) power = 0.7;
         power = MIN(1.0, MAX(0.25, power));
@@ -96,6 +98,7 @@ static NSDictionary *SGRLaserPlanFromAIText(NSString *raw, NSTimeInterval durati
                           @"tilt": @(MIN(0.45, MAX(-0.45, tilt))),
                           @"depth": @(MIN(0.95, MAX(0.35, depth)))}];
         previous = at;
+        previousShape = shape;
     }
     if (cues.count < 5) return nil;
     if ([cues.firstObject[@"at"] doubleValue] > 0) {
