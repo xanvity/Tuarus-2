@@ -161,6 +161,7 @@ static NSDictionary *noActions(void) {
     NSUInteger _laserLayers;
     NSUInteger _laserBeamCount;
     CGFloat _laserRotation;
+    CFTimeInterval _laserCueTransitionStart;
     CGFloat _laserHue;
     float _laserKickPulse;
     float _laserAudioEnergy;
@@ -460,6 +461,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         _laserFormation = nil;
         _laserAudioEnergy = 0;
         _laserKickPulse = 0;
+        _laserCueTransitionStart = 0;
+        atomic_store_explicit(&sg_laserBPMBits, SGRLaserDoubleBits(120.0), memory_order_relaxed);
         atomic_fetch_add_explicit(&sg_laserTrackGeneration, 1, memory_order_relaxed);
     }
     [self requestLaserChoreographyForCurrentState];
@@ -495,6 +498,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
                 ![SGRLaserStyle() isEqualToString:@"AI Concert"]) return;
             view->_laserPlan = plan;
             view->_laserCueIndex = NSNotFound;
+            view->_laserCueTransitionStart = CACurrentMediaTime();
             [view rebuildLaserPathIfNeeded];
             [view draw];
             [view updateMotion];
@@ -650,6 +654,7 @@ static float ease(float value, float target, double dt, double up, double down) 
                 _laserDepth = [cue[@"depth"] doubleValue];
                 _laserLayers = [cue[@"layers"] unsignedIntegerValue];
                 _laserBeamCount = [cue[@"beams"] unsignedIntegerValue];
+                _laserCueTransitionStart = now;
                 _laserBuiltStyle = nil;
                 [self rebuildLaserPathIfNeeded];
             }
@@ -1062,12 +1067,18 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
             laserColor = [UIColor colorWithHue:hue saturation:[palette isEqualToString:@"white"] ? 0 : 0.94 brightness:1 alpha:1];
         }
         CGFloat power = aiConcert ? MIN(1.0, MAX(0.25, _laserPower)) : 1.0;
+        CGFloat cueFade = 1.0;
+        if (aiConcert && _laserCueTransitionStart > 0) {
+            CGFloat progress = MIN(1.0, MAX(0.0, (CACurrentMediaTime() - _laserCueTransitionStart) / 0.42));
+            cueFade = 0.28 + 0.72 * progress * progress * (3.0 - 2.0 * progress);
+            if (progress >= 1.0) _laserCueTransitionStart = 0;
+        }
         _laserShape.strokeColor = laserColor.CGColor;
         _laserGlowShape.strokeColor = laserColor.CGColor;
         _laserShape.lineWidth = (aiConcert ? 1.65 : 1.8) + kick * 1.5;
         _laserGlowShape.lineWidth = 6.0 + kick * 3.0;
-        _laserGlowShape.opacity = (aiConcert ? 0.20 : 0.0) * power + kick * 0.10;
-        _laserShape.opacity = (0.68f + energy * 0.18f + kick * 0.10f) * power;
+        _laserGlowShape.opacity = ((aiConcert ? 0.20 : 0.0) * power + kick * 0.10) * cueFade;
+        _laserShape.opacity = (0.68f + energy * 0.18f + kick * 0.10f) * power * cueFade;
     } else {
         _laserShape.opacity = 0;
         _laserGlowShape.opacity = 0;
