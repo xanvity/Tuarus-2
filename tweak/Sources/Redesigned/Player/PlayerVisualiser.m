@@ -267,6 +267,7 @@ static NSDictionary *noActions(void) {
     CGFloat _laserPathStageHeight;
     NSUInteger _palette;
     BOOL _laserShowActive;
+    BOOL _laserRenderedCustom;
     NSString *_style;
     NSString *_laserBuiltStyle;
     NSString *_laserTrackURI;
@@ -1099,7 +1100,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         (CGSizeEqualToSize(size, _laserPathSize) && fabs(stageHeight - _laserPathStageHeight) < 0.5 && [_laserBuiltStyle isEqualToString:style])) return;
     if (_laserBasePath) CGPathRelease(_laserBasePath);
     CGPathRef previousPath = _laserShape.path;
-    BOOL canMorph = previousPath && [style isEqualToString:@"Custom"] && [_laserBuiltStyle isEqualToString:@"Custom"];
+    BOOL canMorph = previousPath && [style isEqualToString:@"Custom"] && _laserRenderedCustom;
     if (previousPath && !canMorph) {
         _laserTransitionShape.path = previousPath;
         _laserTransitionShape.strokeColor = _laserShape.strokeColor;
@@ -1440,6 +1441,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     }
     _laserBasePath = CGPathCreateCopy(path);
     _laserBuiltStyle = [style copy];
+    _laserRenderedCustom = [style isEqualToString:@"Custom"];
     CGPathRelease(path);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
