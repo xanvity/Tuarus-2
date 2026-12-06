@@ -23,6 +23,7 @@ static const CGFloat kCardPadding = 16, kCoverSide = 64;
 #define SGRKeyConcertFireworksFrequency @"spotifyglass.taurus.aiConcert.fireworks.frequency"
 #define SGRKeyConcertFireworksIntensity @"spotifyglass.taurus.aiConcert.fireworks.intensity"
 #define SGRKeyConcertFireworksFinale @"spotifyglass.taurus.aiConcert.fireworks.finale"
+#define SGRKeyConcertFireworksAudioEnabled @"spotifyglass.taurus.aiConcert.fireworks.audio"
 
 static NSString *SGRVisualizerStyleValue(void) {
   NSString *style = [NSUserDefaults.standardUserDefaults stringForKey:SGKeyVisualizerStyle];
