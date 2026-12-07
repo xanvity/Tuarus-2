@@ -20,7 +20,16 @@ static NSString * const SGNOVACustomPromptKey = @"spotifyglass.nova.dj.customPro
 static NSString *SGNOVACurrentStatus = @"Waiting to set up";
 static double SGNOVACurrentProgress = 0.0;
 static BOOL SGNOVADownloadRunning = NO;
+static BOOL SGNOVAModelLoadRunning = NO;
 static dispatch_queue_t SGNOVAManagerQueue;
+static dispatch_once_t SGNOVAManagerQueueOnce;
+
+static dispatch_queue_t SGNOVAManagerQueueGet(void) {
+    dispatch_once(&SGNOVAManagerQueueOnce, ^{
+        SGNOVAManagerQueue = dispatch_queue_create("com.taurus.nova.setup", DISPATCH_QUEUE_SERIAL);
+    });
+    return SGNOVAManagerQueue;
+}
 static NSMutableArray<NSDictionary<NSString *, NSString *> *> *SGNOVAMessages;
 static __weak UIWindow *SGNOVABubbleWindow;
 static UIView *SGNOVABubble;
@@ -57,10 +66,22 @@ static BOOL SGNOVAModelFileIsValid(NSString *path) {
 }
 
 static void SGNOVALoadModel(NSString *path) {
-    SGNOVASetStatus(@"Loading AI model", 1.0);
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        BOOL loaded = SGNOVAEngineLoadModelAtPath(path.fileSystemRepresentation);
-        SGNOVASetStatus(loaded ? @"AI model ready" : @"Model load failed — tap to retry", loaded ? 1.0 : 0.0);
+    dispatch_async(SGNOVAManagerQueueGet(), ^{
+        if (SGNOVAEngineIsModelLoaded()) {
+            SGNOVASetStatus(@"AI model ready", 1.0);
+            return;
+        }
+        // Player retries must not start overlapping llama.cpp model loads.
+        if (SGNOVAModelLoadRunning) return;
+        SGNOVAModelLoadRunning = YES;
+        SGNOVASetStatus(@"Loading AI model", 1.0);
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            BOOL loaded = SGNOVAEngineLoadModelAtPath(path.fileSystemRepresentation);
+            dispatch_async(SGNOVAManagerQueueGet(), ^{
+                SGNOVAModelLoadRunning = NO;
+                SGNOVASetStatus(loaded ? @"AI model ready" : @"Model load failed — retrying setup", loaded ? 1.0 : 0.0);
+            });
+        });
     });
 }
 
@@ -90,9 +111,9 @@ static void SGNOVALoadModel(NSString *path) {
     SGNOVALoadModel(destination);
 }
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
-    dispatch_async(dispatch_get_main_queue(), ^{
+    dispatch_async(SGNOVAManagerQueueGet(), ^{
         SGNOVADownloadRunning = NO;
-        if (error) SGNOVASetStatus(@"Download interrupted — tap to retry", 0.0);
+        if (error) SGNOVASetStatus(@"Download interrupted — retrying setup", 0.0);
     });
 }
 @end
@@ -105,13 +126,11 @@ static SGNOVAModelDownloader *SGNOVADownloader(void) {
 }
 
 void SGNOVAStartSetup(void) {
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ SGNOVAManagerQueue = dispatch_queue_create("com.taurus.nova.setup", DISPATCH_QUEUE_SERIAL); });
-    dispatch_async(SGNOVAManagerQueue, ^{
+    dispatch_async(SGNOVAManagerQueueGet(), ^{
         if (SGNOVAEngineIsModelLoaded()) { SGNOVASetStatus(@"AI model ready", 1.0); return; }
+        if (SGNOVAModelLoadRunning || SGNOVADownloadRunning) return;
         NSString *path = SGNOVAModelPath();
         if (SGNOVAModelFileIsValid(path)) { SGNOVALoadModel(path); return; }
-        if (SGNOVADownloadRunning) return;
         SGNOVADownloadRunning = YES;
         SGNOVASetStatus(@"Connecting to model host", 0.0);
         NSString *urlString = [NSString stringWithFormat:@"https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/resolve/%@/%@?download=true", SGNOVAModelRevision, SGNOVAModelFilename];
