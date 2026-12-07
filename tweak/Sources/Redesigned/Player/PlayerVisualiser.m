@@ -293,6 +293,7 @@ static NSDictionary *noActions(void) {
 static SGRVisualiserView *sg_view;
 static SGRAIConcertStageView *sg_concertView;
 static NSString *sg_lastAttachedConcertDiagnosticReport;
+static NSString *sg_lastConcertWindowEvent = @"No window transition recorded";
 
 @interface SGRVisualiserView : UIView <SGPlayerStateObserver>
 @property (nonatomic) CGFloat baseline;
@@ -360,6 +361,10 @@ static NSString *sg_lastAttachedConcertDiagnosticReport;
     BOOL _concertPlanPending;
     BOOL _concertPlanRetryScheduled;
     NSString *_concertLastGenerationStatus;
+    NSString *_concertBeginStatus;
+    NSUInteger _concertGenerationAttempts;
+    NSUInteger _concertStageAttachCount;
+    NSUInteger _concertStageDetachCount;
     NSUInteger _concertLastResponseLength;
     NSUInteger _concertLastParsedCueCount;
     NSMutableArray<NSDictionary *> *_concertEnergyProfile;
@@ -681,6 +686,9 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _content.frame = bounds;
     _lyricsBlur.frame = bounds;
     _fireworksLayer.frame = bounds;
+    if (CGPointEqualToPoint(_fireworksLayer.emitterPosition, CGPointZero) && bounds.size.width > 0 && bounds.size.height > 0) {
+        _fireworksLayer.emitterPosition = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
+    }
     _backFill.frame = bounds;
     _frontFill.frame = bounds;
     _backShape.frame = bounds;
@@ -788,10 +796,12 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
 }
 
 - (void)beginConcertPlanForCurrentTrack {
-    if (![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
+    if (![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) { _concertBeginStatus = @"BLOCKED: mode is not AI Concert"; return; }
     SPTPlayerState *state = SGPlayerState();
+    if (!state) { _concertBeginStatus = @"BLOCKED: Spotify player state is nil"; return; }
     NSString *uri = SGURIString(state.track.URI);
-    if (!uri.length || state.duration <= 0) return;
+    if (!uri.length) { _concertBeginStatus = @"BLOCKED: track URI is missing"; return; }
+    if (!isfinite(state.duration) || state.duration <= 0) { _concertBeginStatus = @"BLOCKED: track duration is invalid"; return; }
     if (![_concertProfileTrackURI isEqualToString:uri]) {
         [self saveConcertAudioProfile];
         _concertProfileTrackURI = [uri copy];
@@ -838,12 +848,14 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     NSString *cached = [NSUserDefaults.standardUserDefaults stringForKey:cacheKey];
     NSArray *cachedPlan = !needsProfilePlan && cached.length ? SGConcertParsePlan(cached, state.duration) : nil;
     if (cachedPlan.count >= 6) {
+        _concertBeginStatus = @"USING_CACHED_PLAN";
         _concertTimeline = cachedPlan;
         _concertPlanPending = NO;
         [self applyConcertCueAtPosition:state.isPlaying ? state.position : state.positionAsOfTimestamp duration:state.duration];
         return;
     }
     if (!SGNOVAEngineIsModelLoaded()) {
+        _concertBeginStatus = [NSString stringWithFormat:@"WAITING_FOR_MODEL: %@", SGNOVAStatus() ?: @"unknown"];
         _concertPlanPending = NO;
         SGNOVAStartSetup();
         _concertLastGenerationStatus = [NSString stringWithFormat:@"WAITING_FOR_MODEL: %@", SGNOVAStatus()];
@@ -852,6 +864,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     if (_concertPlanPending) return;
     _concertPlanPending = YES;
+    _concertGenerationAttempts++;
+    _concertBeginStatus = @"GENERATION_REQUEST_DISPATCHED";
     _concertLastGenerationStatus = @"RUNNING";
     _concertLastResponseLength = 0;
     _concertLastParsedCueCount = 0;
@@ -882,6 +896,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
                 ![view->_concertTimelineTrackURI isEqualToString:uri] ||
                 ![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
             view->_concertPlanPending = NO;
+            view->_concertBeginStatus = [NSString stringWithFormat:@"GENERATION_RETURNED: %@", generated.length ? @"response received" : @"empty response"];
             view->_concertLastResponseLength = generated.length;
             view->_concertLastParsedCueCount = plan.count;
             if (plan.count >= 6) {
@@ -1874,9 +1889,15 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     // The Settings diagnostics action may run only after this transition has finished.
     if (!newWindow && self.window && [self isKindOfClass:NSClassFromString(@"SGRAIConcertStageView")]) {
         NSString *snapshot = [self diagnosticReport];
+        NSArray *stack = NSThread.callStackSymbols;
+        sg_lastConcertWindowEvent = [NSString stringWithFormat:@"DETACH requested %@ parent=%@ stack=%@", NSDate.date, NSStringFromClass(self.superview.class), [[stack subarrayWithRange:NSMakeRange(0, MIN((NSUInteger)8, stack.count))] componentsJoinedByString:@" <- "]];
         if (snapshot.length) {
             sg_lastAttachedConcertDiagnosticReport = [NSString stringWithFormat:@"%@\nSNAPSHOT: captured immediately before AI Concert stage left its UIWindow", snapshot];
         }
+        SGLog(@"AI Concert stage leaving window: %@", sg_lastConcertWindowEvent);
+    } else if (newWindow && !self.window && [self isKindOfClass:NSClassFromString(@"SGRAIConcertStageView")]) {
+        sg_lastConcertWindowEvent = [NSString stringWithFormat:@"ATTACH %@ parent=%@", NSDate.date, NSStringFromClass(self.superview.class)];
+        SGLog(@"AI Concert stage attached: %@", sg_lastConcertWindowEvent);
     }
     [super willMoveToWindow:newWindow];
 }
@@ -1892,10 +1913,10 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     [lines addObject:[NSString stringWithFormat:@"Stage object: %@ | Standard visualizer: %@ | Player field: %@",
         self ? @"PRESENT" : @"MISSING", sg_view ? @"PRESENT" : @"MISSING",
         SGRPlayerField() ? @"PRESENT" : @"MISSING"]];
-    [lines addObject:[NSString stringWithFormat:@"Player state paused=%@ playing=%@ | Motion artwork showing: %@",
+    [lines addObject:[NSString stringWithFormat:@"Player state paused=%@ playing=%@ | %@ | Motion artwork showing: %@",
         SGPlayerState().isPaused ? @"YES" : @"NO",
         SGPlayerState().isPlaying ? @"YES" : @"NO",
-        SGRPlayerMotionShowing() ? @"YES" : @"NO"]];
+        SGPlayerStateSourceDiagnostics(), SGRPlayerMotionShowing() ? @"YES" : @"NO"]];
 
     SGRArtworkField *field = SGRPlayerField();
     if (field) {
@@ -1915,6 +1936,12 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
             if (parent) {
                 NSUInteger index = [parent.subviews indexOfObjectIdenticalTo:ancestor];
                 [lines addObject:[NSString stringWithFormat:@"  sibling order: %lu/%lu (last is frontmost)", (unsigned long)index, (unsigned long)parent.subviews.count]];
+                NSMutableArray<NSString *> *above = [NSMutableArray array];
+                for (NSUInteger siblingIndex = index + 1; siblingIndex < parent.subviews.count; siblingIndex++) {
+                    UIView *sibling = parent.subviews[siblingIndex];
+                    [above addObject:[NSString stringWithFormat:@"%@ hidden=%@ alpha=%.2f frame=%@ bg=%@", NSStringFromClass(sibling.class), sibling.hidden ? @"Y" : @"N", sibling.alpha, NSStringFromCGRect(sibling.frame), sibling.backgroundColor.description ?: @"nil"]];
+                }
+                if (above.count) [lines addObject:[NSString stringWithFormat:@"  FRONT SIBLINGS: %@", [above componentsJoinedByString:@" | "]]];
             }
             ancestor = parent;
             depth++;
@@ -1958,13 +1985,16 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         SGNOVAEngineIsModelLoaded() ? @"YES" : @"NO",
         SGNOVAEngineIsReady() ? @"YES" : @"NO",
         SGNOVAStatus() ?: @"Unknown", SGNOVADownloadProgress()]];
-    [lines addObject:[NSString stringWithFormat:@"NOVA generation status=%@ responseChars=%lu parsedCues=%lu",
+    [lines addObject:[NSString stringWithFormat:@"NOVA generation status=%@ responseChars=%lu parsedCues=%lu attempts=%lu begin=%@",
         _concertLastGenerationStatus ?: @"NOT_RUN",
-        (unsigned long)_concertLastResponseLength, (unsigned long)_concertLastParsedCueCount]];
-    [lines addObject:[NSString stringWithFormat:@"FIREWORKS layer=%@ frame=%@ hidden=%@ opacity=%.3f birthRate=%.3f position=%@ cells=%lu audioReady=%@ audioPlaying=%@",
+        (unsigned long)_concertLastResponseLength, (unsigned long)_concertLastParsedCueCount,
+        (unsigned long)_concertGenerationAttempts, _concertBeginStatus ?: @"BEGIN_NOT_REACHED"]];
+    [lines addObject:[NSString stringWithFormat:@"STAGE lifecycle attachCount=%lu detachCount=%lu lastEvent=%@",
+        (unsigned long)_concertStageAttachCount, (unsigned long)_concertStageDetachCount, sg_lastConcertWindowEvent ?: @"none"]];
+    [lines addObject:[NSString stringWithFormat:@"FIREWORKS layer=%@ frame=%@ hidden=%@ opacity=%.3f birthRate=%.3f position=%@ emitterSize=%@ cells=%lu audioReady=%@ audioPlaying=%@",
         _fireworksLayer ? @"PRESENT" : @"MISSING", NSStringFromCGRect(_fireworksLayer.frame),
         _fireworksLayer.hidden ? @"YES" : @"NO", _fireworksLayer.opacity, _fireworksLayer.birthRate,
-        NSStringFromCGPoint(_fireworksLayer.emitterPosition), (unsigned long)_fireworkCells.count,
+        NSStringFromCGPoint(_fireworksLayer.emitterPosition), NSStringFromCGSize(_fireworksLayer.emitterSize), (unsigned long)_fireworkCells.count,
         _fireworkAudioPlayer ? @"YES" : @"NO", _fireworkAudioPlayer.isPlaying ? @"YES" : @"NO"]];
     [lines addObject:[NSString stringWithFormat:@"CONTENT layer geometry: position=%@ anchor=%@ bounds=%@ masksToBounds=%@",
         NSStringFromCGPoint(_content.layer.position), NSStringFromCGPoint(_content.layer.anchorPoint),
@@ -1979,6 +2009,27 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
 @interface SGRAIConcertStageView : SGRVisualiserView
 @end
 @implementation SGRAIConcertStageView
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (!self.window || ![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
+    _concertStageAttachCount++;
+    [self setNeedsLayout];
+    [self layoutIfNeeded];
+    // Spotify can detach and later reattach the artwork field. Re-enter NOVA's
+    // plan path on attachment instead of waiting for another track-state event.
+    [self beginConcertPlanForCurrentTrack];
+    SGLog(@"AI Concert stage didMoveToWindow: revalidated layout and NOVA plan");
+}
+- (void)willMoveToWindow:(UIWindow *)newWindow {
+    if (!newWindow && self.window) _concertStageDetachCount++;
+    [super willMoveToWindow:newWindow];
+}
+- (void)removeFromSuperview {
+    NSArray *stack = NSThread.callStackSymbols;
+    SGLog(@"AI Concert stage removeFromSuperview parent=%@ stack=%@", NSStringFromClass(self.superview.class),
+          [[stack subarrayWithRange:NSMakeRange(0, MIN((NSUInteger)8, stack.count))] componentsJoinedByString:@" <- "]);
+    [super removeFromSuperview];
+}
 @end
 
 // Standard visualizer and AI Concert own separate view instances and lifecycles.
