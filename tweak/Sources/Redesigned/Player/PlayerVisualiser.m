@@ -1041,7 +1041,6 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
                                duration:current.duration];
         [view updateConcertStatusLabel];
         [view draw];
-        if (plan.count >= 4) [view requestNextConcertDrawingBatch];
     }];
 }
 
@@ -1136,7 +1135,9 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             [view draw];
             SGLog(@"AI Concert: appended %lu fresh NOVA drawings; progress %.0f%% through %.0f%%",
                   (unsigned long)appended, batchStart * 100.0, batchEnd * 100.0);
-            if (view->_concertNextBatchStart < 0.9999) [view requestNextConcertDrawingBatch];
+            // Refill is demand-driven by the concert director when playback
+            // approaches the end of the queued drawings; do not burn CPU by
+            // generating the entire remainder of a track in one burst.
         } else {
             view->_concertLastGenerationStatus = generated.length
                 ? @"BATCH_REJECTED · RETRYING" : @"BATCH_NO_RESPONSE · RETRYING";
