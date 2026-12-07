@@ -71,22 +71,29 @@ void SGHideGlassFrom(UIView *host, NSUInteger count) {
 }
 
 void SGShapeGlass(UIView *glass, CGFloat radius, BOOL capsule) {
-    Class config = NSClassFromString(@"UICornerConfiguration");
-    Class cornerRadius = NSClassFromString(@"UICornerRadius");
-    id shape = nil;
-    if (config && [glass respondsToSelector:@selector(setCornerConfiguration:)]) {
-        if (capsule && [config respondsToSelector:@selector(capsuleConfiguration)]) {
-            shape = [config capsuleConfiguration];
-        } else if ([config respondsToSelector:@selector(configurationWithUniformRadius:)] && [cornerRadius respondsToSelector:@selector(fixedRadius:)]) {
-            shape = [config configurationWithUniformRadius:[cornerRadius fixedRadius:radius]];
+    if (!glass) return;
+
+    // Keep UIKit's layer mask as the reliable clipping boundary for every effect view.
+    // cornerConfiguration improves the native iOS 26 glass silhouette, but must not be
+    // allowed to disable clipping: some private Spotify-hosted effect views otherwise
+    // render the material as a square even while their content appears rounded.
+    CGFloat resolvedRadius = capsule ? glass.bounds.size.height / 2.0 : MAX(0, radius);
+    glass.layer.cornerRadius = resolvedRadius;
+    glass.layer.cornerCurve = kCACornerCurveContinuous;
+    glass.clipsToBounds = YES;
+
+    if (@available(iOS 26.0, *)) {
+        Class config = NSClassFromString(@"UICornerConfiguration");
+        Class cornerRadius = NSClassFromString(@"UICornerRadius");
+        id shape = nil;
+        if (config && [glass respondsToSelector:@selector(setCornerConfiguration:)]) {
+            if (capsule && [config respondsToSelector:@selector(capsuleConfiguration)]) {
+                shape = [config capsuleConfiguration];
+            } else if ([config respondsToSelector:@selector(configurationWithUniformRadius:)]
+                       && [cornerRadius respondsToSelector:@selector(fixedRadius:)]) {
+                shape = [config configurationWithUniformRadius:[cornerRadius fixedRadius:resolvedRadius]];
+            }
         }
-    }
-    if (shape) {
-        [glass setCornerConfiguration:shape];
-        glass.clipsToBounds = NO;
-    } else {
-        glass.layer.cornerRadius = capsule ? glass.bounds.size.height / 2 : radius;
-        glass.layer.cornerCurve = kCACornerCurveContinuous;
-        glass.clipsToBounds = YES;
+        if (shape) [glass setCornerConfiguration:shape];
     }
 }
