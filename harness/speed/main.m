@@ -12,6 +12,7 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <AVFoundation/AVFoundation.h>
 #import <stdatomic.h>
+#import <math.h>
 
 double SGPlayerSpeed(void);
 void SGSetPlayerSpeed(double speed);
