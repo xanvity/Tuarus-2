@@ -1991,8 +1991,10 @@ void SGRPlayerVisualiserUpdate(void) {
     }
     BOOL made = activeView == nil;
     if (made) {
-        if (aiConcert) sg_concertView = [[SGRAIConcertStageView alloc] initWithFrame:CGRectZero];
-        else sg_view = [[SGRVisualiserView alloc] initWithFrame:CGRectZero];
+        if (aiConcert) {
+            sg_lastAttachedConcertDiagnosticReport = nil;
+            sg_concertView = [[SGRAIConcertStageView alloc] initWithFrame:CGRectZero];
+        } else sg_view = [[SGRVisualiserView alloc] initWithFrame:CGRectZero];
         activeView = aiConcert ? (SGRVisualiserView *)sg_concertView : sg_view;
     }
     field.artworkSuppressed = liveVisuals;
