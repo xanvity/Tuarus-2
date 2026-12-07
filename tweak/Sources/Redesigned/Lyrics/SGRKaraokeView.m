@@ -1123,6 +1123,7 @@ typedef struct {
 
 @implementation SGRKaraokeView {
     UIScrollView *_scroll;
+    NSMapTable<UIView *, NSNumber *> *_siblingAlphas;
     BOOL _browsing;
     CADisplayLink *_link;
     NSString *_track;
@@ -1961,12 +1962,45 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
     [self setNeedsLayout];
 }
 
-- (void)syncSiblings {
-    for (UIView *sibling in self.superview.subviews) {
-        if (sibling == self) continue;
-        if (_keepsSing && [sibling isKindOfClass:NSClassFromString(@"SGRSingControl")]) continue;
-        if (_showing) sibling.alpha = 0;
+// Keep each host view's actual alpha. Spotify animates some of these controls itself, so
+// restoring every sibling to 1 made hidden controls reappear at the wrong opacity.
+- (BOOL)keepsSiblingVisible:(UIView *)sibling {
+    return sibling == self || (_keepsSing && [sibling isKindOfClass:NSClassFromString(@"SGRSingControl")]);
+}
+
+- (void)restoreSiblingAlphas {
+    if (!_siblingAlphas) return;
+    NSEnumerator<UIView *> *siblings = _siblingAlphas.keyEnumerator;
+    UIView *sibling = nil;
+    while ((sibling = siblings.nextObject)) {
+        NSNumber *alpha = [_siblingAlphas objectForKey:sibling];
+        if (alpha && sibling.superview == self.superview) sibling.alpha = alpha.doubleValue;
     }
+    [_siblingAlphas removeAllObjects];
+}
+
+- (void)syncSiblingVisibility {
+    if (!_showing || !self.superview) {
+        [self restoreSiblingAlphas];
+        return;
+    }
+    if (!_siblingAlphas) _siblingAlphas = [NSMapTable weakToStrongObjectsMapTable];
+    for (UIView *sibling in self.superview.subviews) {
+        if ([self keepsSiblingVisible:sibling]) continue;
+        if (![_siblingAlphas objectForKey:sibling]) {
+            [_siblingAlphas setObject:@(sibling.alpha) forKey:sibling];
+        }
+        sibling.alpha = 0;
+    }
+}
+
+- (void)syncSiblings {
+    [self syncSiblingVisibility];
+}
+
+- (void)willMoveToSuperview:(UIView *)newSuperview {
+    if (newSuperview != self.superview) [self restoreSiblingAlphas];
+    [super willMoveToSuperview:newSuperview];
 }
 
 - (void)setExtrasHidden:(BOOL)hidden {
@@ -1985,15 +2019,14 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
 }
 
 - (void)setShowing:(BOOL)showing {
-    if (showing == _showing) return;
+    if (showing == _showing) {
+        [self syncSiblingVisibility];
+        return;
+    }
     _showing = showing;
     self.hidden = !showing;
     _credit.hidden = !showing || !_credit.text.length;
-    for (UIView *sibling in self.superview.subviews) {
-        if (sibling == self) continue;
-        if (_keepsSing && [sibling isKindOfClass:NSClassFromString(@"SGRSingControl")]) continue;
-        sibling.alpha = showing ? 0 : 1;
-    }
+    [self syncSiblingVisibility];
 }
 
 // The player's position run on by the frame times the display will show and eased toward each new
