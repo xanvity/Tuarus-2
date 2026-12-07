@@ -2300,10 +2300,11 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         _laserShape.opacity, _laserGlowShape.opacity, _laserBeamShape.opacity, _laserTransitionShape.opacity,
         NSStringFromCGRect(_laserFadeMask.frame), NSStringFromCGRect(_laserFadeMask.bounds), _laserFadeMask.opacity]];
     NSArray *currentPaths = [_concertDrawing[@"paths"] isKindOfClass:NSArray.class] ? _concertDrawing[@"paths"] : nil;
-    [lines addObject:[NSString stringWithFormat:@"NOVA plan cues=%lu cueIndex=%@ pending=%@ retryScheduled=%@ trackMatch=%@ drawingStrokes=%lu beamPath=%@ beamBounds=%@",
+    [lines addObject:[NSString stringWithFormat:@"NOVA plan cues=%lu cueIndex=%@ pending=%@ batchPending=%@ nextBatch=%.1f%% retryScheduled=%@ trackMatch=%@ drawingStrokes=%lu beamPath=%@ beamBounds=%@",
         (unsigned long)_concertTimeline.count,
         _concertCueIndex == NSNotFound ? @"NONE" : [NSString stringWithFormat:@"%lu", (unsigned long)_concertCueIndex],
-        _concertPlanPending ? @"YES" : @"NO", _concertPlanRetryScheduled ? @"YES" : @"NO",
+        _concertPlanPending ? @"YES" : @"NO", _concertBatchPending ? @"YES" : @"NO",
+        _concertNextBatchStart * 100.0, _concertPlanRetryScheduled ? @"YES" : @"NO",
         [_concertTimelineTrackURI isEqualToString:SGURIString(SGPlayerState().track.URI)] ? @"YES" : @"NO",
         (unsigned long)currentPaths.count,
         _laserBeamShape.path ? @"PRESENT" : @"MISSING",
