@@ -33,12 +33,11 @@
                    maxTokens:(NSInteger)maxTokens
                   completion:(SGNOVAConcertGenerationCompletion)completion {
     if (!prompt.length || !completion) return 0;
-    @synchronized (self) { _nextRequestID++; }
-    __block NSUInteger requestID;
-    @synchronized (self) { requestID = _nextRequestID; }
+    NSUInteger requestID = 0;
+    @synchronized (self) { requestID = ++_nextRequestID; }
 
     dispatch_async(_worker, ^{
-        if (requestID < self->_minimumValidRequestID) return;
+        @synchronized (self) { if (requestID < self->_minimumValidRequestID) return; }
         if (!SGNOVAEngineIsModelLoaded()) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 completion(nil, 0, requestID);
