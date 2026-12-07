@@ -229,7 +229,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
                 [points addObject:@[@(MIN(1.0, MAX(-1.0, x))), @(MIN(1.0, MAX(-1.0, y)))]];
             }
             if (points.count >= 4) {
-                // Normalize every cue to six strokes with 32 vertices per stroke.
+                // Normalize both generated strokes to 32 vertices so Core Animation can morph them.
                 // Matching path topology lets Core Animation interpolate the actual drawings.
                 NSMutableArray *resampled = [NSMutableArray arrayWithCapacity:32];
                 for (NSUInteger sample = 0; sample < 32; sample++) {
@@ -896,7 +896,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         _concertTimelineTrackURI = [uri copy];
         // Keep a complete, immediately renderable show on screen while NOVA
         // generates the new track's custom vector drawings.
-        _concertTimeline = SGConcertFallbackPlan(uri, state.duration);
+        _concertTimeline = @[];
         _concertCueIndex = NSNotFound;
         _concertNextBatchStart = 0.0;
         _concertBatchPending = NO;
@@ -1030,7 +1030,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             SGLog(@"AI Concert: NOVA generated opening segment (%lu cues); rolling generation continues for %@", (unsigned long)plan.count, title);
         } else {
             view->_concertLastGenerationStatus = generated.length ? @"REJECTED_OR_TRUNCATED" : @"NO_RESPONSE";
-            view->_concertTimeline = SGConcertFallbackPlan(uri, duration);
+            view->_concertTimeline = @[];
             view->_concertBeginStatus = @"LOCAL_BACKUP_ACTIVE_AFTER_NOVA_FAILURE";
             SGLog(@"AI Concert: opening segment unavailable for %@ (response=%lu chars, parsed=%lu cues); retry scheduled", title, (unsigned long)generated.length, (unsigned long)plan.count);
             [view scheduleConcertPlanRetry];
@@ -1207,7 +1207,13 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     } else if ([_concertLastGenerationStatus containsString:@"SLOW_INFERENCE"]) {
         status = @"NOVA · SLOW INFERENCE";
         _concertStatusLabel.textColor = [UIColor colorWithRed:1.0 green:0.55 blue:0.35 alpha:1];
-    } else if (_concertPlanPending || [_concertLastGenerationStatus containsString:@"RUNNING"] ||
+    } else if ([_concertLastGenerationStatus containsString:@"RETRYING"] ||
+               [_concertLastGenerationStatus containsString:@"REJECTED"] ||
+               [_concertLastGenerationStatus containsString:@"NO_RESPONSE"]) {
+        status = @"NOVA · RETRYING";
+        _concertStatusLabel.textColor = [UIColor colorWithRed:1.0 green:0.68 blue:0.36 alpha:1];
+    } else if (_concertPlanPending || _concertBatchPending ||
+               [_concertLastGenerationStatus containsString:@"RUNNING"] ||
                [_concertLastGenerationStatus containsString:@"WAITING_FOR_MODEL"]) {
         status = @"NOVA · GENERATING";
         _concertStatusLabel.textColor = [UIColor colorWithRed:1.0 green:0.82 blue:0.38 alpha:1];
