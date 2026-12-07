@@ -805,7 +805,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (trackID.length) SGKaraokeRequestLyrics(trackID);
     NSArray<SGKaraokeLine *> *lyricLines = trackID.length ? SGKaraokeLinesForTrack(trackID) : nil;
     NSMutableArray<NSString *> *lyricRows = [NSMutableArray array];
-    NSUInteger lyricLimit = MIN((NSUInteger)64, lyricLines.count);
+    NSUInteger lyricLimit = MIN((NSUInteger)16, lyricLines.count);
     for (NSUInteger i = 0; i < lyricLimit; i++) {
         // Sample across the whole lyric timeline so later verses and the final
         // chorus are represented instead of feeding NOVA only the opening lines.
@@ -815,7 +815,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         NSString *lineText = [SGKaraokeLineText(line) stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
         lineText = [lineText stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
         if (!lineText.length) continue;
-        if (lineText.length > 96) lineText = [[lineText substringToIndex:93] stringByAppendingString:@"…"];
+        if (lineText.length > 64) lineText = [[lineText substringToIndex:61] stringByAppendingString:@"…"];
         if (line.start >= 0) {
             [lyricRows addObject:[NSString stringWithFormat:@"%.2f-%.2f: %@", line.start / 1000.0, MAX(line.start, line.end) / 1000.0, lineText]];
         } else {
@@ -858,9 +858,9 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             [sample[@"time"] doubleValue], [sample[@"energy"] doubleValue],
             [sample[@"kick"] doubleValue], [sample[@"snare"] doubleValue]]];
     }
-    NSString *profileText = profileRows.count ? [profileRows componentsJoinedByString:@","] : @"No prior measured profile; use a conservative metadata-based arrangement estimate.";
+    NSString *profileText = profileRows.count ? [profileRows componentsJoinedByString:@","] : @"none";
     NSString *prompt = [NSString stringWithFormat:
-        @"Create original, song-specific laser line-art and a full-song concert cue sheet. Track: %@. Artist: %@. Album: %@. Duration: %.1f seconds. BPM: %.0f. Measured energy profile (seconds:energy/kick/snare): %@. ACTUAL TRACK LYRICS WITH SOURCE TIMESTAMPS: %@. Use lyric meaning as optional inspiration and align it to its timestamps. If lyrics are absent, create artwork from rhythm, instrumentation, mood, and energy; never invent lyrics. Return ONLY compact valid JSON with a cues array. Make exactly 6 cues spread across normalized song progress 0.0-0.98, covering the full song from opening through ending. EVERY cue MUST contain drawing.paths with exactly 2 separate vector strokes. EVERY stroke MUST contain 5-8 [x,y] coordinate pairs in the range -1 to 1. Draw recognizable original illustrations using connected contours and internal details; make each cue's drawing distinct and specific to that musical moment. Do not output preset shape names, formation names, generic circles, stars, hearts, or repeated geometric templates. Use lyric-inspired imagery only when actual timed lyrics support it; otherwise interpret the sound itself. Keep JSON compact enough to fit the response limit. Each cue also includes start, section, movement, speed, and hue. Movements: rotate, sweep, pulse, rock, orbit, breathe. Speed 0.45-2.2; hue 0-1. Include musically appropriate sections without forcing a verse/drop template. No markdown or explanations.", title, artist, album, duration, bpm, profileText, lyricsContext];
+        @"Return ONLY minified JSON: {\"cues\":[...]}. Song=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; audio samples=%@; timed lyrics=%@. Create exactly 6 original song-specific laser-art cues at starts spanning 0.00 to 0.98. Each cue must have start, section, movement, speed, hue, and drawing:{paths:[stroke1,stroke2]}. Each of the 2 strokes must be exactly 5 [x,y] pairs; coordinates -1..1. Use concise numeric values and no whitespace. Make each drawing distinct, recognizable line-art inspired by the music; lyrics are optional and must never be invented. No presets, generic geometric shapes, markdown, or explanation. Movements rotate/sweep/pulse/rock/orbit/breathe; speed 0.45-2.2; hue 0-1.", title, artist, album, duration, bpm, profileText, lyricsContext];
     __weak SGRVisualiserView *weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSString *generated = SGNOVAEngineGenerate(prompt, 4096);
