@@ -111,10 +111,10 @@ static void presentStyleSheet(UIViewController *owner) {
         SGRSetLyricsAnimationIndex(index, sheetPage);
     });
     rows = [rows arrayByAddingObjectsFromArray:@[font, import, animation]];
-    SGModRow *reset = SGActionRow(@"Reset to default", @"Apple Music's look, the system font and its animation", ^{
+    SGModRow *reset = SGActionRow(@"Reset to Hybrid", @"Taurus's combined cinematic, karaoke and Liquid Glass experience", ^{
         SGRResetLyricsLook(nil);   // the sheet and the page both read the look again
     });
-    NSString *footer = @"Blur is how much the lines away from the one sung soften. Glow and Wave are how strongly a held "
+    NSString *footer = @"Hybrid is the combined default. Blur is how much the lines away from the one sung soften. Glow and Wave are how strongly a held "
                        @"word glows and its letters rise. 100% is Apple Music's. Font and Animation are for the lyrics only. Wave, Glow, Bounce and Ripple move each letter as it is sung (Glow and Wave above set how much); Float lifts the whole word.";
     SGRLyricsStyleSheet *page = [[SGRLyricsStyleSheet alloc] initWithTitle:@"Lyrics Style" intro:nil
                                                                  sections:@[SGNotedSection(nil, rows, footer),
@@ -264,8 +264,8 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     _adjust.accessibilityValue = chosen < 0 ? @"Custom" : names[(NSUInteger)chosen];
     _adjust.accessibilityHint = @"Opens the sliders";
     _adjust.accessibilityTraits = UIAccessibilityTraitButton | (chosen < 0 ? UIAccessibilityTraitSelected : 0);
-    _reset.configuration = chipConfiguration(@"Default", @"arrow.counterclockwise", NO);
-    _reset.accessibilityLabel = @"Reset the lyrics to default";
+    _reset.configuration = chipConfiguration(@"Hybrid", @"arrow.counterclockwise", NO);
+    _reset.accessibilityLabel = @"Reset the lyrics to Hybrid";
     _showChosen = YES;
     [self.view setNeedsLayout];
 }

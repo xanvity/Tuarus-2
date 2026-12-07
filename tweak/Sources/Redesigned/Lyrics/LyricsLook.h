@@ -64,7 +64,7 @@ NSInteger SGRLyricsAnimationIndex(void);
 void SGRSetLyricsAnimationIndex(NSInteger index, id changer);
 SGRLyricsAnimation SGRLyricsAnimationNow(void);
 
-// The presets, by name, Apple Music's first.
+// The presets, by name, Hybrid first and Apple Music second.
 NSArray<NSString *> *SGRLyricsLookPresetNames(void);
 SGRLyricsLook SGRLyricsLookPreset(NSUInteger index);
 // The preset the look is, or -1 for a look of the sliders' own.

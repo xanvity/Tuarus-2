@@ -9,7 +9,8 @@ NSNotificationName const SGRLyricsLookDidChangeNotification = @"spotifyglass.red
 static const SGRLyricsLook kLeast = {22, 12, 0, 0, 0}, kMost = {40, 40, 2, 2, 2};
 
 static SGRLyricsLook presets[] = {
-    {30, 24, 1, 1, 1},          // Apple Music: its 30 pt lines, 24 pt apart
+    {32, 26, 0.9, 1.25, 1.25},  // Hybrid: cinematic presence, karaoke sweep and restrained glass
+    {30, 24, 1, 1, 1},          // Apple Music
     {36, 28, 1, 1, 1},          // Large
     {25, 16, 1, 1, 1},          // Compact
     {30, 24, 0, 0, 0},          // Calm: every line sharp, and nothing held glows or waves
@@ -17,7 +18,7 @@ static SGRLyricsLook presets[] = {
 };
 
 NSArray<NSString *> *SGRLyricsLookPresetNames(void) {
-    return @[@"Apple Music", @"Large", @"Compact", @"Calm", @"Vivid"];
+    return @[@"Hybrid", @"Apple Music", @"Large", @"Compact", @"Calm", @"Vivid"];
 }
 
 SGRLyricsLook SGRLyricsLookPreset(NSUInteger index) {
@@ -35,7 +36,7 @@ static CGFloat stored(NSDictionary *look, NSString *name, CGFloat fallback, CGFl
 
 SGRLyricsLook SGRLyricsLookNow(void) {
     // The first launch of Lyrics Studio starts in Hybrid: cinematic scale and glow without sacrificing readability.
-    SGRLyricsLook look = {32, 26, 0.9, 1.25, 1.25};
+    SGRLyricsLook look = presets[0];
     NSDictionary *saved = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGRKeyLyricsLook];
     if (!saved) return look;
     look.size = stored(saved, @"size", look.size, kLeast.size, kMost.size);
