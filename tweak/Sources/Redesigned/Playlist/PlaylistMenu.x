@@ -1,4 +1,5 @@
 #import "Core/SGCore.h"
+#import "Core/SGGlass.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Playlist.h"
 
@@ -8,7 +9,7 @@ static NSString *const kMixIdentifier = @"ListPlatform.ToolbarActions.MixButton"
 
 static const CGFloat kRowHeight = 56, kSideMargin = 16, kGlyphSide = 24, kGlyphGap = 16;
 
-static char kToolbarKey, kSortKey, kBlockKey, kDecidedKey;
+static char kToolbarKey, kSortKey, kBlockKey, kDecidedKey, kMenuGlassKey;
 
 #pragma mark - Spotify's pills
 
@@ -201,6 +202,13 @@ void SGRPlaylistTakeCuration(UIView *cell) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
+
+    UIVisualEffectView *glass = SGGlassFor(self, &kMenuGlassKey);
+    glass.frame = self.bounds;
+    SGShapeGlass(glass, 18.0, NO);
+    self.backgroundColor = UIColor.clearColor;
+    self.clipsToBounds = YES;
+
     CGFloat y = 0;
     for (SGRMenuRow *row in @[_sort, _mix]) {
         if (row.hidden) continue;
