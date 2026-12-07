@@ -143,6 +143,17 @@ static void SGInspectSelectTapped(void) {
     }
 }
 
+static UIView *SGInspectDeepestViewAtPoint(UIView *root, CGPoint pointInWindow, UIWindow *window) {
+    if (!root || root == sg_inspectPanel || root.hidden || root.alpha <= 0.01 || root.window != window) return nil;
+    CGPoint local = [root convertPoint:pointInWindow fromView:window];
+    if (!CGRectContainsPoint(root.bounds, local)) return nil;
+    for (UIView *child in root.subviews.reverseObjectEnumerator) {
+        UIView *hit = SGInspectDeepestViewAtPoint(child, pointInWindow, window);
+        if (hit) return hit;
+    }
+    return root;
+}
+
 @implementation SGInspectTapTarget
 - (void)handleTap:(UITapGestureRecognizer *)tap {
     if (!sg_inspectSelecting) return;
@@ -150,7 +161,7 @@ static void SGInspectSelectTapped(void) {
     UIView *panel = sg_inspectPanel;
     if (!window) return;
     CGPoint point = [tap locationInView:window];
-    UIView *picked = [window hitTest:point withEvent:nil];
+    UIView *picked = SGInspectDeepestViewAtPoint(window, point, window);
     while (picked && (picked == panel || [picked isDescendantOfView:panel])) picked = picked.superview;
     if (picked && picked != window) {
         sg_inspectedView = picked;
