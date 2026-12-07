@@ -342,7 +342,6 @@ static NSString *sg_lastConcertWindowEvent = @"No window transition recorded";
 - (NSString *)diagnosticReport;
 - (void)recordConcertStageAttach;
 - (void)recordConcertStageDetach;
-- (void)recoverFromWindowDetachWithAttempt:(NSUInteger)attempt;
 @end
 
 @implementation SGRVisualiserView {
@@ -2380,6 +2379,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
 #pragma mark - in the player
 
 @interface SGRAIConcertStageView : SGRVisualiserView
+- (void)recoverFromWindowDetachWithAttempt:(NSUInteger)attempt;
 @end
 @implementation SGRAIConcertStageView
 - (void)didMoveToWindow {
