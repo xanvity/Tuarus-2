@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+#include <stdint.h>
 
 static BOOL SGNOVAReady = NO;
 static BOOL SGNOVAModelLoaded = NO;
@@ -154,7 +155,7 @@ NSString *SGNOVAEngineGenerate(NSString *prompt, NSInteger maxTokens) {
         llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
         llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.90f, 1));
         llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.72f));
-        llama_sampler_chain_add(sampler, llama_sampler_init_dist(1234));
+        llama_sampler_chain_add(sampler, llama_sampler_init_dist((uint32_t)arc4random()));
 
         std::string output;
         bool success = true;
