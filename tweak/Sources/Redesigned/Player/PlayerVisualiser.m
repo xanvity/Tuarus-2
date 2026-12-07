@@ -1129,8 +1129,14 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             __weak SGRVisualiserView *retryView = view;
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.0 * NSEC_PER_SEC)),
                            dispatch_get_main_queue(), ^{
-                if (retryView && [retryView->_concertTimelineTrackURI isEqualToString:uri])
+                if (!retryView || ![retryView->_concertTimelineTrackURI isEqualToString:uri]) return;
+                if (!SGNOVAEngineIsModelLoaded()) {
+                    SGNOVAStartSetup();
+                    retryView->_concertLastGenerationStatus = @"WAITING_FOR_MODEL: retrying setup";
+                    [retryView scheduleConcertPlanRetry];
+                } else {
                     [retryView requestNextConcertDrawingBatch];
+                }
             });
         }
     }];
