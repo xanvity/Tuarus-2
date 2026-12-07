@@ -177,7 +177,7 @@ static BOOL SGConcertSegmentsCross(CGPoint a, CGPoint b, CGPoint c, CGPoint d) {
     return t>0.015 && t<0.985 && u>0.015 && u<0.985;
 }
 static BOOL SGConcertStrokesOverlap(NSArray *candidate, NSArray *accepted) {
-    const CGFloat minGapSquared=0.0324; // 18% of artwork radius
+    const CGFloat minGapSquared=0.0625; // 25% of artwork radius
     for (NSUInteger i=1;i<candidate.count;i++) {
         CGPoint a=CGPointMake([candidate[i-1][0] doubleValue],[candidate[i-1][1] doubleValue]);
         CGPoint b=CGPointMake([candidate[i][0] doubleValue],[candidate[i][1] doubleValue]);
