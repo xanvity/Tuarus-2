@@ -62,11 +62,13 @@ BOOL SGNOVAEngineLoadModelAtPath(const char *path) {
         if (!SGNOVAModel) return;
 
         struct llama_context_params contextParams = llama_context_default_params();
-        // LFM2.5-1.2B is memory-heavy on older iPhones; use a smaller context and batch.
-        contextParams.n_ctx = 2048;
-        contextParams.n_batch = 128;
-        contextParams.n_ubatch = 64;
-        contextParams.n_threads = 2;
+        // Keep the working set small enough for Spotify + Taurus on 4 GB iPhones.
+        // The model is already memory-mapped; a 1024-token context and smaller batches
+        // substantially reduce KV-cache and compute-buffer pressure during initialization.
+        contextParams.n_ctx = 1024;
+        contextParams.n_batch = 64;
+        contextParams.n_ubatch = 32;
+        contextParams.n_threads = 4;
         contextParams.n_threads_batch = 2;
         contextParams.offload_kqv = false;
 
