@@ -34,7 +34,8 @@ static CGFloat stored(NSDictionary *look, NSString *name, CGFloat fallback, CGFl
 }
 
 SGRLyricsLook SGRLyricsLookNow(void) {
-    SGRLyricsLook look = presets[0];
+    // The first launch of Lyrics Studio starts in Hybrid: cinematic scale and glow without sacrificing readability.
+    SGRLyricsLook look = {32, 26, 0.9, 1.25, 1.25};
     NSDictionary *saved = [NSUserDefaults.standardUserDefaults dictionaryForKey:SGRKeyLyricsLook];
     if (!saved) return look;
     look.size = stored(saved, @"size", look.size, kLeast.size, kMost.size);
@@ -76,6 +77,35 @@ NSArray<NSString *> *SGRLyricsAnimationNames(void) {
     return @[@"Wave", @"Glow", @"Bounce", @"Ripple", @"Float", @"Apple Music", @"Snappy"];
 }
 
+NSArray<NSString *> *SGRLyricsStudioModeNames(void) {
+    return @[@"Hybrid", @"Cinematic", @"Karaoke", @"Liquid Glass"];
+}
+
+NSInteger SGRLyricsStudioModeNow(void) {
+    NSInteger mode = [NSUserDefaults.standardUserDefaults integerForKey:SGRKeyLyricsStudioMode];
+    return mode >= SGRLyricsStudioModeHybrid && mode <= SGRLyricsStudioModeLiquidGlass
+        ? mode : SGRLyricsStudioModeHybrid;
+}
+
+void SGRSetLyricsStudioMode(NSInteger mode, id changer) {
+    mode = MAX(SGRLyricsStudioModeHybrid, MIN(SGRLyricsStudioModeLiquidGlass, mode));
+    // Each mode is a complete starting treatment. The existing Style controls remain editable afterwards.
+    static const SGRLyricsLook looks[] = {
+        {32, 26, 0.9, 1.25, 1.25},   // Hybrid: cinematic presence, karaoke sweep, restrained glass finish
+        {36, 30, 1.35, 1.55, 1.45},  // Cinematic: larger type, deeper depth and a wider glow
+        {30, 20, 0.35, 0.9, 1.6},    // Karaoke: tighter reading rhythm and a clear vocal sweep
+        {30, 24, 0.85, 0.65, 0.65},  // Liquid Glass: quiet motion, sharp type, subtle light
+    };
+    static const NSInteger motions[] = {3, 3, 0, 5};
+    SGRLyricsLook look = looks[mode];
+    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+    [store setInteger:mode forKey:SGRKeyLyricsStudioMode];
+    [store setObject:@{@"size": @(look.size), @"spacing": @(look.spacing), @"blur": @(look.blur),
+                       @"glow": @(look.glow), @"wave": @(look.wave)} forKey:SGRKeyLyricsLook];
+    [store setInteger:motions[mode] forKey:SGRKeyLyricsAnimation];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsLookDidChangeNotification object:changer];
+}
+
 static const SGRLyricsAnimation animations[] = {
     // letters wordLift letterLift glow spread bounce feather dim  riseMs move damp stagger fade
     {YES, 0,  5,   8,  0.5,  NO,  22, 0.97, 700,  0.7, 0.86, 0.04, 0.35},   // Wave: letters rise and glow one after another
@@ -92,11 +122,14 @@ void SGRResetLyricsLook(id changer) {
     [store removeObjectForKey:SGRKeyLyricsLook];
     [store removeObjectForKey:SGRKeyLyricsFont];
     [store removeObjectForKey:SGRKeyLyricsAnimation];
+    [store removeObjectForKey:SGRKeyLyricsStudioMode];
     [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsLookDidChangeNotification object:changer];
 }
 
 NSInteger SGRLyricsAnimationIndex(void) {
-    NSInteger index = [NSUserDefaults.standardUserDefaults integerForKey:SGRKeyLyricsAnimation];
+    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+    if (![store objectForKey:SGRKeyLyricsAnimation]) return 3; // Hybrid's Ripple motion on a fresh install
+    NSInteger index = [store integerForKey:SGRKeyLyricsAnimation];
     return index >= 0 && index < (NSInteger)SGRLyricsAnimationNames().count ? index : 0;
 }
 

@@ -330,6 +330,15 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
 
 @end
 
+SGModRow *SGRLyricsStudioModeRow(void) {
+    NSArray<NSString *> *modes = SGRLyricsStudioModeNames();
+    SGModRow *row = SGMenuRow(@"Studio experience", modes,
+        ^NSString *{ return modes[(NSUInteger)SGRLyricsStudioModeNow()]; },
+        ^(NSInteger index) { SGRSetLyricsStudioMode(index, nil); });
+    row.info = @"Hybrid combines cinematic motion, karaoke-style word highlighting and Taurus's Liquid Glass presentation. Switch experiences at any time; the change applies to the open lyrics and the preview immediately. Style controls remain available for fine-tuning.";
+    return row;
+}
+
 UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArray<SGModSection *> *sections) {
     return [[SGRLyricsPage alloc] initWithTitle:title note:intro sections:sections];
 }

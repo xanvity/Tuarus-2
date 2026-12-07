@@ -23,6 +23,19 @@ extern NSNotificationName const SGRLyricsLookDidChangeNotification;
 SGRLyricsLook SGRLyricsLookNow(void);
 void SGRSetLyricsLook(SGRLyricsLook look, id changer);
 
+// Taurus Lyrics Studio: hybrid combines cinematic motion, karaoke timing and the redesigned Liquid Glass surface.
+typedef NS_ENUM(NSInteger, SGRLyricsStudioMode) {
+    SGRLyricsStudioModeHybrid = 0,
+    SGRLyricsStudioModeCinematic,
+    SGRLyricsStudioModeKaraoke,
+    SGRLyricsStudioModeLiquidGlass,
+};
+#define SGRKeyLyricsStudioMode @"spotifyglass.redesign.lyricsStudioMode"
+NSArray<NSString *> *SGRLyricsStudioModeNames(void);
+NSInteger SGRLyricsStudioModeNow(void);
+void SGRSetLyricsStudioMode(NSInteger mode, id changer);
+SGModRow *SGRLyricsStudioModeRow(void);
+
 // The fonts the Font row lists, the chosen one's name, and the font itself at a size and weight.
 NSArray<NSString *> *SGRLyricsFontChoices(void);
 NSString *SGRLyricsFontChoice(void);
