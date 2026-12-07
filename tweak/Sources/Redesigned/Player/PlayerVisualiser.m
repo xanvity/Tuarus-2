@@ -10,6 +10,7 @@
 #import "Shared/Haptics/SGMusicAnalyzer.h"
 #import "Shared/NOVA/NOVA.h"
 #import "Shared/NOVA/NOVAConcertEngine.h"
+#import "Shared/NOVA/NOVAConcertDirector.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
@@ -1217,14 +1218,13 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
 
 - (void)applyConcertCueAtPosition:(double)position duration:(double)duration {
     if (!_concertTimeline.count || duration <= 0 || !isfinite(position)) return;
-    double progress = MIN(0.9999, MAX(0.0, position / duration));
-    NSUInteger index = 0;
-    for (NSUInteger i = 1; i < _concertTimeline.count; i++) {
-        if ([_concertTimeline[i][@"start"] doubleValue] <= progress) index = i;
-        else break;
-    }
-    if (_concertTimeline.count && _concertCueIndex != NSNotFound &&
-        _concertTimeline.count - MIN(_concertCueIndex, _concertTimeline.count) <= 5) {
+    NSUInteger index = [SGNOVAConcertDirector cueIndexForTimeline:_concertTimeline
+                                                         position:position
+                                                         duration:duration];
+    if (index == NSNotFound) return;
+    if ([SGNOVAConcertDirector shouldRefillTimeline:_concertTimeline
+                                           cueIndex:index
+                                     nextBatchStart:_concertNextBatchStart]) {
         [self requestNextConcertDrawingBatch];
     }
     if (index == _concertCueIndex) return;
