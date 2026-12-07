@@ -661,6 +661,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     // lyric-free plan; the lyrics fingerprint gives the replacement its own cache.
     _concertPlanGeneration++;
     _concertPlanPending = NO;
+    _concertBatchPending = NO;
     [self beginConcertPlanForCurrentTrack];
 }
 
@@ -682,6 +683,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _concertTimeline = nil;
     _concertTimelineTrackURI = nil;
     _concertPlanPending = NO;
+    _concertBatchPending = NO;
+    _concertNextBatchStart = 0.0;
     _concertPlanGeneration++;
     _concertCueIndex = NSNotFound;
     _idle = NO;
@@ -941,6 +944,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         _concertNextBatchStart = 0.20;
         _concertPlanPending = NO;
         [self applyConcertCueAtPosition:state.isPlaying ? state.position : state.positionAsOfTimestamp duration:state.duration];
+        [self requestNextConcertDrawingBatch];
         return;
     }
     if (!SGNOVAEngineIsModelLoaded()) {
@@ -1047,7 +1051,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         !isfinite(state.duration) || state.duration <= 0) return;
 
     const double batchStart = MAX(0.0, _concertNextBatchStart);
-    const double batchEnd = MIN(1.0, batchStart + 0.20);
+    const double batchEnd = MIN(0.995, batchStart + 0.20);
+    const double trackDuration = state.duration;
     if (batchEnd <= batchStart) return;
 
     _concertBatchPending = YES;
@@ -1069,7 +1074,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     __weak SGRVisualiserView *weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         NSString *generated = SGNOVAEngineGenerate(prompt, 768);
-        NSArray *batch = SGConcertParsePlan(generated, state.duration);
+        NSArray *batch = SGConcertParsePlan(generated, trackDuration);
         dispatch_async(dispatch_get_main_queue(), ^{
             SGRVisualiserView *view = weakSelf;
             if (!view || generation != view->_concertPlanGeneration ||
@@ -1098,6 +1103,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
                 }];
                 view->_concertTimeline = merged;
                 view->_concertNextBatchStart = batchEnd;
+                view->_concertLastParsedCueCount = view->_concertTimeline.count;
                 view->_concertLastGenerationStatus = @"ACCEPTED · CONTINUOUS";
                 view->_concertCueIndex = NSNotFound;
                 SPTPlayerState *current = SGPlayerState();
@@ -1170,7 +1176,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     NSDictionary *drawing = [cue[@"drawing"] isKindOfClass:NSDictionary.class] ? cue[@"drawing"] : nil;
     NSArray *paths = [drawing[@"paths"] isKindOfClass:NSArray.class] ? drawing[@"paths"] : nil;
     BOOL currentCueHasAIArtwork = [_concertPattern isEqualToString:@"Custom"] && paths.count == 2;
-    BOOL acceptedPlan = [_concertLastGenerationStatus isEqualToString:@"ACCEPTED"] ||
+    BOOL acceptedPlan = [_concertLastGenerationStatus containsString:@"ACCEPTED"] ||
                         [_concertBeginStatus isEqualToString:@"USING_CACHED_PLAN"];
     NSString *status = nil;
     if (currentCueHasAIArtwork && acceptedPlan) {
@@ -1248,6 +1254,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         _fireworkFinaleTriggered = NO;
         _fireworkFinaleTrackURI = [trackURI copy];
         _concertPlanPending = NO;
+        _concertBatchPending = NO;
+        _concertNextBatchStart = 0.0;
         _concertPlanGeneration++;
         _laserBuiltStyle = nil;
         atomic_fetch_add_explicit(&sg_laserTrackGeneration, 1, memory_order_relaxed);
