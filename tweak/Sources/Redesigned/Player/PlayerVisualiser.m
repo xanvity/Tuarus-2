@@ -267,7 +267,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
     [cues sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
         return [a[@"start"] compare:b[@"start"]];
     }];
-    if (cues.count < 8) return nil;
+    if (cues.count < 4) return nil;
     // Do not require a verse/build/drop/breakdown template: ambient, classical,
     // instrumental, short-form and unusual song structures must keep their own shape.
     NSMutableArray *complete = [NSMutableArray array];
@@ -1071,15 +1071,32 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     NSString *album = [metadata[@"album_title"] isKindOfClass:NSString.class] ? metadata[@"album_title"] : @"Unknown album";
     double bpm = SGRLaserDoubleFromBits(atomic_load_explicit(&sg_laserBPMBits, memory_order_relaxed));
     if (bpm < 40 || bpm > 240) bpm = 120;
+    NSMutableArray<NSString *> *liveAudioRows = [NSMutableArray array];
+    NSUInteger liveAudioCount = MIN((NSUInteger)8, _concertEnergyProfile.count);
+    for (NSUInteger i = 0; i < liveAudioCount; i++) {
+        NSUInteger sourceIndex = liveAudioCount > 1 ? i * (_concertEnergyProfile.count - 1) / (liveAudioCount - 1) : 0;
+        NSDictionary *sample = _concertEnergyProfile[sourceIndex];
+        [liveAudioRows addObject:[NSString stringWithFormat:@"%.0f:%.2f/%.2f/%.2f",
+            [sample[@"time"] doubleValue], [sample[@"energy"] doubleValue],
+            [sample[@"kick"] doubleValue], [sample[@"snare"] doubleValue]]];
+    }
+    NSString *liveAudioContext = liveAudioRows.count ? [liveAudioRows componentsJoinedByString:@","] : @"live audio contour accumulating";
     NSString *prompt = [NSString stringWithFormat:
-        @"Return ONLY compact minified JSON: {\"cues\":[...]}. You are continuing a live, continuous AI concert. Track=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f. Generate 4 completely NEW and visually distinct laser drawings for normalized track progress %.4f through %.4f ONLY, representing successive playback moments roughly %.1f seconds apart. Set their four start values evenly across that interval, including both endpoints. These timestamps are GLOBAL normalized track positions, not local segment positions. Every cue: start,section,movement,speed,hue,drawing:{paths:[A,B]}. Each path has exactly 4 normalized [x,y] points (-1..1). Create expressive flowing open curves; crossing and overlap are allowed when artistically useful. Never repeat or recolor an earlier motif. Match the song's current section and energy; do not invent lyrics. movement=rotate|sweep|pulse|rock|orbit|breathe; speed=0.45..1.5; hue=0..1. No prose or markdown.",
-        title, artist, album, state.duration, bpm, batchStart, batchEnd, cueInterval];
+        @"Return ONLY compact minified JSON: {\"cues\":[...]}. You are continuing a live, continuous AI concert. Track=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; recent audio energy/kick/snare contour=%@. Generate 4 completely NEW and visually distinct laser drawings for normalized track progress %.4f through %.4f ONLY, representing successive playback moments roughly %.1f seconds apart. Set their four start values evenly across that interval, including both endpoints. These timestamps are GLOBAL normalized track positions, not local segment positions. Every cue: start,section,movement,speed,hue,drawing:{paths:[A,B]}. Each path has exactly 4 normalized [x,y] points (-1..1). Create expressive flowing open curves; crossing and overlap are allowed when artistically useful. Never repeat or recolor an earlier motif. Match the song's current section and energy; do not invent lyrics. movement=rotate|sweep|pulse|rock|orbit|breathe; speed=0.45..1.5; hue=0..1. No prose or markdown.",
+        title, artist, album, state.duration, bpm, liveAudioContext, batchStart, batchEnd, cueInterval];
 
     _concertLastGenerationStatus = @"RUNNING · CONTINUOUS DRAWING BATCH";
     _concertGenerationAttempts++;
     _concertGenerationStartedAt = CACurrentMediaTime();
     _concertLastResponseLength = 0;
     __weak SGRVisualiserView *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(60.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SGRVisualiserView *view = weakSelf;
+        if (view && generation == view->_concertPlanGeneration && view->_concertBatchPending) {
+            view->_concertLastGenerationStatus = @"SLOW_INFERENCE: rolling NOVA batch exceeded 60s";
+            [view updateConcertStatusLabel];
+        }
+    });
     [[SGNOVAConcertEngine sharedEngine] generatePrompt:prompt maxTokens:384 completion:
      ^(NSString *generated, NSTimeInterval elapsed, NSUInteger requestID) {
         SGRVisualiserView *view = weakSelf;
@@ -2299,9 +2316,13 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         (unsigned long)currentPaths.count,
         _laserBeamShape.path ? @"PRESENT" : @"MISSING",
         _laserBeamShape.path ? NSStringFromCGRect(CGPathGetBoundingBox(_laserBeamShape.path)) : @"(null)"]];
-    [lines addObject:[NSString stringWithFormat:@"NOVA model loaded=%@ engineReady=%@ status=%@ progress=%.2f",
+    SGNOVAConcertEngine *concertEngine = [SGNOVAConcertEngine sharedEngine];
+    [lines addObject:[NSString stringWithFormat:@"NOVA model loaded=%@ engineReady=%@ workerGenerating=%@ workerCompleted=%lu workerFailed=%lu status=%@ progress=%.2f",
         SGNOVAEngineIsModelLoaded() ? @"YES" : @"NO",
         SGNOVAEngineIsReady() ? @"YES" : @"NO",
+        concertEngine.generating ? @"YES" : @"NO",
+        (unsigned long)concertEngine.completedRequests,
+        (unsigned long)concertEngine.failedRequests,
         SGNOVAStatus() ?: @"Unknown", SGNOVADownloadProgress()]];
     NSTimeInterval generationElapsed = _concertPlanPending && _concertGenerationStartedAt > 0
         ? CACurrentMediaTime() - _concertGenerationStartedAt : _concertLastGenerationDuration;
