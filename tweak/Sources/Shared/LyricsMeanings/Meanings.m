@@ -14,6 +14,7 @@ static const double kLeastShared = 0.75;
 @end
 
 NSNotificationName const SGLyricsMeaningMarkersDidChangeNotification = @"spotifyglass.lyricsMeaningMarkersDidChange";
+NSNotificationName const SGLyricsMeaningsDidChangeNotification = @"spotifyglass.lyricsMeaningsDidChange";
 
 BOOL SGLyricsMeaningMarkersShown(void) {
     return SGFlag(SGKeyLyricsMeaningMarkers, YES);
@@ -28,6 +29,9 @@ SGModRow *SGLyricsMeaningsRow(void) {
     SGModRow *row = SGChoiceRow(@"Line meanings", nil, SGKeyLyricsMeanings,
                                 @[@"Off", @"From the artist", @"Artist and editors", @"Everyone"], SGLyricsMeaningsAll);
     row.choiceFooter = @"Explanations from Genius. Tap the bubble after a line, or hold the line.";
+    row.changed = ^(NSInteger index) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsMeaningsDidChangeNotification object:nil];
+    };
     return row;
 }
 

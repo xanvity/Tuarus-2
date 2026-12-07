@@ -5,6 +5,7 @@
 #define SGKeyLyricsMeanings @"spotifyglass.lyricsMeanings"
 #define SGKeyLyricsMeaningMarkers @"spotifyglass.lyricsMeanings.markers"
 extern NSNotificationName const SGLyricsMeaningMarkersDidChangeNotification;
+extern NSNotificationName const SGLyricsMeaningsDidChangeNotification;
 
 typedef NS_ENUM(NSInteger, SGLyricsMeaningsLevel) {
     SGLyricsMeaningsOff = 0,

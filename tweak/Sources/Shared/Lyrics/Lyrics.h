@@ -13,6 +13,8 @@ SGModRow *SGLyricsDelayRow(void);
 // Shows a line in another alphabet again in Latin letters (Romanise.m), under the lyrics.
 #define SGKeyLyricsRomanised @"spotifyglass.lyricsRomanised"
 extern NSNotificationName const SGLyricsRomanisedDidChangeNotification;
+// Posted when live lyrics display options (word timing or source credit) change.
+extern NSNotificationName const SGLyricsDisplayOptionsDidChangeNotification;
 NSString *SGLyricsRomanised(NSString *text, BOOL japanese);   // nil where there is nothing to read
 BOOL SGLyricsLooksJapanese(NSArray<SGKaraokeLine *> *lines);
 

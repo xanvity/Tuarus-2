@@ -6,6 +6,9 @@
 #import "Shared/LockScreenLyrics/LockScreenLyrics.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Shared/LyricsSources/LyricsSources.h"
+#import "Shared/LyricsTranslation/LyricsTranslation.h"
+
+NSNotificationName const SGLyricsDisplayOptionsDidChangeNotification = @"spotifyglass.lyrics.displayOptionsDidChange";
 
 SGModSection *SGLyricsSourcesSection(BOOL namingSource) {
     SGModRow *sources = SGPageRow(@"Sources", ^UIViewController *{ return SGLyricsSourcesPage(); });
@@ -24,7 +27,13 @@ SGModSection *SGLyricsSourcesSection(BOOL namingSource) {
     NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithObjects:sources, imported,
         SGSwitchRow(@"Lyrics for every track", @"Even where Spotify has none", SGKeyLyricsAllTracks), nil];
     [rows addObject:SGSpicyLyricsKeyRow()];
-    if (namingSource) [rows addObject:SGOptionRow(@"Show source", nil, SGKeyLyricsCredit)];
+    if (namingSource) {
+        SGModRow *credit = SGOptionRow(@"Show source", nil, SGKeyLyricsCredit);
+        credit.changed = ^(BOOL on) {
+            [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsDisplayOptionsDidChangeNotification object:nil];
+        };
+        [rows addObject:credit];
+    }
     if (SGEeveeLyricsOn()) {
         [rows addObject:SGOptionRow(@"Use these sources anyway", @"Only if EeveeSpotify's lyrics are really off", SGKeyLyricsBesideEevee)];
         return SGNotedSection(@"Sources", rows, @"EeveeSpotify's lyrics are on, so it answers Spotify's lyrics and these sources stay "
@@ -43,12 +52,19 @@ SGModRow *SGLockScreenLyricsRow(void) {
 SGModRow *SGLyricsTranslationLanguageRow(void) {
     SGModRow *row = SGChoiceRow(@"Translation language", nil, SGKeyLyricsTranslationLanguage, SGLyricsTranslationLanguageNames(), 0);
     row.choiceFooter = @"Used when the lyrics come with translations. Any shows the first.";
+    row.changed = ^(NSInteger index) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
+    };
     return row;
 }
 
 // Only the redesign's lyrics view sweeps words.
 SGModRow *SGLyricsWordTimingRow(void) {
-    return SGOptionRow(@"Simulate word timing", nil, SGKeyLyricsSimulateWords);
+    SGModRow *row = SGOptionRow(@"Simulate word timing", nil, SGKeyLyricsSimulateWords);
+    row.changed = ^(BOOL on) {
+        [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsDisplayOptionsDidChangeNotification object:nil];
+    };
+    return row;
 }
 
 // Only the redesign's lyrics view draws it, and every one there is redrawn as the switch flips.

@@ -1215,6 +1215,8 @@ typedef struct {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(playerTransitionChanged:) name:SGPlayerTransitionNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(playerTransitionChanged:) name:SGPlayerTransitionEndedNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(restyle) name:SGRLyricsTextDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(displayOptionsChanged) name:SGLyricsDisplayOptionsDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(meaningsChanged) name:SGLyricsMeaningsDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lookChanged) name:SGRLyricsLookDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(rebuild) name:SGLyricsRomanisedDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(translationsChanged) name:SGLyricsTranslationsDidChangeNotification object:nil];
@@ -1268,6 +1270,21 @@ typedef struct {
     _sightArrangement = NSUIntegerMax;
     if (_compact) [self restyle];
     else [self rebuild];   // size and spacing move every line, so the song is measured again
+}
+
+- (void)displayOptionsChanged {
+    BOOL crediting = SGFlag(SGKeyLyricsCredit, NO);
+    BOOL timing = SGFlag(SGKeyLyricsSimulateWords, NO);
+    BOOL timingChanged = timing != _sweepsEstimates;
+    _crediting = crediting;
+    _sweepsEstimates = timing;
+    if (!_sample && _lines) [self creditTo:crediting ? SGLyricsCreditFor(_track) : nil];
+    if (timingChanged) [self restyle];
+}
+
+- (void)meaningsChanged {
+    [self askMeanings];
+    [self meaningMarkersChanged];
 }
 
 - (void)meaningMarkersChanged {
@@ -2091,6 +2108,8 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
     }
 
     double now = [self clockMs];
+    // The delay belongs to real playback only; the settings preview keeps its own exact clock.
+    if (!_sample) now -= SGKaraokeDelayMs();
     NSInteger sung[kMostSung], focus, openBreak;
     NSUInteger count = [self sungAt:now into:sung focus:&focus openBreak:&openBreak];
     if (focus != _focus || openBreak != _openBreak || count != _sungCount || memcmp(sung, _sung, count * sizeof(NSInteger))) {
