@@ -74,7 +74,7 @@ static void SGNOVALoadModel(NSString *path) {
         // Player retries must not start overlapping llama.cpp model loads.
         if (SGNOVAModelLoadRunning) return;
         SGNOVAModelLoadRunning = YES;
-        SGNOVASetStatus(@"Loading AI model", 1.0);
+        SGNOVASetStatus(@"Loading model weights", 0.0);
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
             BOOL loaded = SGNOVAEngineLoadModelAtPath(path.fileSystemRepresentation);
             dispatch_async(SGNOVAManagerQueueGet(), ^{
