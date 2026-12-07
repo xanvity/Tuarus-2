@@ -16,7 +16,12 @@ static BOOL sg_pagesConform;
     self.tableView.sectionHeaderTopPadding = 0;
 }
 
-- (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {\n    [super tableView:table willDisplayCell:cell forRowAtIndexPath:indexPath];\n    SGApplyLiquidGlassToCell(cell);\n}\n\n- (NSString *)spt_pageIdentifier {
+- (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
+    [super tableView:table willDisplayCell:cell forRowAtIndexPath:indexPath];
+    SGApplyLiquidGlassToCell(cell);
+}
+
+- (NSString *)spt_pageIdentifier {
     return @"spotifyglass";
 }
 

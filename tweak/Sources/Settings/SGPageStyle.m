@@ -104,7 +104,27 @@ UIImage *SGTileImage(NSString *symbol) {
     return [tile imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
-static char kTaurusSettingsCellGlassKey;\n\nvoid SGApplyLiquidGlassToCell(UITableViewCell *cell) {\n    if (!cell) return;\n    UIView *background = cell.backgroundView;\n    if (!background) {\n        background = [[UIView alloc] initWithFrame:cell.bounds];\n        background.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;\n        background.userInteractionEnabled = NO;\n        cell.backgroundView = background;\n    }\n    background.backgroundColor = UIColor.clearColor;\n    UIVisualEffectView *glass = (UIVisualEffectView *)SGGlassFor(background, &kTaurusSettingsCellGlassKey);\n    glass.frame = background.bounds;\n    glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;\n    SGShapeGlass(glass, 16, NO);\n    cell.backgroundColor = UIColor.clearColor;\n    cell.contentView.backgroundColor = UIColor.clearColor;\n}\n\nconst CGFloat SGSectionHeaderHeight = 38;
+static char kTaurusSettingsCellGlassKey;
+
+void SGApplyLiquidGlassToCell(UITableViewCell *cell) {
+    if (!cell) return;
+    UIView *background = cell.backgroundView;
+    if (!background) {
+        background = [[UIView alloc] initWithFrame:cell.bounds];
+        background.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        background.userInteractionEnabled = NO;
+        cell.backgroundView = background;
+    }
+    background.backgroundColor = UIColor.clearColor;
+    UIVisualEffectView *glass = (UIVisualEffectView *)SGGlassFor(background, &kTaurusSettingsCellGlassKey);
+    glass.frame = background.bounds;
+    glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    SGShapeGlass(glass, 16, NO);
+    cell.backgroundColor = UIColor.clearColor;
+    cell.contentView.backgroundColor = UIColor.clearColor;
+}
+
+const CGFloat SGSectionHeaderHeight = 38;
 const CGFloat SGSectionGap = 20;
 
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName) {
@@ -123,7 +143,8 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
         content.imageToTextPadding = 14;
     }
     cell.contentConfiguration = content;
-    cell.backgroundColor = SGCardBackground();
+    cell.backgroundColor = UIColor.clearColor;
+    cell.contentView.backgroundColor = UIColor.clearColor;
     cell.accessoryView = nil;
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
 }

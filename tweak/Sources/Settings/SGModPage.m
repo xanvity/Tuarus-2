@@ -628,7 +628,8 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
     BOOL waiting = row.waitsOn && !SGFlag(row.waitsOn, NO);
     if (row.number) {
         SGModSliderCell *cell = [table dequeueReusableCellWithIdentifier:@"slider"] ?: [[SGModSliderCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"slider"];
-        cell.backgroundColor = SGCardBackground();
+        cell.backgroundColor = UIColor.clearColor;
+        cell.contentView.backgroundColor = UIColor.clearColor;
         [cell showRow:row];
         cell.userInteractionEnabled = !waiting;
         cell.alpha = waiting ? 0.4 : 1.0;
