@@ -304,7 +304,7 @@ static NSArray<NSDictionary *> *SGConcertFallbackPlan(NSString *uri, double dura
                      @"Verse", @"Build", @"Drop", @"Breakdown", @"Final Build",
                      @"Final Drop", @"Outro"];
         // All formations are supported by the current vector-path renderer.
-        formations = @[@"Wave"]; // Clean fallback while NOVA generates original song-specific drawings.
+        formations = @[@"Wave", @"Sweep", @"Infinity", @"Crown", @"Double Fan"]; // Varied local choreography while NOVA generates original song-specific drawings.
         movements = @[@"breathe", @"sweep", @"rotate", @"pulse", @"rock"];
     });
     NSUInteger seed = uri.length ? uri.hash : 0;
