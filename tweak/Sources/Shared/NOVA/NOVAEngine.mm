@@ -65,7 +65,10 @@ BOOL SGNOVAEngineLoadModelAtPath(const char *path) {
         // Keep the working set small enough for Spotify + Taurus on 4 GB iPhones.
         // The model is already memory-mapped; a 1024-token context and smaller batches
         // substantially reduce KV-cache and compute-buffer pressure during initialization.
-        contextParams.n_ctx = 1024;
+        // AI Concert needs room for the structured choreography response as well
+        // as the chat-template prompt. A 1024-token context could reject a valid
+        // request before inference began, producing responseChars=0 forever.
+        contextParams.n_ctx = 2048;
         contextParams.n_batch = 64;
         contextParams.n_ubatch = 32;
         contextParams.n_threads = 4;
@@ -96,15 +99,13 @@ NSString *SGNOVAEngineGenerate(NSString *prompt, NSInteger maxTokens) {
         const char *templateText = llama_model_chat_template(SGNOVAModel, nullptr);
         if (!vocab || !templateText) return;
 
-        const char *systemText =
-            "You are NOVA, a personal music DJ inside Spotify. Be natural, warm, confident, and concise. "
-            "Help with music discovery, moods, genres, artists, sequencing, and playlist ideas. "
-            "When asked for a playlist tracklist, obey the exact requested number and output format; "
-            "use real released songs and artist names, never invent tracks. When asked for recommendations, "
-            "explain briefly why each choice fits. Follow the user requested output format exactly. "
-            "Never add markdown or explanations unless the user requests them. "
-            "Never claim you can hear the user playback or know its actual musical sections unless audio analysis is explicitly provided. "
-            "Keep ordinary chat replies to a few sentences.";
+        // Structured concert requests use a short system instruction. The former
+        // general DJ prompt consumed a large part of the small on-device context
+        // before the actual drawing specification and lyrics were tokenized.
+        const BOOL concertDrawingRequest = [prompt containsString:@"drawing:{paths:"];
+        const char *systemText = concertDrawingRequest
+            ? "You are NOVA. Follow the user's JSON schema exactly. Output only valid JSON, with no markdown or commentary. Never invent lyrics."
+            : "You are NOVA, a music DJ in Spotify. Be concise and follow the requested format exactly. Recommend real released songs only. Do not claim to hear playback unless audio analysis is supplied. No markdown unless requested.";
 
         const char *userText = prompt.UTF8String;
         if (!userText) return;
