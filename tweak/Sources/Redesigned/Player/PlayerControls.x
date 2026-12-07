@@ -13,6 +13,7 @@ static CGFloat playGlyphSize(void) {
 static const NSTimeInterval kTapTrust = 0.6;
 
 static char kPreviousKey, kNextKey, kPlayKey, kGlyphKey, kTakeKey, kRemainingKey, kAddToKey, kShuffleKey, kRepeatKey;
+static char kSkipGlassKey, kPlayGlassKey, kShuffleGlassKey, kRepeatGlassKey;
 static __weak UIView *sg_playView;
 static __weak UIButton *sg_playButton;
 static CFTimeInterval sg_tappedUntil;
@@ -80,6 +81,8 @@ static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, N
         logMissing(identifier);
         return;
     }
+    CGFloat glassSide = MIN(SGRGlassCircleSize, MIN(content.bounds.size.width, content.bounds.size.height));
+    if (glassSide > 1) SGRGlassInside(content, &kSkipGlassKey, glassSide);
     static Class icon;
     if (!icon) icon = NSClassFromString(@"SPTEncoreIconView");
     SGRGlyphView *glyph = glyphFor(button, symbol, kSkipGlyphSize);
@@ -211,6 +214,9 @@ static void playGlyph(UIView *host) {
     }
     SGRSuppress(disc);
 
+    CGFloat glassSide = MIN(56.0, MIN(button.bounds.size.width, button.bounds.size.height));
+    if (glassSide > 1) SGRGlassInside(button, &kPlayGlassKey, glassSide);
+
     for (UIView *sub in play.subviews) {
         if (object_getClass(sub) != UIView.class) continue;
         for (UIView *image in sub.subviews) {
@@ -296,6 +302,16 @@ static void suppressToggleVisuals(UIView *root, SGRGlyphView *glyph) {
             SGRSuppress(child);
         }
     }
+}
+
+static void glassTransportControl(UIView *host, NSString *identifier, const void *findKey,
+                                   const void *glassKey, CGFloat maximumSide) {
+    UIView *control = SGRFindByIdentifier(host, identifier, findKey);
+    if (!control) return;
+    // Keep the glass behind Spotify's content subtree so its glyph stays crisp and its tap target is untouched.
+    UIView *surface = control.subviews.firstObject ?: control;
+    CGFloat side = MIN(maximumSide, MIN(surface.bounds.size.width, surface.bounds.size.height));
+    if (side > 1) SGRGlassInside(surface, glassKey, side);
 }
 
 static void appleMusicArrangeControls(UIView *host);
@@ -466,6 +482,8 @@ static void appleMusicArrangeControls(UIView *host) {
     if (!host) return;
     [SGRowIn(host) layoutIfNeeded];
     sg_controlsHost = host;
+    glassTransportControl(host, @"Components.UI.ShuffleButton", &kShuffleKey, &kShuffleGlassKey, 40);
+    glassTransportControl(host, @"Nowplaying-RepeatButton", &kRepeatKey, &kRepeatGlassKey, 40);
     skipGlyph(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, @"backward.fill");
     skipGlyph(host, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.fill");
     appleMusicToggleGlyph(host, @"Components.UI.ShuffleButton", &kShuffleKey, @"shuffle");
