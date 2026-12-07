@@ -33,6 +33,35 @@ static UIView *newShape(SGRGlassMode mode) {
     return shape;
 }
 
+// A restrained specular sweep gives custom UIKit glass controls a readable reflected edge.
+// UIGlassEffect supplies the live material/refraction; this layer adds only a fixed studio-light
+// catchlight, never a fake blur or an opaque white card.
+static char kReflectionLayerKey;
+static void applyReflectionFinish(UIView *shape, SGRGlassMode mode) {
+    if (mode != SGRGlassModeGlass || !@available(iOS 26.0, *)) return;
+    UIView *content = [shape isKindOfClass:UIVisualEffectView.class] ? ((UIVisualEffectView *)shape).contentView : shape;
+    CAGradientLayer *reflection = objc_getAssociatedObject(shape, &kReflectionLayerKey);
+    if (!reflection) {
+        reflection = [CAGradientLayer layer];
+        reflection.startPoint = CGPointMake(0.5, 0.0);
+        reflection.endPoint = CGPointMake(0.5, 1.0);
+        reflection.colors = @[
+            (id)[UIColor colorWithWhite:1 alpha:0.19].CGColor,
+            (id)[UIColor colorWithWhite:1 alpha:0.075].CGColor,
+            (id)[UIColor colorWithWhite:1 alpha:0.0].CGColor,
+            (id)[UIColor colorWithWhite:1 alpha:0.035].CGColor
+        ];
+        reflection.locations = @[@0.0, @0.12, @0.62, @1.0];
+        reflection.masksToBounds = YES;
+        objc_setAssociatedObject(shape, &kReflectionLayerKey, reflection, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [content.layer addSublayer:reflection];
+    }
+    reflection.frame = content.bounds;
+    reflection.cornerRadius = MIN(content.bounds.size.width, content.bounds.size.height) * 0.5;
+    shape.layer.borderWidth = 0.65;
+    shape.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+}
+
 #pragma mark - inside a control
 
 static char kInsideModeKey, kFilmKey;
@@ -90,6 +119,7 @@ static UIView *glassInside(UIView *control, const void *key, CGSize size, BOOL c
         SGShapeGlass(shape, MIN(size.width, size.height) / 2, capsule);
     }
     keepFilm(shape, prominent, mode);
+    applyReflectionFinish(shape, mode);
     CGPoint middle = CGPointMake(CGRectGetMidX(control.bounds), CGRectGetMidY(control.bounds));
     if (!CGPointEqualToPoint(shape.center, middle)) shape.center = middle;
     return shape;
@@ -131,6 +161,7 @@ UIView *SGRGlassBehind(UIView *control, const void *key, CGFloat side) {
     CGRect bounds = CGRectMake(0, 0, diameter, diameter);
     if (!CGRectEqualToRect(shape.bounds, bounds)) shape.bounds = bounds;
     SGShapeGlass(shape, diameter / 2, YES);
+    applyReflectionFinish(shape, mode);
     shape.center = CGPointMake(CGRectGetMidX(controlRect), CGRectGetMidY(controlRect));
     return shape;
 }
