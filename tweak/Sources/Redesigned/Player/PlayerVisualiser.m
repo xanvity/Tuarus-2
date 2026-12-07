@@ -265,7 +265,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
                 if (!isfinite(x) || !isfinite(y)) continue;
                 [points addObject:@[@(MIN(1.0, MAX(-1.0, x))), @(MIN(1.0, MAX(-1.0, y)))]];
             }
-            if (points.count >= 4 && !SGConcertStrokesOverlap(points, validatedPaths)) {
+            if (points.count >= 4) {
                 // Normalize every cue to six strokes with 32 vertices per stroke.
                 // Matching path topology lets Core Animation interpolate the actual drawings.
                 NSMutableArray *resampled = [NSMutableArray arrayWithCapacity:32];
