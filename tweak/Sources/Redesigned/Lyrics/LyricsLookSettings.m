@@ -50,7 +50,8 @@ static const CGFloat kChipHeight = 36, kChipGap = 8, kStripGap = 12, kStripPad =
 
 // Translucent cards, so the sheet reads as glass all through.
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
-    cell.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
+    #pragma unused(table)
+    SGApplyLiquidGlassToCell(cell);
 }
 
 - (void)lookChanged:(NSNotification *)note {
