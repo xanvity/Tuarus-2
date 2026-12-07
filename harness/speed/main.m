@@ -126,9 +126,21 @@ static void check(OSStatus status, const char *what) {
     double content = decoded / kRate;
     // The pitch from a second into the step on, once a unit switched in has played out its start.
     double pitch = frames > _settledPlayed && sg_outputRate > 0 ? (crossings - _settledCrossings) * sg_outputRate / (frames - _settledPlayed) : 0;
+    double drainedRate = (decoded - _lastDecoded) / kRate / (now - _lastAt);
     NSLog(@"[harness] %-28@ decoder drained %.2fx over the last %.1f s, then playing %.1f Hz; content %.2f s, state position %.2f s (off %+.0f ms), state speed %.2f",
-          what, (decoded - _lastDecoded) / kRate / (now - _lastAt), now - _lastAt, pitch, content, _state.position,
+          what, drainedRate, now - _lastAt, pitch, content, _state.position,
           (_state.position - content) * 1000, [_state playbackSpeed]);
+    // Full-chain regression: 2x must keep draining twice as fast without stalling,
+    // while pitch stays at 440 Hz unless the user explicitly enables pitch-following.
+    if ([what containsString:@"2.0x"]) {
+        double expectedPitch = [what containsString:@"follows"] ? 880.0 : 440.0;
+        if (fabs(drainedRate - 2.0) > 0.18 || fabs(pitch - expectedPitch) > 35.0) {
+            NSLog(@"[harness] FAIL 2.0x regression: drain %.2fx, pitch %.1f Hz (expected %.1f)",
+                  drainedRate, pitch, expectedPitch);
+            exit(2);
+        }
+        NSLog(@"[harness] PASS 2.0x regression: drain %.2fx, pitch %.1f Hz", drainedRate, pitch);
+    }
     _lastDecoded = decoded;
     _lastAt = now;
 }
@@ -173,6 +185,10 @@ static void check(OSStatus status, const char *what) {
         @[@18, @"0.75x, +3 st", @0.75, @3, @NO],
         @[@21, @"back to normal", @1, @0, @NO],
         @[@24, @"normal, unit out", @1, @0, @NO],
+        @[@27, @"2.0x, pitch held", @2, @0, @NO],
+        @[@30, @"2.0x, pitch follows", @2, @0, @YES],
+        @[@33, @"back to normal", @1, @0, @NO],
+        @[@36, @"normal, unit out", @1, @0, @NO],
     ];
     __block NSString *label = @"normal";
     for (NSArray *step in script) {
@@ -190,7 +206,7 @@ static void check(OSStatus status, const char *what) {
         // A report mid step, the way Spotify's player reports now and then.
         [self after:[step[0] doubleValue] + 1.5 do:^{ [self playerReports]; }];
     }
-    [self after:27 do:^{
+    [self after:39 do:^{
         [self report:label];
         exit(0);
     }];
