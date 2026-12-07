@@ -770,6 +770,9 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         view->_concertPlanRetryScheduled = NO;
         if (![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
         if (!SGNOVAEngineIsModelLoaded()) {
+            // Restart setup instead of polling a model that may have failed to load.
+            SGNOVAStartSetup();
+            view->_concertLastGenerationStatus = [NSString stringWithFormat:@"WAITING_FOR_MODEL: %@", SGNOVAStatus()];
             [view scheduleConcertPlanRetry];
             return;
         }
@@ -842,6 +845,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     if (!SGNOVAEngineIsModelLoaded()) {
         _concertPlanPending = NO;
+        SGNOVAStartSetup();
+        _concertLastGenerationStatus = [NSString stringWithFormat:@"WAITING_FOR_MODEL: %@", SGNOVAStatus()];
         [self scheduleConcertPlanRetry];
         return;
     }
@@ -1949,6 +1954,10 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         (unsigned long)currentPaths.count,
         _laserBeamShape.path ? @"PRESENT" : @"MISSING",
         _laserBeamShape.path ? NSStringFromCGRect(CGPathGetBoundingBox(_laserBeamShape.path)) : @"(null)"]];
+    [lines addObject:[NSString stringWithFormat:@"NOVA model loaded=%@ engineReady=%@ status=%@ progress=%.2f",
+        SGNOVAEngineIsModelLoaded() ? @"YES" : @"NO",
+        SGNOVAEngineIsReady() ? @"YES" : @"NO",
+        SGNOVAStatus() ?: @"Unknown", SGNOVADownloadProgress()]];
     [lines addObject:[NSString stringWithFormat:@"NOVA generation status=%@ responseChars=%lu parsedCues=%lu",
         _concertLastGenerationStatus ?: @"NOT_RUN",
         (unsigned long)_concertLastResponseLength, (unsigned long)_concertLastParsedCueCount]];
