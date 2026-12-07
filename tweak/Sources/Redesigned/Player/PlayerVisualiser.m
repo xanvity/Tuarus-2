@@ -257,6 +257,46 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
 }
 
 
+// Reliable local cue sheet restored from the previous NOVA concert pipeline.
+// It is only a safety net: a valid new NOVA drawing plan always replaces it.
+static NSArray<NSDictionary *> *SGConcertFallbackPlan(NSString *uri, double duration) {
+    if (duration <= 0 || !isfinite(duration)) return @[];
+    static NSArray<NSString *> *sections;
+    static NSArray<NSString *> *formations;
+    static NSArray<NSString *> *movements;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        sections = @[@"Intro", @"Verse", @"Pre-Chorus", @"Build", @"Drop",
+                     @"Verse", @"Build", @"Drop", @"Breakdown", @"Final Build",
+                     @"Final Drop", @"Outro"];
+        // All formations are supported by the current vector-path renderer.
+        formations = @[@"Tunnel", @"Prism", @"Fan", @"Orbit", @"Starburst",
+                       @"Double Fan", @"Crown", @"Diamond Grid", @"X Cross",
+                       @"Sweep", @"Wave", @"Infinity", @"Sunburst", @"Pyramid",
+                       @"Portal", @"Vortex", @"Crisscross", @"Comet",
+                       @"Beam Curtain", @"Cathedral"];
+        movements = @[@"breathe", @"sweep", @"rotate", @"pulse", @"rock"];
+    });
+    NSUInteger seed = uri.length ? uri.hash : 0;
+    NSMutableArray<NSDictionary *> *plan = [NSMutableArray arrayWithCapacity:sections.count];
+    for (NSUInteger i = 0; i < sections.count; i++) {
+        NSUInteger formationIndex = (seed + i * 7 + i * i * 3) % formations.count;
+        NSUInteger movementIndex = (seed + i) % movements.count;
+        double hue = fmod((double)(seed % 997) / 997.0 + i * 0.083, 1.0);
+        double speed = @[@0.72, @0.95, @1.25, @1.72, @0.62][i % 5].doubleValue;
+        [plan addObject:@{
+            @"start": @(i / (double)sections.count),
+            @"section": sections[i],
+            @"formation": formations[formationIndex],
+            @"movement": movements[movementIndex],
+            @"speed": @(speed),
+            @"hue": @(hue)
+        }];
+    }
+    return plan;
+}
+
+
 static uint64_t SGRLaserDoubleBits(double value) { uint64_t bits; memcpy(&bits, &value, sizeof(bits)); return bits; }
 static double SGRLaserDoubleFromBits(uint64_t bits) { double value; memcpy(&value, &bits, sizeof(value)); return value; }
 
@@ -816,10 +856,15 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     if (![_concertTimelineTrackURI isEqualToString:uri]) {
         _concertTimelineTrackURI = [uri copy];
-        _concertTimeline = nil;
+        // Keep a complete, immediately renderable show on screen while NOVA
+        // generates the new track's custom vector drawings.
+        _concertTimeline = SGConcertFallbackPlan(uri, state.duration);
         _concertCueIndex = NSNotFound;
         _concertPlanPending = NO;
         _concertPlanGeneration++;
+        _concertBeginStatus = @"LOCAL_BACKUP_ACTIVE";
+        [self applyConcertCueAtPosition:state.isPlaying ? state.position : state.positionAsOfTimestamp
+                               duration:state.duration];
     }
     if (_concertTimeline.count && [_concertTimelineTrackURI isEqualToString:uri] && _concertPlanPending) return;
     NSString *trackID = SGKaraokePlayingTrack();
@@ -934,8 +979,11 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
                 SGLog(@"AI Concert: NOVA generated %lu full-song cues for %@", (unsigned long)plan.count, title);
             } else {
                 view->_concertLastGenerationStatus = generated.length ? @"REJECTED_OR_TRUNCATED" : @"NO_RESPONSE";
-                view->_concertTimeline = nil;
-                SGLog(@"AI Concert: custom drawing plan rejected for %@ (response=%lu chars, parsed=%lu cues; empty, truncated, or invalid NOVA JSON); retrying without preset fallback", title, (unsigned long)generated.length, (unsigned long)plan.count);
+                // Do not leave the player blank when custom generation fails.
+                // Restore the proven local cue sheet and continue retrying NOVA.
+                view->_concertTimeline = SGConcertFallbackPlan(uri, duration);
+                view->_concertBeginStatus = @"LOCAL_BACKUP_ACTIVE_AFTER_NOVA_FAILURE";
+                SGLog(@"AI Concert: NOVA drawing plan unavailable for %@ (response=%lu chars, parsed=%lu cues); restored local concert choreography and scheduled retry", title, (unsigned long)generated.length, (unsigned long)plan.count);
                 [view scheduleConcertPlanRetry];
             }
             view->_concertCueIndex = NSNotFound;
