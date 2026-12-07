@@ -1836,7 +1836,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
 - (void)willMoveToWindow:(UIWindow *)newWindow {
     // Capture the live hierarchy before UIKit detaches the stage from its window.
     // The Settings diagnostics action may run only after this transition has finished.
-    if (!newWindow && self.window && [self isKindOfClass:SGRAIConcertStageView.class]) {
+    if (!newWindow && self.window && [self isKindOfClass:NSClassFromString(@"SGRAIConcertStageView")]) {
         NSString *snapshot = [self diagnosticReport];
         if (snapshot.length) {
             sg_lastAttachedConcertDiagnosticReport = [NSString stringWithFormat:@"%@\nSNAPSHOT: captured immediately before AI Concert stage left its UIWindow", snapshot];
