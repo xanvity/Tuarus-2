@@ -113,6 +113,11 @@ static NSString *SGInspectViewDescription(UIView *view) {
     [out appendFormat:@"\nSELECTED LAYER PROPERTIES\n%@\n", SGInspectLayerDescription(view.layer)];
     [out appendString:@"\nRECURSIVE LAYER TREE\n"];
     SGInspectAppendLayerTree(view.layer, 0, out);
+    NSString *concertPipeline = SGRPlayerVisualiserDiagnostics();
+    if (concertPipeline.length) {
+        [out appendString:@"\n\n===== LIVE AI CONCERT / NOVA PIPELINE =====\n"];
+        [out appendString:concertPipeline];
+    }
     [out appendString:@"\nReview visible text before sharing this report."];
     return out;
 }

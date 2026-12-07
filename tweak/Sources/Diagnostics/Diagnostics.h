@@ -7,3 +7,5 @@ NSString *SGScreenTree(void);
 void SGDumpScreen(NSString *reason);
 
 void SGInspectElementPresent(void);
+
+NSString *SGRPlayerVisualiserDiagnostics(void);
