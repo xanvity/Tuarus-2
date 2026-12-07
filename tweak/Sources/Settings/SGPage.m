@@ -20,6 +20,13 @@ static BOOL sg_pagesConform;
     return @"spotifyglass";
 }
 
+ // Keep Taurus feature pages inside Spotify's native Liquid Glass navigation layer on iOS 26+.
+ // The page-transition hook otherwise honors Spotify pages that request a hidden navigation bar.
+- (BOOL)prefersLiquidGlassNavigationBar {
+    if (@available(iOS 26.0, *)) return YES;
+    return NO;
+}
+
 - (NSURL *)spt_pageURI {
     return [NSURL URLWithString:@"spotify:internal:spotifyglass"];
 }
