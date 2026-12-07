@@ -308,10 +308,10 @@ static void glassTransportControl(UIView *host, NSString *identifier, const void
                                    const void *glassKey, CGFloat maximumSide) {
     UIView *control = SGRFindByIdentifier(host, identifier, findKey);
     if (!control) return;
-    // Keep the glass behind Spotify's content subtree so its glyph stays crisp and its tap target is untouched.
-    UIView *surface = control.subviews.firstObject ?: control;
-    CGFloat side = MIN(maximumSide, MIN(surface.bounds.size.width, surface.bounds.size.height));
-    if (side > 1) SGRGlassInside(surface, glassKey, side);
+    // Insert the material into the real control after any glyph replacement has completed.
+    // SGRGlassInside keeps it behind the control's content without changing hit testing.
+    CGFloat side = MIN(maximumSide, MIN(control.bounds.size.width, control.bounds.size.height));
+    if (side > 1) SGRGlassInside(control, glassKey, side);
 }
 
 static void appleMusicArrangeControls(UIView *host);
@@ -482,12 +482,12 @@ static void appleMusicArrangeControls(UIView *host) {
     if (!host) return;
     [SGRowIn(host) layoutIfNeeded];
     sg_controlsHost = host;
-    glassTransportControl(host, @"Components.UI.ShuffleButton", &kShuffleKey, &kShuffleGlassKey, 40);
-    glassTransportControl(host, @"Nowplaying-RepeatButton", &kRepeatKey, &kRepeatGlassKey, 40);
     skipGlyph(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, @"backward.fill");
     skipGlyph(host, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.fill");
     appleMusicToggleGlyph(host, @"Components.UI.ShuffleButton", &kShuffleKey, @"shuffle");
     appleMusicToggleGlyph(host, @"Nowplaying-RepeatButton", &kRepeatKey, @"repeat");
+    glassTransportControl(host, @"Components.UI.ShuffleButton", &kShuffleKey, &kShuffleGlassKey, 40);
+    glassTransportControl(host, @"Nowplaying-RepeatButton", &kRepeatKey, &kRepeatGlassKey, 40);
     playGlyph(host);
     appleMusicArrangeControls(host);
     refreshAppleMusicToggleState(host);
