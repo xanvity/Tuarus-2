@@ -876,7 +876,6 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _concertLastGenerationStatus = @"RUNNING";
     _concertLastResponseLength = 0;
     _concertLastParsedCueCount = 0;
-    _concertPromptCharacters = prompt.length;
     _concertGenerationStartedAt = CACurrentMediaTime();
     _concertLastGenerationDuration = 0;
     NSUInteger generation = ++_concertPlanGeneration;
@@ -903,6 +902,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     NSString *profileText = profileRows.count ? [profileRows componentsJoinedByString:@","] : @"none";
     NSString *prompt = [NSString stringWithFormat:
         @"Return ONLY minified JSON: {\"cues\":[...]}. Song=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; audio samples=%@; timed lyrics=%@. Create exactly 6 original song-specific laser-art cues at starts spanning 0.00 to 0.98. Each cue must have start, section, movement, speed, hue, and drawing:{paths:[stroke1,stroke2]}. Each of the 2 strokes must be exactly 5 [x,y] pairs; coordinates -1..1. Use concise numeric values and no whitespace. Make each drawing distinct, recognizable line-art inspired by the music; lyrics are optional and must never be invented. No presets, generic geometric shapes, markdown, or explanation. Movements rotate/sweep/pulse/rock/orbit/breathe; speed 0.45-2.2; hue 0-1.", title, artist, album, duration, bpm, profileText, lyricsContext];
+    _concertPromptCharacters = prompt.length;
     __weak SGRVisualiserView *weakSelf = self;
     // Surface slow local inference instead of leaving the diagnostic stuck at
     // RUNNING with no explanation. This watchdog does not launch a second request
@@ -2060,8 +2060,35 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     SGLog(@"AI Concert stage didMoveToWindow: revalidated layout and NOVA plan");
 }
 - (void)willMoveToWindow:(UIWindow *)newWindow {
-    if (!newWindow && self.window) [self recordConcertStageDetach];
+    BOOL leavingLiveWindow = !newWindow && self.window != nil;
+    if (leavingLiveWindow) [self recordConcertStageDetach];
     [super willMoveToWindow:newWindow];
+    if (leavingLiveWindow) {
+        // Spotify replaces its artwork field during player transitions. Keep the
+        // stage instance alive and reattach it to the replacement field once the
+        // transition settles; never allocate a second renderer for this retry.
+        __weak SGRAIConcertStageView *weakStage = self;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.30 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            SGRAIConcertStageView *stage = weakStage;
+            if (!stage || stage.window ||
+                ![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
+            SGRArtworkField *field = SGRPlayerField();
+            if (!field) return;
+            if (stage.superview != field) [field addSubview:stage];
+            else if (field.subviews.lastObject != stage) [field bringSubviewToFront:stage];
+            CGSize size = field.bounds.size;
+            CGFloat screen = field.window.bounds.size.height ?: size.height;
+            stage.frame = CGRectMake(0, 0, size.width,
+                                     MAX(size.height, screen) + field.bleed.bottom);
+            stage.baseline = screen;
+            stage.screenHeight = screen;
+            [stage setNeedsLayout];
+            [stage layoutIfNeeded];
+            [stage beginConcertPlanForCurrentTrack];
+            SGLog(@"AI Concert stage lifecycle recovery: reattached retained stage to current artwork field");
+        });
+    }
 }
 - (void)removeFromSuperview {
     NSArray *stack = NSThread.callStackSymbols;
