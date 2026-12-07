@@ -16,6 +16,8 @@ static SPTPlayerState *sg_playerState;
 static NSString *sg_stateKey;
 static __weak id sg_activePlayer;
 static BOOL sg_platformReported = NO;
+static NSString *sg_lastStateSource = @"No state received";
+static CFTimeInterval sg_lastStateReportTime = 0;
 
 static void capturePlayer(id candidate) {
     if (!candidate || candidate == NSNull.null) return;
@@ -41,6 +43,12 @@ void SGAddPlayerStateObserver(id observer) {
 
 SPTPlayerState *SGPlayerState(void) {
     return sg_playerState;
+}
+
+NSString *SGPlayerStateSourceDiagnostics(void) {
+    SPTPlayerState *state = sg_playerState;
+    return [NSString stringWithFormat:@"source=%@ age=%.2fs object=%p", sg_lastStateSource ?: @"unknown",
+            sg_lastStateReportTime > 0 ? MAX(0, CACurrentMediaTime() - sg_lastStateReportTime) : -1.0, state];
 }
 
 static NSString *safeTrackUID(id track) {
@@ -161,6 +169,8 @@ static void report(id state, BOOL platform) {
 
     dispatch_block_t apply = ^{
         SPTPlayerState *typed = (SPTPlayerState *)state;
+        sg_lastStateSource = platform ? @"Spotify platform stateDidChange:" : @"SPTEsperantoPlayer observer";
+        sg_lastStateReportTime = CACurrentMediaTime();
         BOOL hasTrack = SGURIString(typed.track.URI).length > 0;
 
         if (platform) {
