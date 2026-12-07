@@ -194,7 +194,7 @@ static NSString *SGConcertRepairPlanJSON(NSString *raw) {
     }
     // llama.cpp can stop at its token budget after emitting all cue objects but
     // before the final array/root delimiters. Recover only fully closed cues.
-    if (lastCompleteCueEnd != NSNotFound && objectDepth == 1 && arrayDepth == 1) {
+    if (lastCompleteCueEnd != NSNotFound) {
         return [[candidate substringToIndex:lastCompleteCueEnd + 1] stringByAppendingString:@"]}"];
     }
     return nil;
@@ -207,7 +207,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
     NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
     NSDictionary *root = data ? [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:nil] : nil;
     NSArray *input = [root isKindOfClass:NSDictionary.class] && [root[@"cues"] isKindOfClass:NSArray.class] ? root[@"cues"] : nil;
-    if (input.count < 4) return nil;
+    if (input.count == 0) return nil;
     NSMutableArray *cues = [NSMutableArray array];
     for (id item in input) {
         if (![item isKindOfClass:NSDictionary.class]) continue;
@@ -248,7 +248,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
             }
         }
         // Never pad missing strokes with zero-length paths at the artwork center.
-        NSDictionary *validatedDrawing = validatedPaths.count == 2 ? @{@"paths": validatedPaths} : nil;
+        NSDictionary *validatedDrawing = validatedPaths.count > 0 ? @{@"paths": validatedPaths} : nil;
         BOOL hasCustomDrawing = validatedDrawing != nil;
         if (!isfinite(start) || start < 0 || start >= 1 || !hasCustomDrawing) continue;
         formation = @"Custom";
@@ -268,7 +268,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
     [cues sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
         return [a[@"start"] compare:b[@"start"]];
     }];
-    if (cues.count < 4) return nil;
+    if (cues.count == 0) return nil;
     // Do not require a verse/build/drop/breakdown template: ambient, classical,
     // instrumental, short-form and unusual song structures must keep their own shape.
     NSMutableArray *complete = [NSMutableArray array];
@@ -278,7 +278,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
     }
     // Each response is one segment in a rolling show. Do not inject an intro
     // cue at zero into later segments: their timestamps are global track progress.
-    return complete.count >= 4 ? complete : nil;
+    return complete.count ? complete : nil;
 }
 
 
@@ -907,17 +907,19 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *lyricsContext = lyricRows.count ? [lyricRows componentsJoinedByString:@" | "] : @"No lyrics currently available; do not invent words or claim lyric-specific imagery.";
     NSString *lyricsFingerprint = [NSString stringWithFormat:@"%lu", (unsigned long)lyricsContext.hash];
-    NSString *cacheKey = [NSString stringWithFormat:@"spotifyglass.taurus.aiConcert.plan.v7.%@.%@", uri, lyricsFingerprint];
+    NSString *cacheKey = [NSString stringWithFormat:@"spotifyglass.taurus.aiConcert.plan.v8.%@.%@", uri, lyricsFingerprint];
     NSString *profileKey = [@"spotifyglass.taurus.aiConcert.profile." stringByAppendingString:uri];
     NSString *profileUsedKey = [@"spotifyglass.taurus.aiConcert.profileUsed." stringByAppendingString:uri];
     NSArray<NSDictionary *> *audioProfile = [NSUserDefaults.standardUserDefaults arrayForKey:profileKey];
     BOOL needsProfilePlan = audioProfile.count >= 8 && ![NSUserDefaults.standardUserDefaults boolForKey:profileUsedKey];
     NSString *cached = [NSUserDefaults.standardUserDefaults stringForKey:cacheKey];
     NSArray *cachedPlan = !needsProfilePlan && cached.length ? SGConcertParsePlan(cached, state.duration) : nil;
-    if (cachedPlan.count >= 4 && _concertNextBatchStart <= 0.0001) {
+    if (cachedPlan.count > 0 && _concertNextBatchStart <= 0.0001) {
         _concertBeginStatus = @"USING_CACHED_PLAN";
         _concertTimeline = cachedPlan;
-        _concertNextBatchStart = MIN(1.0, 8.0 * MIN(3.5, MAX(0.5, state.duration / 10.0)) / MAX(1.0, state.duration));
+        double cachedLastStart = [cachedPlan.lastObject[@"start"] doubleValue];
+        double cachedInterval = MIN(3.5, MAX(0.5, state.duration / 10.0));
+        _concertNextBatchStart = MIN(1.0, MAX(cachedInterval / MAX(1.0, state.duration), cachedLastStart + cachedInterval / MAX(1.0, state.duration)));
         _concertPlanPending = NO;
         [self applyConcertCueAtPosition:state.isPlaying ? state.position : state.positionAsOfTimestamp duration:state.duration];
         [self requestNextConcertDrawingBatch];
@@ -978,7 +980,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             [view updateConcertStatusLabel];
         }
     });
-    [[SGNOVAConcertEngine sharedEngine] generatePrompt:prompt maxTokens:384 completion:
+    [[SGNOVAConcertEngine sharedEngine] generatePrompt:prompt maxTokens:768 completion:
      ^(NSString *generated, NSTimeInterval elapsed, NSUInteger requestID) {
         SGRVisualiserView *view = weakSelf;
         if (!view || generation != view->_concertPlanGeneration ||
@@ -990,10 +992,11 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         view->_concertBeginStatus = [NSString stringWithFormat:@"GENERATION_RETURNED: %@", generated.length ? @"response received" : @"empty response"];
         view->_concertLastResponseLength = generated.length;
         view->_concertLastParsedCueCount = plan.count;
-        if (plan.count >= 4) {
+        if (plan.count > 0) {
             view->_concertLastGenerationStatus = @"ACCEPTED";
             view->_concertTimeline = plan;
-            view->_concertNextBatchStart = MIN(1.0, 4.0 * concertCueInterval / MAX(1.0, duration));
+            double latestOpeningStart = [plan.lastObject[@"start"] doubleValue];
+            view->_concertNextBatchStart = MIN(1.0, MAX(concertCueInterval / MAX(1.0, duration), latestOpeningStart + concertCueInterval / MAX(1.0, duration)));
             [NSUserDefaults.standardUserDefaults setObject:generated forKey:cacheKey];
             if (audioProfile.count >= 8) [NSUserDefaults.standardUserDefaults setBool:YES forKey:profileUsedKey];
             SGLog(@"AI Concert: NOVA generated opening segment (%lu cues); rolling generation continues for %@", (unsigned long)plan.count, title);
@@ -1081,7 +1084,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             [view updateConcertStatusLabel];
         }
     });
-    [[SGNOVAConcertEngine sharedEngine] generatePrompt:prompt maxTokens:384 completion:
+    [[SGNOVAConcertEngine sharedEngine] generatePrompt:prompt maxTokens:768 completion:
      ^(NSString *generated, NSTimeInterval elapsed, NSUInteger requestID) {
         SGRVisualiserView *view = weakSelf;
         if (!view || generation != view->_concertPlanGeneration ||
@@ -1095,6 +1098,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         view->_concertLastParsedCueCount = batch.count;
         NSMutableArray *merged = [view->_concertTimeline mutableCopy] ?: [NSMutableArray array];
         NSUInteger appended = 0;
+        double latestAppendedStart = batchStart;
         for (NSDictionary *cue in batch) {
             double start = [cue[@"start"] doubleValue];
             if (start + 0.0001 < batchStart || start > batchEnd + 0.0001) continue;
@@ -1102,14 +1106,14 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             for (NSDictionary *existing in merged) {
                 if (fabs([existing[@"start"] doubleValue] - start) < 0.001) { duplicate = YES; break; }
             }
-            if (!duplicate) { [merged addObject:cue]; appended++; }
+            if (!duplicate) { [merged addObject:cue]; appended++; latestAppendedStart = MAX(latestAppendedStart, start); }
         }
-        if (appended >= 3) {
+        if (appended > 0) {
             [merged sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
                 return [a[@"start"] compare:b[@"start"]];
             }];
             view->_concertTimeline = merged;
-            view->_concertNextBatchStart = batchEnd >= 0.998 ? 1.0 : MIN(1.0, batchEnd + cueInterval / MAX(1.0, trackDuration));
+            view->_concertNextBatchStart = latestAppendedStart + 0.0001 >= 0.998 ? 1.0 : MIN(1.0, MAX(batchStart + cueInterval / MAX(1.0, trackDuration), latestAppendedStart + cueInterval / MAX(1.0, trackDuration)));
             view->_concertLastParsedCueCount = view->_concertTimeline.count;
             view->_concertLastGenerationStatus = @"ACCEPTED · CONTINUOUS";
             view->_concertCueIndex = NSNotFound;
@@ -1191,7 +1195,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     NSDictionary *cue = (_concertCueIndex < _concertTimeline.count) ? _concertTimeline[_concertCueIndex] : nil;
     NSDictionary *drawing = [cue[@"drawing"] isKindOfClass:NSDictionary.class] ? cue[@"drawing"] : nil;
     NSArray *paths = [drawing[@"paths"] isKindOfClass:NSArray.class] ? drawing[@"paths"] : nil;
-    BOOL currentCueHasAIArtwork = [_concertPattern isEqualToString:@"Custom"] && paths.count == 2;
+    BOOL currentCueHasAIArtwork = [_concertPattern isEqualToString:@"Custom"] && paths.count > 0;
     BOOL acceptedPlan = [_concertLastGenerationStatus containsString:@"ACCEPTED"] ||
                         [_concertBeginStatus isEqualToString:@"USING_CACHED_PLAN"];
     NSString *status = nil;
