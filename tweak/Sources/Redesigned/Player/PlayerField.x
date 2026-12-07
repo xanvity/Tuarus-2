@@ -22,6 +22,7 @@
 #import "Settings/SGModPage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Player.h"
+#import "Shared/PlayerEffects/PlayerEffects.h"
 
 // Past the plane's edges: above for the pull that dismisses the player, below for the bounce at the end
 // of the cards.
@@ -158,6 +159,7 @@ static SGRArtworkField *fieldIn(UIView *plane) {
     if (!CGRectEqualToRect(field.frame, plane.bounds)) field.frame = plane.bounds;
     SGRPlayerMotionFieldLaidOut();
     SGRPlayerVisualiserUpdate();
+    SGRPlayerEffectsUpdate();
 }
 
 - (void)backgroundViewModel:(id)model didChangeColor:(id)color playerState:(id)state {

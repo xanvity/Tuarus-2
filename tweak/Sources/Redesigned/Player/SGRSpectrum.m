@@ -14,6 +14,7 @@ static FFTSetup sg_setup;
 static float sg_window[kSize];
 static atomic_bool sg_prepared;
 static atomic_bool sg_enabled;
+static atomic_uint sg_externalReaders;
 
 // The render thread's own.
 static float sg_ring[kSize], sg_windowed[kSize], sg_real[kHalf], sg_imag[kHalf], sg_power[kHalf];
@@ -106,9 +107,19 @@ void SGRSpectrumSetEnabled(bool enabled) {
     atomic_store_explicit(&sg_enabled, enabled, memory_order_release);
 }
 
+void SGRSpectrumAcquire(void) {
+    atomic_fetch_add_explicit(&sg_externalReaders, 1, memory_order_acq_rel);
+}
+
+void SGRSpectrumRelease(void) {
+    unsigned int current = atomic_load_explicit(&sg_externalReaders, memory_order_acquire);
+    while (current && !atomic_compare_exchange_weak_explicit(&sg_externalReaders, &current, current - 1,
+           memory_order_acq_rel, memory_order_acquire)) {}
+}
+
 void SGRSpectrumFeedAudioBufferList(const AudioBufferList *data, uint32_t frames,
                                     const AudioStreamBasicDescription *format) {
-    if (!atomic_load_explicit(&sg_enabled, memory_order_acquire) || !data || !frames || !format) return;
+    if ((!atomic_load_explicit(&sg_enabled, memory_order_acquire) && !atomic_load_explicit(&sg_externalReaders, memory_order_acquire)) || !data || !frames || !format) return;
     if (format->mFormatID != kAudioFormatLinearPCM ||
         !(format->mFormatFlags & kAudioFormatFlagIsFloat) ||
         format->mBitsPerChannel != 32 || format->mChannelsPerFrame < 1 ||

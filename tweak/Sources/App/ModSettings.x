@@ -33,6 +33,7 @@
 #import "Redesigned/Playlist/PlaylistMotion.h"
 #import "Shared/AirPlay/AirPlay.h"
 #import "Shared/NOVA/NOVA.h"
+#import "Shared/PlayerEffects/PlayerEffects.h"
 #import "Shared/TaurusIntro/TaurusOnboarding.h"
 
 static const CGFloat kRowHeight = 56;
@@ -676,6 +677,10 @@ static UIViewController *modSettingsPage(void) {
     audioEffects.value = ^NSString *{ return SGDSPSummary(); };
 
     SGModRow *nova = coloredPageRow(@"NOVA AI DJ", @"sparkles", purple, ^UIViewController *{ return SGNOVAPage(); });
+
+    SGModRow *playerEffects = coloredPageRow(@"Player Effects", @"sparkles.rectangle.stack", [UIColor colorWithRed:0.20 green:0.55 blue:0.95 alpha:1], ^UIViewController *{ return SGPlayerEffectsSettingsPage(); });
+    playerEffects.value = ^NSString *{ return SGPlayerEffectsSummary(); };
+    playerEffects.refreshOn = SGPlayerEffectsDidChangeNotification;
     nova.value = ^NSString *{ return SGNOVASummary(); };
 
     SGModRow *autoMix = coloredPageRow(@"AutoMix", @"waveform.path", magenta, ^UIViewController *{ return SGAutoMixSettingsPage(); });
@@ -727,6 +732,7 @@ static UIViewController *modSettingsPage(void) {
         downloads,
         audioEffects,
         nova,
+        playerEffects,
         autoMix,
         gameMode,
         titleColor,

@@ -27,5 +27,8 @@ uint64_t SGRSpectrumRead(float levels[SGRSpectrumBands]);
 
 // Enables the render-thread analyzer only while a visualizer is actively reading.
 void SGRSpectrumSetEnabled(bool enabled);
+// Independent clients acquire/release the shared analyzer without disabling one another.
+void SGRSpectrumAcquire(void);
+void SGRSpectrumRelease(void);
 // Feeds post-processing output from the audio pipeline. Supports mono/stereo float PCM.
 void SGRSpectrumFeedAudioBufferList(const AudioBufferList *data, uint32_t frames, const AudioStreamBasicDescription *format);
