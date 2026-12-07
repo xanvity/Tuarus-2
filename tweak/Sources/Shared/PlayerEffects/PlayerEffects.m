@@ -288,6 +288,12 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
 static SGPlayerEffectsStage *sg_playerEffectsRetainedStage;
 
 void SGRPlayerEffectsUpdate(void) {
+    static dispatch_once_t observerOnce;
+    dispatch_once(&observerOnce, ^{
+        [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerEffectsDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            SGRPlayerEffectsUpdate();
+        }];
+    });
     BOOL enabled = [[NSUserDefaults.standardUserDefaults objectForKey:SGPlayerEffectsEnabledKey] boolValue];
     SGPlayerEffectsStage *stage = sg_playerEffectsRetainedStage;
     SGRArtworkField *field = SGRPlayerField();
