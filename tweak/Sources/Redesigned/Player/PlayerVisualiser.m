@@ -283,7 +283,7 @@ static NSArray<NSDictionary *> *SGConcertFallbackPlan(NSString *uri, double dura
         NSUInteger formationIndex = (seed + i * 7 + i * i * 3) % formations.count;
         NSUInteger movementIndex = (seed + i) % movements.count;
         double hue = fmod((double)(seed % 997) / 997.0 + i * 0.083, 1.0);
-        double speed = @[@0.72, @0.95, @1.25, @1.72, @0.62][i % 5].doubleValue;
+        double speed = [@[@0.72, @0.95, @1.25, @1.72, @0.62][i % 5] doubleValue];
         [plan addObject:@{
             @"start": @(i / (double)sections.count),
             @"section": sections[i],
