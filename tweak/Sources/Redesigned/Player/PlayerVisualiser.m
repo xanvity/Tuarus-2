@@ -359,6 +359,9 @@ static NSString *sg_lastAttachedConcertDiagnosticReport;
     NSUInteger _concertPlanGeneration;
     BOOL _concertPlanPending;
     BOOL _concertPlanRetryScheduled;
+    NSString *_concertLastGenerationStatus;
+    NSUInteger _concertLastResponseLength;
+    NSUInteger _concertLastParsedCueCount;
     NSMutableArray<NSDictionary *> *_concertEnergyProfile;
     NSString *_concertProfileTrackURI;
     double _concertProfileNextSample;
@@ -871,14 +874,18 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
                 ![view->_concertTimelineTrackURI isEqualToString:uri] ||
                 ![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
             view->_concertPlanPending = NO;
+            view->_concertLastResponseLength = generated.length;
+            view->_concertLastParsedCueCount = plan.count;
             if (plan.count >= 6) {
+                view->_concertLastGenerationStatus = @"ACCEPTED";
                 view->_concertTimeline = plan;
                 [NSUserDefaults.standardUserDefaults setObject:generated forKey:cacheKey];
                 if (audioProfile.count >= 8) [NSUserDefaults.standardUserDefaults setBool:YES forKey:profileUsedKey];
                 SGLog(@"AI Concert: NOVA generated %lu full-song cues for %@", (unsigned long)plan.count, title);
             } else {
+                view->_concertLastGenerationStatus = generated.length ? @"REJECTED_OR_TRUNCATED" : @"NO_RESPONSE";
                 view->_concertTimeline = nil;
-                SGLog(@"AI Concert: custom drawing plan rejected for %@ (empty, truncated, or invalid NOVA JSON); retrying without preset fallback", title);
+                SGLog(@"AI Concert: custom drawing plan rejected for %@ (response=%lu chars, parsed=%lu cues; empty, truncated, or invalid NOVA JSON); retrying without preset fallback", title, (unsigned long)generated.length, (unsigned long)plan.count);
                 [view scheduleConcertPlanRetry];
             }
             view->_concertCueIndex = NSNotFound;
@@ -1936,6 +1943,9 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         (unsigned long)currentPaths.count,
         _laserBeamShape.path ? @"PRESENT" : @"MISSING",
         _laserBeamShape.path ? NSStringFromCGRect(CGPathGetBoundingBox(_laserBeamShape.path)) : @"(null)"]];
+    [lines addObject:[NSString stringWithFormat:@"NOVA generation status=%@ responseChars=%lu parsedCues=%lu",
+        _concertLastGenerationStatus ?: @"NOT_RUN",
+        (unsigned long)_concertLastResponseLength, (unsigned long)_concertLastParsedCueCount]];
     [lines addObject:[NSString stringWithFormat:@"FIREWORKS layer=%@ frame=%@ hidden=%@ opacity=%.3f birthRate=%.3f position=%@ cells=%lu audioReady=%@ audioPlaying=%@",
         _fireworksLayer ? @"PRESENT" : @"MISSING", NSStringFromCGRect(_fireworksLayer.frame),
         _fireworksLayer.hidden ? @"YES" : @"NO", _fireworksLayer.opacity, _fireworksLayer.birthRate,
