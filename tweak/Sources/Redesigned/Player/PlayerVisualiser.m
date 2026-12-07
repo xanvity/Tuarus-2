@@ -243,8 +243,11 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
     NSMutableArray *complete = [NSMutableArray array];
     if ([cues.firstObject[@"start"] doubleValue] > 0.001) {
         NSDictionary *firstCue = cues.firstObject;
+        // The intro cue must carry real NOVA artwork too. Without it, a seek or
+        // player transition back to position zero selects an empty Custom path.
         [complete addObject:@{@"start": @0, @"section": @"Intro", @"formation": firstCue[@"formation"],
-                              @"movement": @"breathe", @"speed": @0.65, @"hue": firstCue[@"hue"]}];
+                              @"drawing": firstCue[@"drawing"], @"movement": @"breathe",
+                              @"speed": @0.65, @"hue": firstCue[@"hue"]}];
     }
     for (NSDictionary *cue in cues) {
         if (complete.count && [cue[@"start"] doubleValue] - [complete.lastObject[@"start"] doubleValue] < 0.015) continue;
@@ -963,7 +966,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (![_laserTrackURI isEqualToString:trackURI]) {
         _laserTrackURI = [trackURI copy];
         _concertPattern = @"Custom";
-        _concertDrawing = nil;
+        // Keep the last valid NOVA illustration visible while the next track's
+        // song-specific artwork is generated; never clear the stage between tracks.
         _concertPatternChangedAt = CACurrentMediaTime();
         [self saveConcertAudioProfile];
         _concertProfileTrackURI = [trackURI copy];
@@ -982,7 +986,6 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         if ([SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) {
             _concertTimeline = nil;
             _concertPattern = @"Custom";
-            _concertDrawing = nil;
             [self rebuildLaserPathIfNeeded];
             [self beginConcertPlanForCurrentTrack];
         }
