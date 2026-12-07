@@ -21,7 +21,9 @@ static double SGPlayerEffectsNumber(NSString *key, double fallback) {
 
 NSString *SGPlayerEffectsSummary(void) {
     if (!SGPlayerEffectsBool(SGPlayerEffectsEnabledKey, NO)) return @"Off";
-    NSString *environment = [NSUserDefaults.standardUserDefaults stringForKey:SGPlayerEffectsEnvironmentKey] ?: @"Deep Space";
+    NSArray<NSString *> *environments = @[@"Deep Space", @"Wormhole", @"Supernova", @"Cosmic Arena"];
+    NSInteger index = SGInt(SGPlayerEffectsEnvironmentKey, 0);
+    NSString *environment = (index >= 0 && index < (NSInteger)environments.count) ? environments[(NSUInteger)index] : environments[0];
     return [NSString stringWithFormat:@"On · %@", environment];
 }
 
@@ -92,13 +94,13 @@ UIViewController *SGPlayerEffectsSettingsPage(void) {
 
     SGModRow *reset = SGActionRow(@"Reset Player Effects", @"Restore the recommended visual settings.", ^{
         NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-        [defaults setObject:@"Deep Space" forKey:SGPlayerEffectsEnvironmentKey];
+        [defaults setInteger:0 forKey:SGPlayerEffectsEnvironmentKey];
         [defaults setDouble:1.0 forKey:SGPlayerEffectsIntensityKey];
         [defaults setBool:YES forKey:SGPlayerEffectsCameraKey];
         [defaults setBool:YES forKey:SGPlayerEffectsParticlesKey];
         [defaults setBool:YES forKey:SGPlayerEffectsImpactsKey];
         [defaults setBool:YES forKey:SGPlayerEffectsLightingKey];
-        [defaults setObject:@"Balanced" forKey:SGPlayerEffectsQualityKey];
+        [defaults setInteger:1 forKey:SGPlayerEffectsQualityKey];
         SGPlayerEffectsPostChange();
     });
     reset.symbol = @"arrow.counterclockwise";

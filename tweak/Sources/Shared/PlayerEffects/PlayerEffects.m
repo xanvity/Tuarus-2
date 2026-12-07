@@ -84,8 +84,12 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
 
 - (void)refreshPreferences {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    NSString *environment = [defaults stringForKey:SGPlayerEffectsEnvironmentKey] ?: @"Deep Space";
-    NSString *quality = [defaults stringForKey:SGPlayerEffectsQualityKey] ?: @"Balanced";
+    NSArray<NSString *> *environments = @[@"Deep Space", @"Wormhole", @"Supernova", @"Cosmic Arena"];
+    NSArray<NSString *> *qualities = @[@"Performance", @"Balanced", @"Ultra"];
+    NSInteger environmentIndex = SGInt(SGPlayerEffectsEnvironmentKey, 0);
+    NSInteger qualityIndex = SGInt(SGPlayerEffectsQualityKey, 1);
+    NSString *environment = (environmentIndex >= 0 && environmentIndex < (NSInteger)environments.count) ? environments[(NSUInteger)environmentIndex] : environments[0];
+    NSString *quality = (qualityIndex >= 0 && qualityIndex < (NSInteger)qualities.count) ? qualities[(NSUInteger)qualityIndex] : qualities[1];
     BOOL changed = ![_environment isEqualToString:environment] || ![_quality isEqualToString:quality] || !self.scene;
     _environment = environment;
     _quality = quality;
