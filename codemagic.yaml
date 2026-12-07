@@ -43,6 +43,10 @@ workflows:
           else
             echo "All required build tools are already installed."
           fi
+      - name: Run Playback Speed 2.0x Simulator Regression
+        script: |
+          set -euo pipefail
+          bash harness/speed/ci.sh
       - name: Download Decrypted IPA
         script: |
           set -euo pipefail
