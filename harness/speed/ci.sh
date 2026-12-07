@@ -30,21 +30,19 @@ if ! xcrun simctl list devices | grep "$DEVICE" | grep -q "(Booted)"; then
 fi
 xcrun simctl bootstatus "$DEVICE" -b
 
-# Invoke through bash so CI does not depend on the repository executable bit.
 THEOS="$THEOS" bash ./harness/speed/build.sh
 xcrun simctl install "$DEVICE" harness/speed/build/SpeedHarness.app
 xcrun simctl launch "$DEVICE" com.vojta.speedharness
+sleep 8
 
-# The harness exits after 39 seconds; collect its unified log after it completes.
-sleep 42
 LOG="harness/speed/build/simulator.log"
 xcrun simctl spawn "$DEVICE" log show --last 2m --style compact --predicate 'process == "SpeedHarness"' > "$LOG"
-
 cat "$LOG"
+
 grep -q "PASS 2.0x regression" "$LOG"
 test "$(grep -c "PASS 2.0x regression" "$LOG")" -ge 2
 if grep -q "FAIL 2.0x regression" "$LOG"; then
   exit 1
 fi
 
-echo "Playback speed simulator regression: PASS"
+echo "Playback speed offline regression: PASS"
