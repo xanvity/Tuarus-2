@@ -200,12 +200,46 @@ static BOOL SGConcertStrokesOverlap(NSArray *candidate, NSArray *accepted) {
     return NO;
 }
 
+static NSString *SGConcertRepairPlanJSON(NSString *raw) {
+    if (!raw.length) return nil;
+    NSRange first = [raw rangeOfString:@"{"];
+    if (first.location == NSNotFound) return nil;
+    NSString *candidate = [raw substringFromIndex:first.location];
+    NSInteger objectDepth = 0, arrayDepth = 0;
+    BOOL inString = NO, escaped = NO;
+    NSUInteger lastCompleteCueEnd = NSNotFound;
+    for (NSUInteger i = 0; i < candidate.length; i++) {
+        unichar ch = [candidate characterAtIndex:i];
+        if (inString) {
+            if (escaped) escaped = NO;
+            else if (ch == '\\\\') escaped = YES;
+            else if (ch == '"') inString = NO;
+            continue;
+        }
+        if (ch == '"') { inString = YES; continue; }
+        if (ch == '{') objectDepth++;
+        else if (ch == '}') {
+            objectDepth--;
+            if (objectDepth < 0) return nil;
+            // A cue is complete when its object closes inside the root cues array.
+            if (objectDepth == 1 && arrayDepth == 1) lastCompleteCueEnd = i;
+        } else if (ch == '[') arrayDepth++;
+        else if (ch == ']') arrayDepth--;
+        if (arrayDepth < 0) return nil;
+        if (objectDepth == 0 && arrayDepth == 0) return [candidate substringToIndex:i + 1];
+    }
+    // llama.cpp can stop at its token budget after emitting all cue objects but
+    // before the final array/root delimiters. Recover only fully closed cues.
+    if (lastCompleteCueEnd != NSNotFound && objectDepth == 1 && arrayDepth == 1) {
+        return [[candidate substringToIndex:lastCompleteCueEnd + 1] stringByAppendingString:@"]}"];
+    }
+    return nil;
+}
+
 static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duration) {
     if (!raw.length || duration <= 0) return nil;
-    NSRange first = [raw rangeOfString:@"{"];
-    NSRange last = [raw rangeOfString:@"}" options:NSBackwardsSearch];
-    if (first.location == NSNotFound || last.location == NSNotFound || last.location <= first.location) return nil;
-    NSString *json = [raw substringWithRange:NSMakeRange(first.location, last.location - first.location + 1)];
+    NSString *json = SGConcertRepairPlanJSON(raw);
+    if (!json.length) return nil;
     NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
     NSDictionary *root = data ? [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:nil] : nil;
     NSArray *input = [root isKindOfClass:NSDictionary.class] && [root[@"cues"] isKindOfClass:NSArray.class] ? root[@"cues"] : nil;
