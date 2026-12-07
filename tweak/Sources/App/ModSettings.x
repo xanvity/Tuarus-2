@@ -684,7 +684,7 @@ static UIViewController *modSettingsPage(void) {
     playerEffects.refreshOn = SGPlayerEffectsDidChangeNotification;
     nova.value = ^NSString *{ return SGNOVASummary(); };
 
-    SGModRow *autoMix = coloredPageRow(@"AutoMix", @"waveform.path", magenta, ^UIViewController *{ return SGAutoMixSettingsPage(); });
+    SGModRow *autoMix = coloredPageRow(@"Mix Studio", @"waveform.path", magenta, ^UIViewController *{ return SGAutoMixSettingsPage(); });
     autoMix.value = ^NSString *{ return SGFlag(SGKeyAutoMix, NO) ? SGAutoMixStatus() : @"Off"; };
     autoMix.refreshOn = SGAutoMixStatusDidChangeNotification;
 
