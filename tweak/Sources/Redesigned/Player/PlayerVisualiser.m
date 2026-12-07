@@ -286,6 +286,10 @@ static NSDictionary *noActions(void) {
     return none;
 }
 
+@class SGRVisualiserView, SGRAIConcertStageView;
+static SGRVisualiserView *sg_view;
+static SGRAIConcertStageView *sg_concertView;
+
 @interface SGRVisualiserView : UIView <SGPlayerStateObserver>
 @property (nonatomic) CGFloat baseline;
 @property (nonatomic) CGFloat screenHeight;
@@ -1908,8 +1912,6 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
 @end
 
 // Standard visualizer and AI Concert own separate view instances and lifecycles.
-static SGRVisualiserView *sg_view;
-static SGRAIConcertStageView *sg_concertView;
 
 BOOL SGRPlayerVisualiserShowing(void) {
     return SGRPlayerVisualizerBackgroundSelected() || ![SGRPlayerLiveVisualsMode() isEqualToString:@"Off"];
