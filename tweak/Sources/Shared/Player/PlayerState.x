@@ -48,7 +48,7 @@ SPTPlayerState *SGPlayerState(void) {
 NSString *SGPlayerStateSourceDiagnostics(void) {
     SPTPlayerState *state = sg_playerState;
     return [NSString stringWithFormat:@"source=%@ age=%.2fs object=%p", sg_lastStateSource ?: @"unknown",
-            sg_lastStateReportTime > 0 ? MAX(0, CACurrentMediaTime() - sg_lastStateReportTime) : -1.0, state];
+            sg_lastStateReportTime > 0 ? MAX(0, NSProcessInfo.processInfo.systemUptime - sg_lastStateReportTime) : -1.0, state];
 }
 
 static NSString *safeTrackUID(id track) {
@@ -170,7 +170,7 @@ static void report(id state, BOOL platform) {
     dispatch_block_t apply = ^{
         SPTPlayerState *typed = (SPTPlayerState *)state;
         sg_lastStateSource = platform ? @"Spotify platform stateDidChange:" : @"SPTEsperantoPlayer observer";
-        sg_lastStateReportTime = CACurrentMediaTime();
+        sg_lastStateReportTime = NSProcessInfo.processInfo.systemUptime;
         BOOL hasTrack = SGURIString(typed.track.URI).length > 0;
 
         if (platform) {
