@@ -209,7 +209,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
     NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
     NSDictionary *root = data ? [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:nil] : nil;
     NSArray *input = [root isKindOfClass:NSDictionary.class] && [root[@"cues"] isKindOfClass:NSArray.class] ? root[@"cues"] : nil;
-    if (input.count < 6) return nil;
+    if (input.count < 8) return nil;
     NSMutableArray *cues = [NSMutableArray array];
     for (id item in input) {
         if (![item isKindOfClass:NSDictionary.class]) continue;
@@ -271,7 +271,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
     [cues sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
         return [a[@"start"] compare:b[@"start"]];
     }];
-    if (cues.count < 6) return nil;
+    if (cues.count < 8) return nil;
     // Do not require a verse/build/drop/breakdown template: ambient, classical,
     // instrumental, short-form and unusual song structures must keep their own shape.
     NSMutableArray *complete = [NSMutableArray array];
@@ -287,7 +287,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
         if (complete.count && [cue[@"start"] doubleValue] - [complete.lastObject[@"start"] doubleValue] < 0.015) continue;
         [complete addObject:cue];
     }
-    return complete.count >= 6 ? complete : nil;
+    return complete.count >= 8 ? complete : nil;
 }
 
 
@@ -914,8 +914,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     NSArray<SGKaraokeLine *> *lyricLines = trackID.length ? SGKaraokeLinesForTrack(trackID) : nil;
     NSMutableArray<NSString *> *lyricRows = [NSMutableArray array];
     // Keep optional lyric context compact so local inference spends its token budget
-    // on the six original drawings rather than long text excerpts.
-    NSUInteger lyricLimit = MIN((NSUInteger)4, lyricLines.count);
+    // on eight original song-specific drawings rather than long text excerpts.
+    NSUInteger lyricLimit = MIN((NSUInteger)8, lyricLines.count);
     for (NSUInteger i = 0; i < lyricLimit; i++) {
         // Sample across the whole lyric timeline so later verses and the final
         // chorus are represented instead of feeding NOVA only the opening lines.
@@ -925,7 +925,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         NSString *lineText = [SGKaraokeLineText(line) stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
         lineText = [lineText stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
         if (!lineText.length) continue;
-        if (lineText.length > 32) lineText = [[lineText substringToIndex:29] stringByAppendingString:@"…"];
+        if (lineText.length > 48) lineText = [[lineText substringToIndex:45] stringByAppendingString:@"…"];
         if (line.start >= 0) {
             [lyricRows addObject:[NSString stringWithFormat:@"%.2f-%.2f: %@", line.start / 1000.0, MAX(line.start, line.end) / 1000.0, lineText]];
         } else {
@@ -934,14 +934,14 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *lyricsContext = lyricRows.count ? [lyricRows componentsJoinedByString:@" | "] : @"No lyrics currently available; do not invent words or claim lyric-specific imagery.";
     NSString *lyricsFingerprint = [NSString stringWithFormat:@"%lu", (unsigned long)lyricsContext.hash];
-    NSString *cacheKey = [NSString stringWithFormat:@"spotifyglass.taurus.aiConcert.plan.v5.%@.%@", uri, lyricsFingerprint];
+    NSString *cacheKey = [NSString stringWithFormat:@"spotifyglass.taurus.aiConcert.plan.v6.%@.%@", uri, lyricsFingerprint];
     NSString *profileKey = [@"spotifyglass.taurus.aiConcert.profile." stringByAppendingString:uri];
     NSString *profileUsedKey = [@"spotifyglass.taurus.aiConcert.profileUsed." stringByAppendingString:uri];
     NSArray<NSDictionary *> *audioProfile = [NSUserDefaults.standardUserDefaults arrayForKey:profileKey];
     BOOL needsProfilePlan = audioProfile.count >= 8 && ![NSUserDefaults.standardUserDefaults boolForKey:profileUsedKey];
     NSString *cached = [NSUserDefaults.standardUserDefaults stringForKey:cacheKey];
     NSArray *cachedPlan = !needsProfilePlan && cached.length ? SGConcertParsePlan(cached, state.duration) : nil;
-    if (cachedPlan.count >= 6) {
+    if (cachedPlan.count >= 8) {
         _concertBeginStatus = @"USING_CACHED_PLAN";
         _concertTimeline = cachedPlan;
         _concertPlanPending = NO;
@@ -976,7 +976,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     NSMutableArray<NSString *> *profileRows = [NSMutableArray array];
     // Audio profiles can contain one sample per second. Preserve the whole-song
     // contour in 12 points without allowing the profile to crowd out the drawings.
-    NSUInteger profileLimit = MIN((NSUInteger)8, audioProfile.count);
+    NSUInteger profileLimit = MIN((NSUInteger)12, audioProfile.count);
     for (NSUInteger sampleIndex = 0; sampleIndex < profileLimit; sampleIndex++) {
         NSUInteger sourceIndex = profileLimit > 1
             ? sampleIndex * (audioProfile.count - 1) / (profileLimit - 1) : 0;
@@ -987,7 +987,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *profileText = profileRows.count ? [profileRows componentsJoinedByString:@","] : @"none";
     NSString *prompt = [NSString stringWithFormat:
-        @"Return ONLY minified JSON: {\"cues\":[...]}. Track=%@; artist=%@; album=%@; length=%.0fs; BPM=%.0f; audio profile=%@; lyric samples=%@. Create exactly 6 different song-specific laser cues covering the entire song (start values 0.00 through 0.98). Each cue MUST contain start,section,movement,speed,hue,drawing:{paths:[A,B]}. Each path is exactly 4 [x,y] points, coordinates -1..1 with at most 2 decimals. Exactly 2 open, smooth, separate strokes per cue; no crossing, touching, shared endpoints, radial bursts, webs, grids, rings, or scribbles. Vary the paired curve motif for each section. Use the supplied audio/lyrics to shape the choreography; never invent lyrics. movement is rotate,sweep,pulse,rock,orbit,breathe; speed 0.45-1.5; hue 0-1. No prose or markdown.", title, artist, album, duration, bpm, profileText, lyricsContext];
+        @"Return ONLY compact minified JSON: {\"cues\":[...]}. Track=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; whole-track audio samples=%@; timed lyric samples=%@. Generate 8 DISTINCT original laser drawings for this exact song, distributed from intro to final ending (starts 0.00,0.14,0.28,0.42,0.56,0.70,0.84,0.96). Every cue: start,section,movement,speed,hue,drawing:{paths:[A,B]}. Each of the TWO paths has exactly 4 normalized [x,y] points (-1..1, 2 decimals). Make two smooth, clearly separated, non-touching, non-crossing open curves; no shared endpoints, radial bursts, webs, grids, rings or scribbles. Each cue must be a genuinely different song-specific motif, not a rotated/recolored copy. Choreography must follow the supplied energy/kick/snare contour and lyric meaning/timing; no invented lyrics. movement=rotate|sweep|pulse|rock|orbit|breathe; speed=0.45..1.5; hue=0..1. No prose or markdown.", title, artist, album, duration, bpm, profileText, lyricsContext];
     _concertPromptCharacters = prompt.length;
     __weak SGRVisualiserView *weakSelf = self;
     // Surface slow local inference instead of leaving the diagnostic stuck at
@@ -1001,7 +1001,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         }
     });
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSString *generated = SGNOVAEngineGenerate(prompt, 512);
+        NSString *generated = SGNOVAEngineGenerate(prompt, 768);
         NSArray *plan = SGConcertParsePlan(generated, duration);
         dispatch_async(dispatch_get_main_queue(), ^{
             SGRVisualiserView *view = weakSelf;
@@ -1014,7 +1014,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             view->_concertBeginStatus = [NSString stringWithFormat:@"GENERATION_RETURNED: %@", generated.length ? @"response received" : @"empty response"];
             view->_concertLastResponseLength = generated.length;
             view->_concertLastParsedCueCount = plan.count;
-            if (plan.count >= 6) {
+            if (plan.count >= 8) {
                 view->_concertLastGenerationStatus = @"ACCEPTED";
                 view->_concertTimeline = plan;
                 [NSUserDefaults.standardUserDefaults setObject:generated forKey:cacheKey];
