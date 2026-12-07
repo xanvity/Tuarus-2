@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include <stdint.h>
+#include <stdlib.h>
 
 static BOOL SGNOVAReady = NO;
 static BOOL SGNOVAModelLoaded = NO;
