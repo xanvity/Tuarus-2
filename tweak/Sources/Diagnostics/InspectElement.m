@@ -210,7 +210,6 @@ void SGInspectElementPresent(void) {
             }
             if (window) break;
         }
-        if (!window) window = UIApplication.sharedApplication.keyWindow;
         if (!window) return;
         sg_inspectWindow = window;
 
