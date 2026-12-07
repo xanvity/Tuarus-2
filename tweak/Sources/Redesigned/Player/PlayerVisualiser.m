@@ -270,11 +270,8 @@ static NSArray<NSDictionary *> *SGConcertFallbackPlan(NSString *uri, double dura
                      @"Verse", @"Build", @"Drop", @"Breakdown", @"Final Build",
                      @"Final Drop", @"Outro"];
         // All formations are supported by the current vector-path renderer.
-        formations = @[@"Tunnel", @"Prism", @"Fan", @"Orbit", @"Starburst",
-                       @"Double Fan", @"Crown", @"Diamond Grid", @"X Cross",
-                       @"Sweep", @"Wave", @"Infinity", @"Sunburst", @"Pyramid",
-                       @"Portal", @"Vortex", @"Crisscross", @"Comet",
-                       @"Beam Curtain", @"Cathedral"];
+        formations = @[@"Fan", @"Sweep", @"Infinity", @"Comet", @"Five Point Star",
+                       @"Shooting Star", @"Lightning", @"Butterfly"];
         movements = @[@"breathe", @"sweep", @"rotate", @"pulse", @"rock"];
     });
     NSUInteger seed = uri.length ? uri.hash : 0;
