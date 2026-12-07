@@ -826,8 +826,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (trackID.length) SGKaraokeRequestLyrics(trackID);
     NSArray<SGKaraokeLine *> *lyricLines = trackID.length ? SGKaraokeLinesForTrack(trackID) : nil;
     NSMutableArray<NSString *> *lyricRows = [NSMutableArray array];
-    // Keep the prompt safely below NOVA's 1024-token context even when a
-    // track has dense lyrics. Sample the whole song rather than front-loading it.
+    // Keep optional context bounded. The model must have enough room to emit
+    // all six drawings, even when a track has dense lyrics.
     NSUInteger lyricLimit = MIN((NSUInteger)8, lyricLines.count);
     for (NSUInteger i = 0; i < lyricLimit; i++) {
         // Sample across the whole lyric timeline so later verses and the final
@@ -847,7 +847,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *lyricsContext = lyricRows.count ? [lyricRows componentsJoinedByString:@" | "] : @"No lyrics currently available; do not invent words or claim lyric-specific imagery.";
     NSString *lyricsFingerprint = [NSString stringWithFormat:@"%lu", (unsigned long)lyricsContext.hash];
-    NSString *cacheKey = [NSString stringWithFormat:@"spotifyglass.taurus.aiConcert.plan.v4.%@.%@", uri, lyricsFingerprint];
+    NSString *cacheKey = [NSString stringWithFormat:@"spotifyglass.taurus.aiConcert.plan.v5.%@.%@", uri, lyricsFingerprint];
     NSString *profileKey = [@"spotifyglass.taurus.aiConcert.profile." stringByAppendingString:uri];
     NSString *profileUsedKey = [@"spotifyglass.taurus.aiConcert.profileUsed." stringByAppendingString:uri];
     NSArray<NSDictionary *> *audioProfile = [NSUserDefaults.standardUserDefaults arrayForKey:profileKey];
@@ -887,9 +887,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (bpm < 40 || bpm > 240) bpm = 120;
     double duration = state.duration;
     NSMutableArray<NSString *> *profileRows = [NSMutableArray array];
-    // Audio profiles can contain one sample per second. Passing every sample
-    // made long songs exceed NOVA's 1024-token context; the engine then returned
-    // nil silently before generation. Preserve the whole-song contour in 12 points.
+    // Audio profiles can contain one sample per second. Preserve the whole-song
+    // contour in 12 points without allowing the profile to crowd out the drawings.
     NSUInteger profileLimit = MIN((NSUInteger)12, audioProfile.count);
     for (NSUInteger sampleIndex = 0; sampleIndex < profileLimit; sampleIndex++) {
         NSUInteger sourceIndex = profileLimit > 1
@@ -901,7 +900,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *profileText = profileRows.count ? [profileRows componentsJoinedByString:@","] : @"none";
     NSString *prompt = [NSString stringWithFormat:
-        @"Return ONLY minified JSON: {\"cues\":[...]}. Song=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; audio samples=%@; timed lyrics=%@. Create exactly 6 original song-specific laser-art cues at starts spanning 0.00 to 0.98. Each cue must have start, section, movement, speed, hue, and drawing:{paths:[stroke1,stroke2]}. Each of the 2 strokes must be exactly 5 [x,y] pairs; coordinates -1..1. Use concise numeric values and no whitespace. Make each drawing distinct, recognizable line-art inspired by the music; lyrics are optional and must never be invented. No presets, generic geometric shapes, markdown, or explanation. Movements rotate/sweep/pulse/rock/orbit/breathe; speed 0.45-2.2; hue 0-1.", title, artist, album, duration, bpm, profileText, lyricsContext];
+        @"JSON only, no markdown: {\"cues\":[...]}. Song=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; audio=%@; lyrics=%@. Generate 6 distinct original laser-art cues for this song, with start values from 0 to 0.98. Every cue: start,section,movement,speed,hue,drawing:{paths:[path1,path2]}. Each path is exactly 4 [x,y] points, coordinates -1..1. Keep JSON minified and numeric. Draw recognizable song-specific line art, not generic presets. Never invent lyrics. movement must be rotate,sweep,pulse,rock,orbit,or breathe; speed 0.45-2.2; hue 0-1.", title, artist, album, duration, bpm, profileText, lyricsContext];
     _concertPromptCharacters = prompt.length;
     __weak SGRVisualiserView *weakSelf = self;
     // Surface slow local inference instead of leaving the diagnostic stuck at
@@ -914,7 +913,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         }
     });
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSString *generated = SGNOVAEngineGenerate(prompt, 640);
+        NSString *generated = SGNOVAEngineGenerate(prompt, 768);
         NSArray *plan = SGConcertParsePlan(generated, duration);
         dispatch_async(dispatch_get_main_queue(), ^{
             SGRVisualiserView *view = weakSelf;
