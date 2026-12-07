@@ -3,6 +3,7 @@
 #import <Metal/Metal.h>
 #import <UIKit/UIKit.h>
 #import "Core/SGCore.h"
+#import "Core/SGGlass.h"
 #import "Diagnostics/Diagnostics.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
@@ -37,7 +38,7 @@
 #import "Shared/TaurusIntro/TaurusOnboarding.h"
 
 static const CGFloat kRowHeight = 56;
-static char kInsetKey, kRowKey, kVisualizerLayerKey;
+static char kInsetKey, kRowKey, kVisualizerLayerKey, kSettingsRowGlassKey;
 static __weak UIView *sg_drawerRoot;
 
 #define SGKeyHideDiscordBanner @"spotifyglass.hide.discordBanner"
@@ -855,6 +856,12 @@ static UIViewController *modSettingsPage(void) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
+    if (@available(iOS 26.0, *)) {
+        UIVisualEffectView *glass = SGGlassFor(self, &kSettingsRowGlassKey);
+        glass.frame = CGRectInset(self.bounds, 4, 4);
+        SGShapeGlass(glass, 16, NO);
+        if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    }
     _title.font = SGTitleFont();
     CGFloat width = self.bounds.size.width, height = self.bounds.size.height, lead = self.drawer ? 4 : 0;
     _icon.frame = CGRectMake(12 + lead, (height - 24) / 2, 24, 24);
