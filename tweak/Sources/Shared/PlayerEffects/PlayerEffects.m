@@ -1,10 +1,9 @@
-#import <QuartzCore/QuartzCore.h>
+#import <SceneKit/SceneKit.h>
 #import <UIKit/UIKit.h>
 #import <math.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Player/SGRSpectrum.h"
-#import "Shared/Player/PlayerState.h"
 #import "PlayerEffects.h"
 
 static CGFloat SGPEClamp(CGFloat value, CGFloat low, CGFloat high) {
@@ -12,28 +11,41 @@ static CGFloat SGPEClamp(CGFloat value, CGFloat low, CGFloat high) {
 }
 
 static UIColor *SGPEColor(NSString *environment, CGFloat alpha) {
-    if ([environment isEqualToString:@"Wormhole"]) return [UIColor colorWithRed:0.16 green:0.72 blue:1.0 alpha:alpha];
-    if ([environment isEqualToString:@"Supernova"]) return [UIColor colorWithRed:1.0 green:0.30 blue:0.20 alpha:alpha];
-    if ([environment isEqualToString:@"Cosmic Arena"]) return [UIColor colorWithRed:0.65 green:0.30 blue:1.0 alpha:alpha];
-    return [UIColor colorWithRed:0.22 green:0.42 blue:1.0 alpha:alpha];
+    if ([environment isEqualToString:@"Wormhole"]) return [UIColor colorWithRed:0.12 green:0.72 blue:1.0 alpha:alpha];
+    if ([environment isEqualToString:@"Supernova"]) return [UIColor colorWithRed:1.0 green:0.27 blue:0.12 alpha:alpha];
+    if ([environment isEqualToString:@"Cosmic Arena"]) return [UIColor colorWithRed:0.62 green:0.28 blue:1.0 alpha:alpha];
+    return [UIColor colorWithRed:0.20 green:0.42 blue:1.0 alpha:alpha];
 }
 
-@interface SGPlayerEffectsStage : UIView
+static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
+    SCNMaterial *material = [SCNMaterial material];
+    material.lightingModel = SCNLightingModelConstant;
+    material.diffuse.contents = color;
+    material.emission.contents = color;
+    material.specular.contents = UIColor.whiteColor;
+    material.writesToDepthBuffer = NO;
+    return material;
+}
+
+@interface SGPlayerEffectsStage : SCNView
 - (void)refreshPreferences;
 - (void)setRenderingActive:(BOOL)active;
 @end
 
 @implementation SGPlayerEffectsStage {
-    CALayer *_camera;
-    CAGradientLayer *_spaceGlow;
-    NSMutableArray<CALayer *> *_stars;
-    NSMutableArray<CAShapeLayer *> *_rings;
+    SCNNode *_cameraNode;
+    SCNNode *_worldNode;
+    SCNNode *_coreNode;
+    NSMutableArray<SCNNode *> *_stars;
+    NSMutableArray<SCNNode *> *_environmentRings;
+    NSMutableArray<SCNNode *> *_impactRings;
     CADisplayLink *_displayLink;
     CFTimeInterval _lastTime;
     CGFloat _bassEnvelope;
+    CGFloat _previousBass;
     CGFloat _impact;
+    CGFloat _impactAge;
     CGFloat _phase;
-    NSUInteger _frame;
     BOOL _spectrumHeld;
     BOOL _cameraEnabled;
     BOOL _particlesEnabled;
@@ -44,39 +56,21 @@ static UIColor *SGPEColor(NSString *environment, CGFloat alpha) {
     NSString *_quality;
 }
 
-+ (Class)layerClass { return CALayer.class; }
-
 - (instancetype)initWithFrame:(CGRect)frame {
-    if (!(self = [super initWithFrame:frame])) return nil;
-    self.userInteractionEnabled = NO;
-    self.accessibilityElementsHidden = YES;
+    if (!(self = [super initWithFrame:frame options:nil])) return nil;
     self.backgroundColor = UIColor.blackColor;
     self.opaque = YES;
-    _camera = [CALayer layer];
-    _camera.frame = self.bounds;
-    [self.layer addSublayer:_camera];
-
-    _spaceGlow = [CAGradientLayer layer];
-    _spaceGlow.type = kCAGradientLayerRadial;
-    _spaceGlow.startPoint = CGPointMake(0.5, 0.5);
-    _spaceGlow.endPoint = CGPointMake(1, 1);
-    _spaceGlow.colors = @[(id)[UIColor colorWithWhite:0.22 alpha:0.45].CGColor,
-                          (id)[UIColor colorWithWhite:0.01 alpha:0.0].CGColor];
-    _spaceGlow.locations = @[@0.0, @1.0];
-    [_camera addSublayer:_spaceGlow];
-
-    _stars = [NSMutableArray array];
-    _rings = [NSMutableArray array];
-    for (NSUInteger i = 0; i < 3; i++) {
-        CAShapeLayer *ring = [CAShapeLayer layer];
-        ring.fillColor = UIColor.clearColor.CGColor;
-        ring.lineWidth = 1.5 + i * 0.7;
-        ring.opacity = 0.0;
-        [_camera addSublayer:ring];
-        [_rings addObject:ring];
-    }
+    self.userInteractionEnabled = NO;
+    self.accessibilityElementsHidden = YES;
+    self.autoenablesDefaultLighting = NO;
+    self.allowsCameraControl = NO;
+    self.rendersContinuously = YES;
+    self.antialiasingMode = SCNAntialiasingModeNone;
+    self.preferredFramesPerSecond = 30;
+    self.scene = [SCNScene scene];
+    self.scene.background.contents = UIColor.blackColor;
+    self.scene.lightingEnvironment.contents = UIColor.blackColor;
     [self refreshPreferences];
-    [self rebuildStars];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshPreferences) name:SGPlayerEffectsDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshPreferences) name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshPreferences) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
@@ -88,42 +82,103 @@ static UIColor *SGPEColor(NSString *environment, CGFloat alpha) {
     [self setRenderingActive:NO];
 }
 
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    _camera.frame = self.bounds;
-    _spaceGlow.frame = CGRectInset(self.bounds, -self.bounds.size.width * 0.15, -self.bounds.size.height * 0.15);
-    for (CAShapeLayer *ring in _rings) ring.frame = self.bounds;
-}
-
 - (void)refreshPreferences {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    _environment = [defaults stringForKey:SGPlayerEffectsEnvironmentKey] ?: @"Deep Space";
-    _quality = [defaults stringForKey:SGPlayerEffectsQualityKey] ?: @"Balanced";
+    NSString *environment = [defaults stringForKey:SGPlayerEffectsEnvironmentKey] ?: @"Deep Space";
+    NSString *quality = [defaults stringForKey:SGPlayerEffectsQualityKey] ?: @"Balanced";
+    BOOL changed = ![_environment isEqualToString:environment] || ![_quality isEqualToString:quality] || !self.scene;
+    _environment = environment;
+    _quality = quality;
     _intensity = SGPEClamp([defaults objectForKey:SGPlayerEffectsIntensityKey] ? [defaults doubleForKey:SGPlayerEffectsIntensityKey] : 1.0, 0.25, 2.0);
     _cameraEnabled = [defaults objectForKey:SGPlayerEffectsCameraKey] ? [defaults boolForKey:SGPlayerEffectsCameraKey] : YES;
     _particlesEnabled = [defaults objectForKey:SGPlayerEffectsParticlesKey] ? [defaults boolForKey:SGPlayerEffectsParticlesKey] : YES;
     _impactsEnabled = [defaults objectForKey:SGPlayerEffectsImpactsKey] ? [defaults boolForKey:SGPlayerEffectsImpactsKey] : YES;
     _lightingEnabled = [defaults objectForKey:SGPlayerEffectsLightingKey] ? [defaults boolForKey:SGPlayerEffectsLightingKey] : YES;
-    UIColor *glow = SGPEColor(_environment, 0.5);
-    _spaceGlow.colors = @[(id)glow.CGColor, (id)[UIColor colorWithWhite:0.01 alpha:0.0].CGColor];
-    [self rebuildStars];
+    if (changed) [self rebuildScene];
 }
 
-- (void)rebuildStars {
-    for (CALayer *star in _stars) [star removeFromSuperlayer];
-    [_stars removeAllObjects];
-    NSUInteger count = [_quality isEqualToString:@"Performance"] ? 34 : ([_quality isEqualToString:@"Ultra"] ? 112 : 72);
-    for (NSUInteger i = 0; i < count; i++) {
-        CALayer *star = [CALayer layer];
-        CGFloat size = (i % 9 == 0) ? 2.4 : 1.2;
-        star.bounds = CGRectMake(0, 0, size, size);
-        star.cornerRadius = size * 0.5;
-        star.backgroundColor = [UIColor colorWithWhite:1 alpha:(i % 5 == 0) ? 0.9 : 0.48].CGColor;
-        star.opacity = 0.15 + (CGFloat)(i % 7) * 0.1;
-        [_camera addSublayer:star];
+- (void)rebuildScene {
+    SCNScene *scene = [SCNScene scene];
+    scene.background.contents = UIColor.blackColor;
+    scene.lightingEnvironment.contents = SGPEColor(_environment, 0.12);
+    _worldNode = [SCNNode node];
+    [scene.rootNode addChildNode:_worldNode];
+
+    SCNCamera *camera = [SCNCamera camera];
+    camera.fieldOfView = 68.0;
+    camera.zNear = 0.05;
+    camera.zFar = 120.0;
+    camera.wantsHDR = YES;
+    camera.bloomEnabled = YES;
+    camera.bloomIntensity = 0.85;
+    camera.bloomThreshold = 0.72;
+    camera.bloomBlurRadius = 10.0;
+    _cameraNode = [SCNNode node];
+    _cameraNode.camera = camera;
+    _cameraNode.position = SCNVector3Make(0, 0, 13);
+    [_worldNode addChildNode:_cameraNode];
+
+    _stars = [NSMutableArray array];
+    NSUInteger starCount = [_quality isEqualToString:@"Performance"] ? 48 : ([_quality isEqualToString:@"Ultra"] ? 180 : 112);
+    uint32_t seed = 0x51A7C0DEu;
+    for (NSUInteger i = 0; i < starCount; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        CGFloat x = ((CGFloat)(seed >> 8) / 8388607.5 - 1.0) * 10.0;
+        seed = seed * 1664525u + 1013904223u;
+        CGFloat y = ((CGFloat)(seed >> 8) / 8388607.5 - 1.0) * 17.0;
+        seed = seed * 1664525u + 1013904223u;
+        CGFloat z = -((CGFloat)(seed >> 8) / 16777215.0) * 55.0;
+        CGFloat radius = 0.012 + (CGFloat)(i % 5) * 0.006;
+        SCNSphere *sphere = [SCNSphere sphereWithRadius:radius];
+        sphere.segmentCount = 6;
+        sphere.firstMaterial = SGPEEmissiveMaterial([UIColor colorWithWhite:1 alpha:0.45 + (i % 5) * 0.1]);
+        SCNNode *star = [SCNNode nodeWithGeometry:sphere];
+        star.position = SCNVector3Make(x, y, z);
+        [_worldNode addChildNode:star];
         [_stars addObject:star];
     }
-    [self setNeedsLayout];
+
+    UIColor *accent = SGPEColor(_environment, 0.78);
+    _environmentRings = [NSMutableArray array];
+    NSUInteger ringCount = [_environment isEqualToString:@"Wormhole"] ? 22 : 8;
+    for (NSUInteger i = 0; i < ringCount; i++) {
+        CGFloat radius = [_environment isEqualToString:@"Wormhole"] ? 1.1 + (i % 4) * 0.15 : 1.6 + i * 0.48;
+        SCNTorus *torus = [SCNTorus torusWithRingRadius:radius pipeRadius:0.012 + (i % 3) * 0.004];
+        torus.ringSegmentCount = 48;
+        torus.pipeSegmentCount = 5;
+        torus.firstMaterial = SGPEEmissiveMaterial([accent colorWithAlphaComponent:0.30 + (i % 4) * 0.1]);
+        SCNNode *ring = [SCNNode nodeWithGeometry:torus];
+        ring.position = SCNVector3Make(0, 0, [_environment isEqualToString:@"Wormhole"] ? -((CGFloat)i * 1.45) : -4.0 - i * 3.2);
+        if ([_environment isEqualToString:@"Cosmic Arena"]) ring.eulerAngles = SCNVector3Make(0.85 + i * 0.09, 0.18, i * 0.24);
+        else if ([_environment isEqualToString:@"Supernova"]) ring.eulerAngles = SCNVector3Make(0.28 + i * 0.04, 0.0, i * 0.22);
+        [_worldNode addChildNode:ring];
+        [_environmentRings addObject:ring];
+    }
+
+    CGFloat coreRadius = [_environment isEqualToString:@"Supernova"] ? 1.15 : 0.72;
+    SCNSphere *core = [SCNSphere sphereWithRadius:coreRadius];
+    core.segmentCount = 24;
+    core.firstMaterial = SGPEEmissiveMaterial([accent colorWithAlphaComponent:0.55]);
+    _coreNode = [SCNNode nodeWithGeometry:core];
+    _coreNode.position = SCNVector3Make(0, 0, -5.5);
+    if ([_environment isEqualToString:@"Deep Space"]) _coreNode.opacity = 0.42;
+    [_worldNode addChildNode:_coreNode];
+
+    _impactRings = [NSMutableArray array];
+    for (NSUInteger i = 0; i < 3; i++) {
+        SCNTorus *torus = [SCNTorus torusWithRingRadius:1.0 pipeRadius:0.025];
+        torus.ringSegmentCount = 64;
+        torus.firstMaterial = SGPEEmissiveMaterial([accent colorWithAlphaComponent:0.85 - i * 0.18]);
+        SCNNode *shockwave = [SCNNode nodeWithGeometry:torus];
+        shockwave.position = SCNVector3Make(0, 0, -4.2 - i * 0.08);
+        shockwave.scale = SCNVector3Make(0.01, 0.01, 0.01);
+        shockwave.opacity = 0;
+        [_worldNode addChildNode:shockwave];
+        [_impactRings addObject:shockwave];
+    }
+
+    self.scene = scene;
+    self.preferredFramesPerSecond = [_quality isEqualToString:@"Ultra"] ? 45 : 30;
 }
 
 - (void)setRenderingActive:(BOOL)active {
@@ -135,12 +190,14 @@ static UIColor *SGPEColor(NSString *environment, CGFloat alpha) {
         }
         if (!_displayLink) {
             _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(step:)];
-            _displayLink.preferredFrameRateRange = CAFrameRateRangeMake(24, 30, 30);
+            _displayLink.preferredFrameRateRange = CAFrameRateRangeMake(24, 45, 30);
             [_displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         }
+        self.paused = NO;
         _displayLink.paused = NO;
     } else {
         _displayLink.paused = YES;
+        self.paused = YES;
         if (_spectrumHeld) {
             SGRSpectrumRelease();
             _spectrumHeld = NO;
@@ -150,11 +207,9 @@ static UIColor *SGPEColor(NSString *environment, CGFloat alpha) {
 
 - (void)step:(CADisplayLink *)link {
     if (!self.window || self.hidden || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
-    BOOL reduceMotion = UIAccessibilityIsReduceMotionEnabled();
-    BOOL lowPower = NSProcessInfo.processInfo.lowPowerModeEnabled;
-    if (reduceMotion || lowPower) {
-        _camera.transform = CATransform3DIdentity;
-        _impact *= 0.82;
+    if (UIAccessibilityIsReduceMotionEnabled() || NSProcessInfo.processInfo.lowPowerModeEnabled) {
+        _cameraNode.position = SCNVector3Make(0, 0, 13);
+        _cameraNode.eulerAngles = SCNVector3Zero;
         return;
     }
 
@@ -165,57 +220,71 @@ static UIColor *SGPEColor(NSString *environment, CGFloat alpha) {
     CGFloat bass = 0;
     for (NSUInteger i = 0; i < 5; i++) bass += SGPEClamp((bands[i] + 62.0f) / 48.0f, 0, 1);
     bass /= 5.0;
-    _bassEnvelope += (bass - _bassEnvelope) * (bass > _bassEnvelope ? 0.34 : 0.10);
-    CGFloat hit = MAX(0, _bassEnvelope - bass) * 0.0;
-    if (_bassEnvelope > 0.34 && _bassEnvelope > _impact) hit = _bassEnvelope;
-    if (_impactsEnabled && hit > 0.58) _impact = MAX(_impact, hit);
-    _impact *= exp(-dt * 3.8);
-    _phase += dt * (0.18 + _bassEnvelope * 1.6);
-    _frame++;
+    CGFloat risingEdge = bass - _previousBass;
+    _previousBass = bass;
+    _bassEnvelope += (bass - _bassEnvelope) * (bass > _bassEnvelope ? 0.32 : 0.095);
+    if (_impactsEnabled && risingEdge > 0.13 && bass > 0.30) {
+        _impact = MAX(_impact, SGPEClamp(risingEdge * 2.7 + bass * 0.45, 0.35, 1.0));
+        _impactAge = 0;
+    }
+    _impactAge += dt;
+    _impact *= exp(-dt * 3.2);
+    _phase += dt * (0.20 + _bassEnvelope * 1.9);
 
     CGFloat strength = _bassEnvelope * _intensity;
-    CGFloat cameraScale = _cameraEnabled ? 1.0 + strength * 0.13 + _impact * 0.08 : 1.0;
-    CGFloat driftX = _cameraEnabled ? sin(_phase * 0.72) * strength * 9.0 : 0;
-    CGFloat driftY = _cameraEnabled ? cos(_phase * 0.58) * strength * 7.0 : 0;
-    _camera.transform = CATransform3DConcat(CATransform3DMakeScale(cameraScale, cameraScale, 1),
-        CATransform3DMakeTranslation(driftX, driftY, 0));
+    CGFloat cameraPush = _cameraEnabled ? strength * 1.25 + _impact * 0.8 : 0;
+    CGFloat driftX = _cameraEnabled ? sin(_phase * 0.65) * strength * 0.38 : 0;
+    CGFloat driftY = _cameraEnabled ? cos(_phase * 0.48) * strength * 0.25 : 0;
+    _cameraNode.position = SCNVector3Make(driftX, driftY, 13.0 - cameraPush);
+    _cameraNode.eulerAngles = SCNVector3Make(driftY * 0.055, driftX * 0.055, sin(_phase * 0.18) * strength * 0.018);
 
-    UIColor *accent = SGPEColor(_environment, 0.3 + strength * 0.38);
-    if (_lightingEnabled) {
-        _spaceGlow.opacity = SGPEClamp(0.35 + strength * 0.9 + _impact * 0.4, 0.2, 1.0);
-        _spaceGlow.backgroundColor = accent.CGColor;
-    } else {
-        _spaceGlow.opacity = 0.22;
+    CGFloat speed = 0.5 + strength * 2.4;
+    for (NSUInteger i = 0; i < _stars.count; i++) {
+        SCNNode *star = _stars[i];
+        SCNVector3 p = star.position;
+        p.z += (float)(dt * speed * (1.0 + (i % 5) * 0.3));
+        if (p.z > 14) {
+            p.z = -55;
+            p.x = (float)(sin(_phase * 0.37 + i * 9.17) * 9.0);
+            p.y = (float)(cos(_phase * 0.29 + i * 5.13) * 15.0);
+        }
+        star.position = p;
+        star.opacity = _particlesEnabled ? (0.42 + 0.48 * (0.5 + 0.5 * sin(_phase * (0.8 + (i % 7) * 0.2) + i))) : 0;
     }
 
-    CGSize size = self.bounds.size;
-    NSUInteger index = 0;
-    for (CALayer *star in _stars) {
-        CGFloat seed = (CGFloat)(index * 37u % 101u) / 101.0;
-        CGFloat speed = 0.012 + seed * 0.035 + strength * 0.06;
-        CGFloat x = fmod(seed + 0.5 + sin(_phase * (0.3 + seed) + seed * 8.0) * 0.08 + 1.0, 1.0);
-        CGFloat y = fmod(seed * 1.73 + _phase * speed + 1.0, 1.0);
-        star.position = CGPointMake(x * size.width, y * size.height);
-        star.opacity = _particlesEnabled ? (0.22 + 0.58 * (0.5 + 0.5 * sin(_phase * (1.0 + seed * 4.0) + seed * 20.0))) : 0;
-        index++;
+    for (NSUInteger i = 0; i < _environmentRings.count; i++) {
+        SCNNode *ring = _environmentRings[i];
+        ring.eulerAngles = SCNVector3Make(ring.eulerAngles.x + (float)(dt * (0.05 + i * 0.004)),
+                                          ring.eulerAngles.y + (float)(dt * 0.025),
+                                          ring.eulerAngles.z + (float)(dt * (0.08 + strength * 0.12)));
+        if ([_environment isEqualToString:@"Wormhole"]) {
+            SCNVector3 p = ring.position;
+            p.z += (float)(dt * (2.0 + speed * 1.4));
+            if (p.z > 14) p.z = -30;
+            ring.position = p;
+        } else {
+            CGFloat pulse = 1.0 + strength * (0.08 + (i % 3) * 0.035);
+            ring.scale = SCNVector3Make(pulse, pulse, 1.0);
+        }
     }
 
-    CGFloat dimension = MIN(size.width, size.height);
-    for (NSUInteger i = 0; i < _rings.count; i++) {
-        CAShapeLayer *ring = _rings[i];
-        CGFloat phase = fmod(_phase * (0.11 + i * 0.045) + i * 0.32, 1.0);
-        CGFloat radius = dimension * (0.10 + phase * 0.72) * (1.0 + strength * 0.12);
-        CGPoint center = CGPointMake(size.width * 0.5 + driftX * 0.5, size.height * 0.48 + driftY * 0.5);
-        ring.path = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(center.x - radius, center.y - radius, radius * 2, radius * 2)].CGPath;
-        ring.strokeColor = SGPEColor(_environment, 0.18 + strength * 0.42).CGColor;
-        ring.lineWidth = 1.0 + strength * 2.0;
-        ring.opacity = [_environment isEqualToString:@"Deep Space"] ? 0.16 : 0.36 + strength * 0.32;
+    _coreNode.eulerAngles = SCNVector3Make(_phase * 0.08, _phase * 0.12, _phase * 0.18);
+    CGFloat coreScale = 1.0 + strength * 0.22 + (_lightingEnabled ? _impact * 0.18 : 0);
+    _coreNode.scale = SCNVector3Make(coreScale, coreScale, coreScale);
+    _coreNode.opacity = _lightingEnabled ? 0.38 + strength * 0.5 : 0.25;
+
+    for (NSUInteger i = 0; i < _impactRings.count; i++) {
+        SCNNode *shockwave = _impactRings[i];
+        CGFloat delay = i * 0.10;
+        CGFloat age = MAX(0, _impactAge - delay);
+        CGFloat progress = SGPEClamp(age / 0.72, 0, 1);
+        CGFloat scale = 0.12 + progress * (2.2 + _impact * 1.4);
+        shockwave.scale = SCNVector3Make(scale, scale, scale);
+        shockwave.opacity = (_impactsEnabled && age < 0.72) ? (1.0 - progress) * _impact : 0;
     }
 }
-
 @end
 
-static __weak SGPlayerEffectsStage *sg_playerEffectsStage;
 static SGPlayerEffectsStage *sg_playerEffectsRetainedStage;
 
 void SGRPlayerEffectsUpdate(void) {
@@ -233,11 +302,9 @@ void SGRPlayerEffectsUpdate(void) {
     if (!stage) {
         stage = [[SGPlayerEffectsStage alloc] initWithFrame:CGRectZero];
         sg_playerEffectsRetainedStage = stage;
-        sg_playerEffectsStage = stage;
     }
 
-    // Player Effects deliberately yields to NOVA and the existing visualizer rather than
-    // taking over their stage or changing their settings.
+    // This engine yields to NOVA and the existing visualizer; it never replaces their renderer.
     if (SGRPlayerVisualiserShowing()) {
         stage.hidden = YES;
         [stage setRenderingActive:NO];
@@ -252,5 +319,6 @@ void SGRPlayerEffectsUpdate(void) {
     CGRect frame = CGRectMake(0, 0, size.width, MAX(size.height, screen) + field.bleed.bottom);
     if (!CGRectEqualToRect(stage.frame, frame)) stage.frame = frame;
     stage.hidden = NO;
+    [stage refreshPreferences];
     [stage setRenderingActive:YES];
 }

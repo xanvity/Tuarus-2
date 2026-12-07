@@ -11,7 +11,7 @@ TWEAK_NAME := spotifyglass
 
 spotifyglass_FILES := $(shell find Sources -name '*.m' -o -name '*.mm' -o -name '*.x' -o -name '*.swift' | sort)
 spotifyglass_CFLAGS := -fobjc-arc -ISources -I../vendor/nova/include -DSG_VERSION=\"$(SG_VERSION)\"
-spotifyglass_FRAMEWORKS := Foundation UIKit QuartzCore UniformTypeIdentifiers MediaPlayer CoreImage AudioToolbox AVFoundation CoreVideo ImageIO CoreHaptics Accelerate Network CoreML CoreMotion CoreText NaturalLanguage Metal MetalKit MetalPerformanceShaders
+spotifyglass_FRAMEWORKS := Foundation UIKit QuartzCore UniformTypeIdentifiers MediaPlayer CoreImage AudioToolbox AVFoundation CoreVideo ImageIO CoreHaptics Accelerate SceneKit Network CoreML CoreMotion CoreText NaturalLanguage Metal MetalKit MetalPerformanceShaders
 
 spotifyglass_LOGOS_DEFAULT_GENERATOR := internal
 
