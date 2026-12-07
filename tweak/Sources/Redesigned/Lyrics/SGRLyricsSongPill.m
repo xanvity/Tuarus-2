@@ -154,13 +154,17 @@ static const NSInteger kMostResults = 6;
 - (void)willMoveToWindow:(UIWindow *)newWindow {
     [super willMoveToWindow:newWindow];
     if (newWindow == nil) {
+        // Invalidate both a request already in flight and the debounced search waiting to start.
+        // A cancelled URLSession callback may still race with dismissal, so its generation must go stale.
+        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(search) object:nil];
+        _asked++;
         [_task cancel];
+        _task = nil;
         [_results removeFromSuperview];
         _results = nil;
         [_field resignFirstResponder];
     }
 }
-
 - (void)showPlayIcon {
     UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightSemibold];
     [_play setImage:[UIImage systemImageNamed:_playing ? @"pause.fill" : @"play.fill" withConfiguration:config] forState:UIControlStateNormal];

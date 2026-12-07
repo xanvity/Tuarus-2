@@ -20,7 +20,8 @@ static UIView *clearAncestors(UIView *view, NSMutableArray *savedColors) {
             }
             if (!alreadySaved) {
                 // Store the view and its original CGColorRef
-                [savedColors addObject:@{@"view": v, @"color": (__bridge id)v.layer.backgroundColor}];
+                CGColorRef original = CGColorCreateCopy(v.layer.backgroundColor);
+                if (original) [savedColors addObject:@{@"view": v, @"color": (__bridge_transfer id)original}];
             }
         }
         
@@ -83,8 +84,8 @@ static UIView *clearAncestors(UIView *view, NSMutableArray *savedColors) {
         if (savedColors) {
             for (NSDictionary *dict in savedColors) {
                 UIView *v = dict[@"view"];
-                CGColorRef color = (__bridge CGColorRef)dict[@"color"];
-                v.layer.backgroundColor = color;
+                id retainedColor = dict[@"color"];
+                v.layer.backgroundColor = retainedColor ? (__bridge CGColorRef)retainedColor : NULL;
             }
             // Clean up memory
             [savedColors removeAllObjects];
