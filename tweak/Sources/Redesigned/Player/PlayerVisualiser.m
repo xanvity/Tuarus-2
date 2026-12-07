@@ -376,6 +376,7 @@ static NSString *sg_lastConcertWindowEvent = @"No window transition recorded";
 - (void)beginConcertPlanForCurrentTrack;
 - (void)scheduleConcertPlanRetry;
 - (void)applyConcertCueAtPosition:(double)position duration:(double)duration;
+- (void)updateConcertStatusLabel;
 - (void)updateMotion;
 - (void)triggerConcertFireworksAtX:(CGFloat)x y:(CGFloat)y strength:(CGFloat)strength;
 - (NSString *)diagnosticReport;
@@ -398,6 +399,7 @@ static NSString *sg_lastConcertWindowEvent = @"No window transition recorded";
     NSUInteger _fireworkBurstGeneration;
     CALayer *_pulseLayer;
     UIVisualEffectView *_lyricsBlur;
+    UILabel *_concertStatusLabel;
     UIViewPropertyAnimator *_lyricsBlurAnimator;
     BOOL _lyricsRequested;
     CADisplayLink *_link;
@@ -616,6 +618,15 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _lyricsBlur = [[UIVisualEffectView alloc] initWithEffect:nil];
     _lyricsBlur.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     [self addSubview:_lyricsBlur];
+    _concertStatusLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    _concertStatusLabel.font = [UIFont systemFontOfSize:10 weight:UIFontWeightSemibold];
+    _concertStatusLabel.textColor = UIColor.whiteColor;
+    _concertStatusLabel.backgroundColor = [UIColor colorWithWhite:0 alpha:0.72];
+    _concertStatusLabel.textAlignment = NSTextAlignmentCenter;
+    _concertStatusLabel.layer.cornerRadius = 8;
+    _concertStatusLabel.layer.masksToBounds = YES;
+    _concertStatusLabel.hidden = YES;
+    [self addSubview:_concertStatusLabel];
     [self applyColors:@[UIColor.darkGrayColor, UIColor.darkGrayColor, UIColor.darkGrayColor, UIColor.darkGrayColor, UIColor.darkGrayColor]];
 
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
@@ -760,6 +771,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     CGRect bounds = self.bounds;
     _content.frame = bounds;
     _lyricsBlur.frame = bounds;
+    _concertStatusLabel.frame = CGRectMake(12, MAX(12, self.safeAreaInsets.top + 8), 174, 24);
     _fireworksLayer.frame = bounds;
     if (CGPointEqualToPoint(_fireworksLayer.emitterPosition, CGPointZero) && bounds.size.width > 0 && bounds.size.height > 0) {
         _fireworksLayer.emitterPosition = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
@@ -1020,6 +1032,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             SPTPlayerState *current = SGPlayerState();
             [view applyConcertCueAtPosition:current.isPlaying ? current.position : current.positionAsOfTimestamp
                                    duration:current.duration];
+            [view updateConcertStatusLabel];
             [view draw];
         });
     });
@@ -1062,6 +1075,34 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     [self triggerConcertFireworksAtX:x y:y strength:strength];
 }
 
+- (void)updateConcertStatusLabel {
+    if (!_concertStatusLabel) return;
+    BOOL concertMode = [SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"];
+    _concertStatusLabel.hidden = !concertMode;
+    if (!concertMode) return;
+
+    NSDictionary *cue = (_concertCueIndex < _concertTimeline.count) ? _concertTimeline[_concertCueIndex] : nil;
+    NSDictionary *drawing = [cue[@"drawing"] isKindOfClass:NSDictionary.class] ? cue[@"drawing"] : nil;
+    NSArray *paths = [drawing[@"paths"] isKindOfClass:NSArray.class] ? drawing[@"paths"] : nil;
+    BOOL currentCueHasAIArtwork = [_concertPattern isEqualToString:@"Custom"] && paths.count == 2;
+    BOOL acceptedPlan = [_concertLastGenerationStatus isEqualToString:@"ACCEPTED"] ||
+                        [_concertBeginStatus isEqualToString:@"USING_CACHED_PLAN"];
+    NSString *status = nil;
+    if (currentCueHasAIArtwork && acceptedPlan) {
+        status = @"NOVA · AI ART ACTIVE";
+        _concertStatusLabel.textColor = [UIColor colorWithRed:0.50 green:1.0 blue:0.68 alpha:1];
+    } else if (_concertPlanPending || [_concertLastGenerationStatus containsString:@"RUNNING"] ||
+               [_concertLastGenerationStatus containsString:@"SLOW_INFERENCE"] ||
+               [_concertLastGenerationStatus containsString:@"WAITING_FOR_MODEL"]) {
+        status = @"NOVA · GENERATING";
+        _concertStatusLabel.textColor = [UIColor colorWithRed:1.0 green:0.82 blue:0.38 alpha:1];
+    } else {
+        status = @"BACKUP · LOCAL LASERS";
+        _concertStatusLabel.textColor = [UIColor colorWithRed:0.72 green:0.78 blue:0.86 alpha:1];
+    }
+    _concertStatusLabel.text = status;
+}
+
 - (void)applyConcertCueAtPosition:(double)position duration:(double)duration {
     if (!_concertTimeline.count || duration <= 0 || !isfinite(position)) return;
     double progress = MIN(0.9999, MAX(0.0, position / duration));
@@ -1091,6 +1132,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _concertMovement = cue[@"movement"] ?: @"rotate";
     _concertCueSpeed = MIN(2.2, MAX(0.45, [cue[@"speed"] doubleValue]));
     _concertCueHue = MIN(1.0, MAX(0.0, [cue[@"hue"] doubleValue]));
+    [self updateConcertStatusLabel];
     SGLog(@"AI Concert cue %lu/%lu · %@ · %@",
           (unsigned long)(index + 1), (unsigned long)_concertTimeline.count,
           _concertSectionName ?: @"Section", _concertPattern ?: @"Formation");
@@ -1150,6 +1192,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
 }
 
 - (void)updateMotion {
+    [self updateConcertStatusLabel];
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(updateMotion) object:nil];
     BOOL front = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     BOOL may = self.window && front && !NSProcessInfo.processInfo.lowPowerModeEnabled;
