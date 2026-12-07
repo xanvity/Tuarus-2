@@ -100,7 +100,7 @@ NSString *SGNOVAEngineGenerate(NSString *prompt, NSInteger maxTokens) {
             "When asked for a playlist tracklist, obey the exact requested number and output format; "
             "use real released songs and artist names, never invent tracks. When asked for recommendations, "
             "explain briefly why each choice fits. Follow the user requested output format exactly. "
-            "and plan distinct intro, verse, build, drop, breakdown and outro moments when appropriate. Output only the requested JSON, with no markdown or prose. "
+            "Never add markdown or explanations unless the user requests them. "
             "Never claim you can hear the user playback or know its actual musical sections unless audio analysis is explicitly provided. "
             "Keep ordinary chat replies to a few sentences.";
 
