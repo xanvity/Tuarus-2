@@ -99,6 +99,42 @@ UIView *SGRGlassInside(UIView *control, const void *key, CGFloat side) {
     return glassInside(control, key, CGSizeMake(side, side), YES, NO);
 }
 
+UIView *SGRGlassBehind(UIView *control, const void *key, CGFloat side) {
+    if (!control || !control.superview || !key || side <= 0) return nil;
+    SGRGlassMode mode = glassMode();
+    UIView *shape = objc_getAssociatedObject(control, key);
+    if (shape && [objc_getAssociatedObject(shape, &kInsideModeKey) integerValue] != mode) {
+        [shape removeFromSuperview];
+        shape = nil;
+    }
+    if (!shape) {
+        shape = newShape(mode);
+        shape.accessibilityElementsHidden = YES;
+        shape.isAccessibilityElement = NO;
+        objc_setAssociatedObject(shape, &kInsideModeKey, @(mode), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(control, key, shape, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+
+    UIView *host = control.superview;
+    if (shape.superview != host) [host insertSubview:shape belowSubview:control];
+    else if ([host.subviews indexOfObject:shape] > [host.subviews indexOfObject:control]) {
+        [host insertSubview:shape belowSubview:control];
+    }
+
+    CGRect controlRect = [control convertRect:control.bounds toView:host];
+    CGFloat diameter = MIN(side, MIN(controlRect.size.width, controlRect.size.height));
+    if (diameter <= 0) {
+        shape.hidden = YES;
+        return shape;
+    }
+    shape.hidden = NO;
+    CGRect bounds = CGRectMake(0, 0, diameter, diameter);
+    if (!CGRectEqualToRect(shape.bounds, bounds)) shape.bounds = bounds;
+    SGShapeGlass(shape, diameter / 2, YES);
+    shape.center = CGPointMake(CGRectGetMidX(controlRect), CGRectGetMidY(controlRect));
+    return shape;
+}
+
 UIView *SGRGlassCapsuleInside(UIView *control, const void *key, CGSize size, BOOL prominent) {
     return glassInside(control, key, size, YES, prominent);
 }

@@ -2,6 +2,9 @@
 
 UIView *SGRGlassInside(UIView *control, const void *key, CGFloat side);
 
+// A glass control surface as a sibling behind the control, keeping its glyph out of the glass backdrop.
+UIView *SGRGlassBehind(UIView *control, const void *key, CGFloat side);
+
 UIView *SGRGlassCapsuleInside(UIView *control, const void *key, CGSize size, BOOL prominent);
 
 // Shows or hides a shape's material without touching an alpha over it: a glass shape's effect is set or

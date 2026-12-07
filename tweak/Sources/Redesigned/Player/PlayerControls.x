@@ -2,6 +2,7 @@
 #import "Core/SGCore.h"
 #import "Core/SGUIMode.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Kit/SGRGlass.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Player.h"
@@ -82,7 +83,7 @@ static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, N
         return;
     }
     CGFloat glassSide = MIN(SGRGlassCircleSize, MIN(content.bounds.size.width, content.bounds.size.height));
-    if (glassSide > 1) SGRGlassInside(content, &kSkipGlassKey, glassSide);
+    SGRGlassBehind(button, &kSkipGlassKey, glassSide);
     static Class icon;
     if (!icon) icon = NSClassFromString(@"SPTEncoreIconView");
     SGRGlyphView *glyph = glyphFor(button, symbol, kSkipGlyphSize);
@@ -215,7 +216,7 @@ static void playGlyph(UIView *host) {
     SGRSuppress(disc);
 
     CGFloat glassSide = MIN(56.0, MIN(button.bounds.size.width, button.bounds.size.height));
-    if (glassSide > 1) SGRGlassInside(button, &kPlayGlassKey, glassSide);
+    SGRGlassBehind(button, &kPlayGlassKey, glassSide);
 
     for (UIView *sub in play.subviews) {
         if (object_getClass(sub) != UIView.class) continue;
@@ -308,10 +309,8 @@ static void glassTransportControl(UIView *host, NSString *identifier, const void
                                    const void *glassKey, CGFloat maximumSide) {
     UIView *control = SGRFindByIdentifier(host, identifier, findKey);
     if (!control) return;
-    // Insert the material into the real control after any glyph replacement has completed.
-    // SGRGlassInside keeps it behind the control's content without changing hit testing.
-    CGFloat side = MIN(maximumSide, MIN(control.bounds.size.width, control.bounds.size.height));
-    if (side > 1) SGRGlassInside(control, glassKey, side);
+    // Keep the control's glyph out of the glass backdrop so it stays sharp.
+    SGRGlassBehind(control, glassKey, maximumSide);
 }
 
 static void appleMusicArrangeControls(UIView *host);
