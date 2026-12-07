@@ -177,7 +177,7 @@ static BOOL SGConcertSegmentsCross(CGPoint a, CGPoint b, CGPoint c, CGPoint d) {
     return t>0.015 && t<0.985 && u>0.015 && u<0.985;
 }
 static BOOL SGConcertStrokesOverlap(NSArray *candidate, NSArray *accepted) {
-    const CGFloat minGapSquared=0.0100;
+    const CGFloat minGapSquared=0.0324; // 18% of artwork radius
     for (NSUInteger i=1;i<candidate.count;i++) {
         CGPoint a=CGPointMake([candidate[i-1][0] doubleValue],[candidate[i-1][1] doubleValue]);
         CGPoint b=CGPointMake([candidate[i][0] doubleValue],[candidate[i][1] doubleValue]);
@@ -1613,8 +1613,8 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
             CGPathMoveToPoint(path, NULL, cx-radius, y);
             for (int step = 1; step <= 48; step++) {
                 CGFloat x = cx-radius + 2*radius*step/48.0;
-                CGFloat wave = sin(step * 0.18 + row * 0.72) * radius * 0.18
-                    + cos(step * 0.09 - row * 0.4) * radius * 0.08;
+                CGFloat wave = sin(step * 0.18 + row * 0.72) * radius * 0.055
+                    + cos(step * 0.09 - row * 0.4) * radius * 0.025;
                 CGPathAddLineToPoint(path, NULL, x, y + wave);
             }
         }
