@@ -28,6 +28,7 @@
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/GameMode/GameMode.h"
 #import "Shared/PlayerTitleColor/PlayerTitleColor.h"
+#import "Redesigned/Player/Player.h"
 #import "Redesigned/Playlist/PlaylistMotion.h"
 #import "Shared/AirPlay/AirPlay.h"
 #import "Shared/NOVA/NOVA.h"
