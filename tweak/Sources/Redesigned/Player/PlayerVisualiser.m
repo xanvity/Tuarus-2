@@ -289,6 +289,7 @@ static NSDictionary *noActions(void) {
 @class SGRVisualiserView, SGRAIConcertStageView;
 static SGRVisualiserView *sg_view;
 static SGRAIConcertStageView *sg_concertView;
+static NSString *sg_lastAttachedConcertDiagnosticReport;
 
 @interface SGRVisualiserView : UIView <SGPlayerStateObserver>
 @property (nonatomic) CGFloat baseline;
@@ -1829,6 +1830,18 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
 }
 
 
+- (void)willMoveToWindow:(UIWindow *)newWindow {
+    // Capture the live hierarchy before UIKit detaches the stage from its window.
+    // The Settings diagnostics action may run only after this transition has finished.
+    if (!newWindow && self.window && [self isKindOfClass:SGRAIConcertStageView.class]) {
+        NSString *snapshot = [self diagnosticReport];
+        if (snapshot.length) {
+            sg_lastAttachedConcertDiagnosticReport = [NSString stringWithFormat:@"%@\nSNAPSHOT: captured immediately before AI Concert stage left its UIWindow", snapshot];
+        }
+    }
+    [super willMoveToWindow:newWindow];
+}
+
 - (NSString *)diagnosticReport {
     NSMutableArray<NSString *> *lines = [NSMutableArray array];
     [lines addObject:@"TAURUS 2 — AI CONCERT VISUAL DIAGNOSTICS"];
@@ -2013,6 +2026,11 @@ void SGRPlayerVisualiserUpdate(void) {
 
 NSString *SGRPlayerVisualiserDiagnostics(void) {
     SGRVisualiserView *view = sg_concertView;
+    // Prefer the last attached snapshot when Settings is opened after Spotify
+    // has already removed the player background from its window.
+    if (sg_lastAttachedConcertDiagnosticReport && (!view || !view.window)) {
+        return [NSString stringWithFormat:@"%@\nREPORT: returning cached pre-detachment snapshot", sg_lastAttachedConcertDiagnosticReport];
+    }
     if (!view) {
         return [NSString stringWithFormat:@"TAURUS 2 — AI CONCERT VISUAL DIAGNOSTICS\nCaptured: %@\nMode: %@\nAI Concert stage: MISSING\nStandard visualizer: %@\nPlayer field: %@\nThe stage was not allocated at the moment this report was captured.",
             NSDate.date, SGRPlayerLiveVisualsMode(), sg_view ? @"PRESENT" : @"MISSING",
