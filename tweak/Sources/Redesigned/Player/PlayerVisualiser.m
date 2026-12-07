@@ -271,18 +271,12 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
     // Do not require a verse/build/drop/breakdown template: ambient, classical,
     // instrumental, short-form and unusual song structures must keep their own shape.
     NSMutableArray *complete = [NSMutableArray array];
-    if ([cues.firstObject[@"start"] doubleValue] > 0.001) {
-        NSDictionary *firstCue = cues.firstObject;
-        // The intro cue must carry real NOVA artwork too. Without it, a seek or
-        // player transition back to position zero selects an empty Custom path.
-        [complete addObject:@{@"start": @0, @"section": @"Intro", @"formation": firstCue[@"formation"],
-                              @"drawing": firstCue[@"drawing"], @"movement": @"breathe",
-                              @"speed": @0.65, @"hue": firstCue[@"hue"]}];
-    }
     for (NSDictionary *cue in cues) {
-        if (complete.count && [cue[@"start"] doubleValue] - [complete.lastObject[@"start"] doubleValue] < 0.015) continue;
+        if (complete.count && [cue[@"start"] doubleValue] - [complete.lastObject[@"start"] doubleValue] < 0.001) continue;
         [complete addObject:cue];
     }
+    // Each response is one segment in a rolling show. Do not inject an intro
+    // cue at zero into later segments: their timestamps are global track progress.
     return complete.count >= 8 ? complete : nil;
 }
 
@@ -430,6 +424,8 @@ static NSString *sg_lastConcertWindowEvent = @"No window transition recorded";
     NSUInteger _concertPlanGeneration;
     BOOL _concertPlanPending;
     BOOL _concertPlanRetryScheduled;
+    BOOL _concertBatchPending;
+    double _concertNextBatchStart;
     NSString *_concertLastGenerationStatus;
     NSString *_concertBeginStatus;
     NSUInteger _concertGenerationAttempts;
@@ -898,6 +894,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         // generates the new track's custom vector drawings.
         _concertTimeline = SGConcertFallbackPlan(uri, state.duration);
         _concertCueIndex = NSNotFound;
+        _concertNextBatchStart = 0.0;
+        _concertBatchPending = NO;
         _concertPlanPending = NO;
         _concertPlanGeneration++;
         _concertBeginStatus = @"LOCAL_BACKUP_ACTIVE";
@@ -930,7 +928,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *lyricsContext = lyricRows.count ? [lyricRows componentsJoinedByString:@" | "] : @"No lyrics currently available; do not invent words or claim lyric-specific imagery.";
     NSString *lyricsFingerprint = [NSString stringWithFormat:@"%lu", (unsigned long)lyricsContext.hash];
-    NSString *cacheKey = [NSString stringWithFormat:@"spotifyglass.taurus.aiConcert.plan.v6.%@.%@", uri, lyricsFingerprint];
+    NSString *cacheKey = [NSString stringWithFormat:@"spotifyglass.taurus.aiConcert.plan.v7.%@.%@", uri, lyricsFingerprint];
     NSString *profileKey = [@"spotifyglass.taurus.aiConcert.profile." stringByAppendingString:uri];
     NSString *profileUsedKey = [@"spotifyglass.taurus.aiConcert.profileUsed." stringByAppendingString:uri];
     NSArray<NSDictionary *> *audioProfile = [NSUserDefaults.standardUserDefaults arrayForKey:profileKey];
@@ -940,6 +938,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (cachedPlan.count >= 8) {
         _concertBeginStatus = @"USING_CACHED_PLAN";
         _concertTimeline = cachedPlan;
+        _concertNextBatchStart = 0.20;
         _concertPlanPending = NO;
         [self applyConcertCueAtPosition:state.isPlaying ? state.position : state.positionAsOfTimestamp duration:state.duration];
         return;
@@ -983,7 +982,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *profileText = profileRows.count ? [profileRows componentsJoinedByString:@","] : @"none";
     NSString *prompt = [NSString stringWithFormat:
-        @"Return ONLY compact minified JSON: {\"cues\":[...]}. Track=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; whole-track audio samples=%@; timed lyric samples=%@. Generate 8 DISTINCT original laser drawings for this exact song, distributed from intro to final ending (starts 0.00,0.14,0.28,0.42,0.56,0.70,0.84,0.96). Every cue: start,section,movement,speed,hue,drawing:{paths:[A,B]}. Each of the TWO paths has exactly 4 normalized [x,y] points (-1..1, 2 decimals). Make two smooth, clearly separated, non-touching, non-crossing open curves; no shared endpoints, radial bursts, webs, grids, rings or scribbles. Each cue must be a genuinely different song-specific motif, not a rotated/recolored copy. Choreography must follow the supplied energy/kick/snare contour and lyric meaning/timing; no invented lyrics. movement=rotate|sweep|pulse|rock|orbit|breathe; speed=0.45..1.5; hue=0..1. No prose or markdown.", title, artist, album, duration, bpm, profileText, lyricsContext];
+        @"Return ONLY compact minified JSON: {\"cues\":[...]}. Track=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; whole-track audio samples=%@; timed lyric samples=%@. This is segment 1 of a continuous rolling AI concert. Generate 8 DISTINCT original laser drawings ONLY for the opening 20%% of this track, with normalized starts 0.000,0.025,0.050,0.075,0.100,0.125,0.150,0.175. Every cue: start,section,movement,speed,hue,drawing:{paths:[A,B]}. Each of the TWO paths has exactly 4 normalized [x,y] points (-1..1, 2 decimals). Make two expressive smooth open curves; crossing and overlapping is allowed when artistically useful. Every drawing must be genuinely different, not a rotated/recolored copy. Follow energy/kick/snare contour and lyric meaning/timing; no invented lyrics. movement=rotate|sweep|pulse|rock|orbit|breathe; speed=0.45..1.5; hue=0..1. No prose or markdown.", title, artist, album, duration, bpm, profileText, lyricsContext];
     _concertPromptCharacters = prompt.length;
     __weak SGRVisualiserView *weakSelf = self;
     // Surface slow local inference instead of leaving the diagnostic stuck at
@@ -1013,9 +1012,10 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             if (plan.count >= 8) {
                 view->_concertLastGenerationStatus = @"ACCEPTED";
                 view->_concertTimeline = plan;
+                view->_concertNextBatchStart = 0.20;
                 [NSUserDefaults.standardUserDefaults setObject:generated forKey:cacheKey];
                 if (audioProfile.count >= 8) [NSUserDefaults.standardUserDefaults setBool:YES forKey:profileUsedKey];
-                SGLog(@"AI Concert: NOVA generated %lu full-song cues for %@", (unsigned long)plan.count, title);
+                SGLog(@"AI Concert: NOVA generated opening segment (%lu cues); rolling generation continues until the track ends for %@", (unsigned long)plan.count, title);
             } else {
                 view->_concertLastGenerationStatus = generated.length ? @"REJECTED_OR_TRUNCATED" : @"NO_RESPONSE";
                 // Do not leave the player blank when custom generation fails.
@@ -1031,6 +1031,94 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
                                    duration:current.duration];
             [view updateConcertStatusLabel];
             [view draw];
+            if (plan.count >= 8) [view requestNextConcertDrawingBatch];
+        });
+    });
+}
+
+- (void)requestNextConcertDrawingBatch {
+    if (![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"] ||
+        _concertBatchPending || _concertNextBatchStart >= 0.9999 ||
+        !_concertTimelineTrackURI.length || !SGNOVAEngineIsModelLoaded()) return;
+
+    SPTPlayerState *state = SGPlayerState();
+    NSString *uri = state ? SGURIString(state.track.URI) : nil;
+    if (!state || ![uri isEqualToString:_concertTimelineTrackURI] ||
+        !isfinite(state.duration) || state.duration <= 0) return;
+
+    const double batchStart = MAX(0.0, _concertNextBatchStart);
+    const double batchEnd = MIN(1.0, batchStart + 0.20);
+    if (batchEnd <= batchStart) return;
+
+    _concertBatchPending = YES;
+    NSUInteger generation = ++_concertPlanGeneration;
+    NSString *title = state.track.trackTitle.length ? state.track.trackTitle : @"Unknown track";
+    NSString *artist = state.track.artistName.length ? state.track.artistName : @"Unknown artist";
+    NSDictionary *metadata = [state.track.metadata isKindOfClass:NSDictionary.class] ? state.track.metadata : @{};
+    NSString *album = [metadata[@"album_title"] isKindOfClass:NSString.class] ? metadata[@"album_title"] : @"Unknown album";
+    double bpm = SGRLaserDoubleFromBits(atomic_load_explicit(&sg_laserBPMBits, memory_order_relaxed));
+    if (bpm < 40 || bpm > 240) bpm = 120;
+    NSString *prompt = [NSString stringWithFormat:
+        @"Return ONLY compact minified JSON: {\"cues\":[...]}. You are continuing a live, continuous AI concert. Track=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f. Generate 8 completely NEW and visually distinct laser drawings for normalized track progress %.4f through %.4f ONLY. Set their eight start values evenly across that interval, including both endpoints. These timestamps are GLOBAL normalized track positions, not local segment positions. Every cue: start,section,movement,speed,hue,drawing:{paths:[A,B]}. Each path has exactly 4 normalized [x,y] points (-1..1). Create expressive flowing open curves; crossing and overlap are allowed when artistically useful. Never repeat or recolor an earlier motif. Match the song's current section and energy; do not invent lyrics. movement=rotate|sweep|pulse|rock|orbit|breathe; speed=0.45..1.5; hue=0..1. No prose or markdown.",
+        title, artist, album, state.duration, bpm, batchStart, batchEnd];
+
+    _concertLastGenerationStatus = @"RUNNING · CONTINUOUS DRAWING BATCH";
+    _concertGenerationAttempts++;
+    _concertGenerationStartedAt = CACurrentMediaTime();
+    _concertLastResponseLength = 0;
+    __weak SGRVisualiserView *weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSString *generated = SGNOVAEngineGenerate(prompt, 768);
+        NSArray *batch = SGConcertParsePlan(generated, state.duration);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            SGRVisualiserView *view = weakSelf;
+            if (!view || generation != view->_concertPlanGeneration ||
+                ![view->_concertTimelineTrackURI isEqualToString:uri] ||
+                ![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
+
+            view->_concertBatchPending = NO;
+            view->_concertLastGenerationDuration = view->_concertGenerationStartedAt > 0
+                ? CACurrentMediaTime() - view->_concertGenerationStartedAt : 0;
+            view->_concertLastResponseLength = generated.length;
+            view->_concertLastParsedCueCount = batch.count;
+            NSMutableArray *merged = [view->_concertTimeline mutableCopy] ?: [NSMutableArray array];
+            NSUInteger appended = 0;
+            for (NSDictionary *cue in batch) {
+                double start = [cue[@"start"] doubleValue];
+                if (start + 0.0001 < batchStart || start > batchEnd + 0.0001) continue;
+                BOOL duplicate = NO;
+                for (NSDictionary *existing in merged) {
+                    if (fabs([existing[@"start"] doubleValue] - start) < 0.001) { duplicate = YES; break; }
+                }
+                if (!duplicate) { [merged addObject:cue]; appended++; }
+            }
+            if (appended >= 6) {
+                [merged sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+                    return [a[@"start"] compare:b[@"start"]];
+                }];
+                view->_concertTimeline = merged;
+                view->_concertNextBatchStart = batchEnd;
+                view->_concertLastGenerationStatus = @"ACCEPTED · CONTINUOUS";
+                view->_concertCueIndex = NSNotFound;
+                SPTPlayerState *current = SGPlayerState();
+                [view applyConcertCueAtPosition:current.isPlaying ? current.position : current.positionAsOfTimestamp
+                                       duration:current.duration];
+                [view updateConcertStatusLabel];
+                [view draw];
+                SGLog(@"AI Concert: appended %lu fresh NOVA drawings; progress %.0f%% through %.0f%%",
+                      (unsigned long)appended, batchStart * 100.0, batchEnd * 100.0);
+                if (view->_concertNextBatchStart < 0.9999) [view requestNextConcertDrawingBatch];
+            } else {
+                view->_concertLastGenerationStatus = generated.length
+                    ? @"BATCH_REJECTED · RETRYING" : @"BATCH_NO_RESPONSE · RETRYING";
+                [view updateConcertStatusLabel];
+                __weak SGRVisualiserView *retryView = view;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.0 * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{
+                    if (retryView && [retryView->_concertTimelineTrackURI isEqualToString:uri])
+                        [retryView requestNextConcertDrawingBatch];
+                });
+            }
         });
     });
 }
@@ -1109,6 +1197,10 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     for (NSUInteger i = 1; i < _concertTimeline.count; i++) {
         if ([_concertTimeline[i][@"start"] doubleValue] <= progress) index = i;
         else break;
+    }
+    if (_concertTimeline.count && _concertCueIndex != NSNotFound &&
+        _concertTimeline.count - MIN(_concertCueIndex, _concertTimeline.count) <= 5) {
+        [self requestNextConcertDrawingBatch];
     }
     if (index == _concertCueIndex) return;
     _concertCueIndex = index;
