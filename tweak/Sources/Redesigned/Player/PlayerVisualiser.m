@@ -1549,13 +1549,31 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     // AI Concert renders bounded original vector artwork generated independently for each cue.
     if ([style isEqualToString:@"Custom"] && [_concertDrawing[@"paths"] isKindOfClass:NSArray.class]) {
         for (NSArray *stroke in _concertDrawing[@"paths"]) {
-            BOOL firstPoint = YES;
+            if (![stroke isKindOfClass:NSArray.class] || stroke.count < 4) continue;
+            NSMutableArray<NSValue *> *vertices = [NSMutableArray arrayWithCapacity:stroke.count];
             for (NSArray *point in stroke) {
                 if (![point isKindOfClass:NSArray.class] || point.count < 2) continue;
                 CGFloat x = cx + [point[0] doubleValue] * radius;
                 CGFloat y = cy + [point[1] doubleValue] * radius;
-                if (firstPoint) { CGPathMoveToPoint(path, NULL, x, y); firstPoint = NO; }
-                else CGPathAddLineToPoint(path, NULL, x, y);
+                [vertices addObject:[NSValue valueWithCGPoint:CGPointMake(x, y)]];
+            }
+            if (vertices.count < 4) continue;
+            CGPoint first = vertices.firstObject.CGPointValue;
+            CGPathMoveToPoint(path, NULL, first.x, first.y);
+            // Catmull-Rom to cubic-Bezier conversion keeps NOVA's generated
+            // contours fluid while preserving identical command topology for
+            // reliable path morphing between every song cue.
+            for (NSUInteger pointIndex = 0; pointIndex + 1 < vertices.count; pointIndex++) {
+                CGPoint p0 = vertices[pointIndex > 0 ? pointIndex - 1 : pointIndex].CGPointValue;
+                CGPoint p1 = vertices[pointIndex].CGPointValue;
+                CGPoint p2 = vertices[pointIndex + 1].CGPointValue;
+                CGPoint p3 = vertices[MIN(pointIndex + 2, vertices.count - 1)].CGPointValue;
+                CGPoint control1 = CGPointMake(p1.x + (p2.x - p0.x) / 6.0,
+                                                p1.y + (p2.y - p0.y) / 6.0);
+                CGPoint control2 = CGPointMake(p2.x - (p3.x - p1.x) / 6.0,
+                                                p2.y - (p3.y - p1.y) / 6.0);
+                CGPathAddCurveToPoint(path, NULL, control1.x, control1.y,
+                                      control2.x, control2.y, p2.x, p2.y);
             }
         }
     } else if ([style isEqualToString:@"Prism"]) {
