@@ -83,7 +83,8 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
   if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"SGRLiveVisualsCell"];
   NSString *mode = _modes[indexPath.row];
   NSString *selected = [NSUserDefaults.standardUserDefaults stringForKey:SGRKeyPlayerLiveVisuals] ?: @"Off";
-  cell.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+  cell.backgroundColor = UIColor.clearColor;
+   cell.contentView.backgroundColor = UIColor.clearColor;
   cell.textLabel.text = mode;
   cell.textLabel.textColor = UIColor.whiteColor;
   cell.detailTextLabel.text = _descriptions[indexPath.row];
