@@ -1,6 +1,7 @@
 #import <SceneKit/SceneKit.h>
 #import <UIKit/UIKit.h>
 #import <math.h>
+#import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Shared/Audio/SGRSpectrum.h"
 #import "PlayerEffects.h"
@@ -28,7 +29,9 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
 
 @interface SGPlayerEffectsStage : SCNView <SCNSceneRendererDelegate>
 - (void)refreshPreferences;
+- (void)refreshRenderingState;
 - (void)setRenderingActive:(BOOL)active;
+- (void)stepAtTime:(CFTimeInterval)time;
 @end
 
 @implementation SGPlayerEffectsStage {
@@ -39,7 +42,8 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     NSMutableArray<SCNNode *> *_environmentRings;
     NSMutableArray<SCNNode *> *_impactRings;
     CFTimeInterval _lastTime;
-    BOOL _renderingActive;
+    atomic_bool _renderingActive;
+    atomic_bool _resetRenderClock;
     CGFloat _bassEnvelope;
     CGFloat _previousBass;
     CGFloat _impact;
@@ -191,6 +195,11 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
 }
 
 - (void)refreshRenderingState {
+    if (![NSThread isMainThread]) {
+        __weak SGPlayerEffectsStage *weakSelf = self;
+        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf refreshRenderingState]; });
+        return;
+    }
     BOOL active = self.window && !self.hidden &&
         UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
         !UIAccessibilityIsReduceMotionEnabled() &&
@@ -199,15 +208,15 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
 }
 
 - (void)setRenderingActive:(BOOL)active {
-    if (_renderingActive == active) return;
-    _renderingActive = active;
+    if (atomic_load_explicit(&_renderingActive, memory_order_acquire) == active) return;
+    atomic_store_explicit(&_renderingActive, active, memory_order_release);
     if (active) {
         if (!_spectrumHeld) {
             SGRSpectrumPrepare();
             SGRSpectrumAcquire();
             _spectrumHeld = YES;
         }
-        _lastTime = 0;
+        atomic_store_explicit(&_resetRenderClock, true, memory_order_release);
         self.rendersContinuously = YES;
     } else {
         self.rendersContinuously = NO;
@@ -219,19 +228,13 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
 }
 
 - (void)renderer:(id<SCNSceneRenderer>)renderer updateAtTime:(NSTimeInterval)time {
-    if (!_renderingActive || !self.window || self.hidden ||
-        UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    if (!atomic_load_explicit(&_renderingActive, memory_order_acquire)) return;
     [self stepAtTime:time];
 }
 
 - (void)stepAtTime:(CFTimeInterval)time {
-    if (UIAccessibilityIsReduceMotionEnabled() || NSProcessInfo.processInfo.lowPowerModeEnabled) {
-        _cameraNode.position = SCNVector3Make(0, 0, 13);
-        _cameraNode.eulerAngles = SCNVector3Zero;
-        return;
-    }
-
-    CFTimeInterval dt = _lastTime > 0 ? SGPEClamp(time - _lastTime, 0.001, 0.05) : 1.0 / 30.0;
+    BOOL resetClock = atomic_exchange_explicit(&_resetRenderClock, false, memory_order_acq_rel);
+    CFTimeInterval dt = (!resetClock && _lastTime > 0) ? SGPEClamp(time - _lastTime, 0.001, 0.05) : 1.0 / 30.0;
     _lastTime = time;
     float bands[SGRSpectrumBands];
     SGRSpectrumRead(bands);
