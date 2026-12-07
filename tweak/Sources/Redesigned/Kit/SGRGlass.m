@@ -47,10 +47,10 @@ static void applyReflectionFinish(UIView *shape, SGRGlassMode mode) {
             reflection.startPoint = CGPointMake(0.5, 0.0);
             reflection.endPoint = CGPointMake(0.5, 1.0);
             reflection.colors = @[
-            (id)[UIColor colorWithWhite:1 alpha:0.19].CGColor,
-            (id)[UIColor colorWithWhite:1 alpha:0.075].CGColor,
-            (id)[UIColor colorWithWhite:1 alpha:0.0].CGColor,
-            (id)[UIColor colorWithWhite:1 alpha:0.035].CGColor
+                (id)[UIColor colorWithWhite:1 alpha:0.19].CGColor,
+                (id)[UIColor colorWithWhite:1 alpha:0.075].CGColor,
+                (id)[UIColor colorWithWhite:1 alpha:0.0].CGColor,
+                (id)[UIColor colorWithWhite:1 alpha:0.035].CGColor
             ];
             reflection.locations = @[@0.0, @0.12, @0.62, @1.0];
             reflection.masksToBounds = YES;
@@ -61,8 +61,6 @@ static void applyReflectionFinish(UIView *shape, SGRGlassMode mode) {
         reflection.cornerRadius = MIN(content.bounds.size.width, content.bounds.size.height) * 0.5;
         shape.layer.borderWidth = 0.65;
         shape.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
-    } else {
-        return;
     }
 }
 
