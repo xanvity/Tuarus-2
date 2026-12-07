@@ -44,14 +44,20 @@ static BOOL runCase(NSString *name, BOOL varispeed, float rate, float semitones,
     SGTimePitchSetSemitones(unit, semitones);
 
     float left[kFrames] = {0}, right[kFrames] = {0};
-    AudioBufferList output = {0};
-    output.mNumberBuffers = 2;
-    output.mBuffers[0] = (AudioBuffer){1, sizeof(left), left};
-    output.mBuffers[1] = (AudioBuffer){1, sizeof(right), right};
+    // AudioBufferList declares storage for only one AudioBuffer. Allocate the second
+    // channel explicitly; writing mBuffers[1] on a plain AudioBufferList corrupts memory.
+    struct {
+        AudioBufferList list;
+        AudioBuffer extra;
+    } outputStorage = {0};
+    AudioBufferList *output = &outputStorage.list;
+    output->mNumberBuffers = 2;
+    output->mBuffers[0] = (AudioBuffer){1, sizeof(left), left};
+    output->mBuffers[1] = (AudioBuffer){1, sizeof(right), right};
 
     OSStatus status = noErr;
     for (unsigned block = 0; block < kWarmupBlocks; block++) {
-        status = SGTimePitchRender(unit, kFrames, &output);
+        status = SGTimePitchRender(unit, kFrames, output);
         if (status != noErr) break;
     }
 
@@ -59,7 +65,7 @@ static BOOL runCase(NSString *name, BOOL varispeed, float rate, float semitones,
     uint64_t crossings = 0;
     float previous = left[0];
     for (unsigned block = 0; status == noErr && block < kMeasureBlocks; block++) {
-        status = SGTimePitchRender(unit, kFrames, &output);
+        status = SGTimePitchRender(unit, kFrames, output);
         if (status != noErr) break;
         for (UInt32 i = 0; i < kFrames; i++) {
             float sample = left[i];
