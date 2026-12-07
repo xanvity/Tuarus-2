@@ -281,41 +281,9 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
 }
 
 
-// Reliable local cue sheet restored from the previous NOVA concert pipeline.
-// It is only a safety net: a valid new NOVA drawing plan always replaces it.
-static NSArray<NSDictionary *> *SGConcertFallbackPlan(NSString *uri, double duration) {
-    if (duration <= 0 || !isfinite(duration)) return @[];
-    static NSArray<NSString *> *sections;
-    static NSArray<NSString *> *formations;
-    static NSArray<NSString *> *movements;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        sections = @[@"Intro", @"Verse", @"Pre-Chorus", @"Build", @"Drop",
-                     @"Verse", @"Build", @"Drop", @"Breakdown", @"Final Build",
-                     @"Final Drop", @"Outro"];
-        // All formations are supported by the current vector-path renderer.
-        formations = @[@"Wave", @"Sweep", @"Infinity", @"Crown", @"Double Fan"]; // Varied local choreography while NOVA generates original song-specific drawings.
-        movements = @[@"breathe", @"sweep", @"rotate", @"pulse", @"rock"];
-    });
-    NSUInteger seed = uri.length ? uri.hash : 0;
-    NSMutableArray<NSDictionary *> *plan = [NSMutableArray arrayWithCapacity:sections.count];
-    for (NSUInteger i = 0; i < sections.count; i++) {
-        NSUInteger formationIndex = (seed + i * 7 + i * i * 3) % formations.count;
-        NSUInteger movementIndex = (seed + i) % movements.count;
-        double hue = fmod((double)(seed % 997) / 997.0 + i * 0.083, 1.0);
-        double speed = [@[@0.72, @0.95, @1.25, @1.72, @0.62][i % 5] doubleValue];
-        [plan addObject:@{
-            @"start": @(i / (double)sections.count),
-            @"section": sections[i],
-            @"formation": formations[formationIndex],
-            @"movement": movements[movementIndex],
-            @"speed": @(speed),
-            @"hue": @(hue)
-        }];
-    }
-    return plan;
-}
-
+// AI Concert intentionally has no synthetic cue-sheet fallback. While NOVA
+// generates a new segment, the renderer retains the last valid AI drawing and
+// its independent live beam canopy remains available on a first launch.
 
 static uint64_t SGRLaserDoubleBits(double value) { uint64_t bits; memcpy(&bits, &value, sizeof(bits)); return bits; }
 static double SGRLaserDoubleFromBits(uint64_t bits) { double value; memcpy(&value, &bits, sizeof(value)); return value; }
@@ -894,8 +862,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     if (![_concertTimelineTrackURI isEqualToString:uri]) {
         _concertTimelineTrackURI = [uri copy];
-        // Keep a complete, immediately renderable show on screen while NOVA
-        // generates the new track's custom vector drawings.
+        // Keep the previous valid NOVA drawing on screen while the new track's
+        // first custom vector segment is generated. No synthetic cue sheet is used.
         _concertTimeline = @[];
         _concertCueIndex = NSNotFound;
         _concertNextBatchStart = 0.0;
