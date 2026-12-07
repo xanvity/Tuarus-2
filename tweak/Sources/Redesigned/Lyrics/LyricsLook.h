@@ -77,7 +77,7 @@ NSInteger SGRLyricsSampleLength(void);
 
 // LyricsLookSettings.m: the Lyrics page in the redesign, leading with the preview, the presets under it
 // and their sliders in a sheet, then `sections`.
-@class SGModSection;
+@class SGModRow, SGModSection;
 UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArray<SGModSection *> *sections);
 
 // SGRLyricsSongPill.m: the glass player pill above the preview. It searches LRCLIB for a song, and `picked`
