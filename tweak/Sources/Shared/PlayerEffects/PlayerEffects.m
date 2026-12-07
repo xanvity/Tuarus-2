@@ -18,7 +18,7 @@ static UIColor *SGPEColor(NSString *environment, CGFloat alpha) {
 
 static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     SCNMaterial *material = [SCNMaterial material];
-    material.lightingModel = SCNLightingModelConstant;
+    material.lightingModelName = SCNLightingModelConstant;
     material.diffuse.contents = color;
     material.emission.contents = color;
     material.specular.contents = UIColor.whiteColor;
@@ -112,7 +112,6 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     camera.zNear = 0.05;
     camera.zFar = 120.0;
     camera.wantsHDR = YES;
-    camera.bloomEnabled = YES;
     camera.bloomIntensity = 0.85;
     camera.bloomThreshold = 0.72;
     camera.bloomBlurRadius = 10.0;
@@ -196,11 +195,11 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
             _displayLink.preferredFrameRateRange = CAFrameRateRangeMake(24, 45, 30);
             [_displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         }
-        self.paused = NO;
+        self.rendersContinuously = YES;
         _displayLink.paused = NO;
     } else {
         _displayLink.paused = YES;
-        self.paused = YES;
+        self.rendersContinuously = NO;
         if (_spectrumHeld) {
             SGRSpectrumRelease();
             _spectrumHeld = NO;
