@@ -26,7 +26,7 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     return material;
 }
 
-@interface SGPlayerEffectsStage : SCNView
+@interface SGPlayerEffectsStage : SCNView <SCNSceneRendererDelegate>
 - (void)refreshPreferences;
 - (void)setRenderingActive:(BOOL)active;
 @end
@@ -38,8 +38,8 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     NSMutableArray<SCNNode *> *_stars;
     NSMutableArray<SCNNode *> *_environmentRings;
     NSMutableArray<SCNNode *> *_impactRings;
-    CADisplayLink *_displayLink;
     CFTimeInterval _lastTime;
+    BOOL _renderingActive;
     CGFloat _bassEnvelope;
     CGFloat _previousBass;
     CGFloat _impact;
@@ -63,7 +63,8 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     self.accessibilityElementsHidden = YES;
     self.autoenablesDefaultLighting = NO;
     self.allowsCameraControl = NO;
-    self.rendersContinuously = YES;
+    self.rendersContinuously = NO;
+    self.delegate = self;
     self.antialiasingMode = SCNAntialiasingModeNone;
     self.preferredFramesPerSecond = 30;
     self.scene = [SCNScene scene];
@@ -73,6 +74,8 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshPreferences) name:SGPlayerEffectsDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshPreferences) name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshPreferences) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshRenderingState) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshRenderingState) name:UIApplicationWillResignActiveNotification object:nil];
     return self;
 }
 
@@ -98,6 +101,7 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     _impactsEnabled = [defaults objectForKey:SGPlayerEffectsImpactsKey] ? [defaults boolForKey:SGPlayerEffectsImpactsKey] : YES;
     _lightingEnabled = [defaults objectForKey:SGPlayerEffectsLightingKey] ? [defaults boolForKey:SGPlayerEffectsLightingKey] : YES;
     if (changed) [self rebuildScene];
+    [self refreshRenderingState];
 }
 
 - (void)rebuildScene {
@@ -111,17 +115,19 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     camera.fieldOfView = 68.0;
     camera.zNear = 0.05;
     camera.zFar = 120.0;
-    camera.wantsHDR = YES;
-    camera.bloomIntensity = 0.85;
+    BOOL performance = [_quality isEqualToString:@"Performance"];
+    BOOL ultra = [_quality isEqualToString:@"Ultra"];
+    camera.wantsHDR = !performance;
+    camera.bloomIntensity = performance ? 0.0 : (ultra ? 0.85 : 0.48);
     camera.bloomThreshold = 0.72;
-    camera.bloomBlurRadius = 10.0;
+    camera.bloomBlurRadius = performance ? 0.0 : (ultra ? 10.0 : 6.0);
     _cameraNode = [SCNNode node];
     _cameraNode.camera = camera;
     _cameraNode.position = SCNVector3Make(0, 0, 13);
     [_worldNode addChildNode:_cameraNode];
 
     _stars = [NSMutableArray array];
-    NSUInteger starCount = [_quality isEqualToString:@"Performance"] ? 48 : ([_quality isEqualToString:@"Ultra"] ? 180 : 112);
+    NSUInteger starCount = performance ? 28 : (ultra ? 160 : 88);
     uint32_t seed = 0x51A7C0DEu;
     for (NSUInteger i = 0; i < starCount; i++) {
         seed = seed * 1664525u + 1013904223u;
@@ -142,12 +148,12 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
 
     UIColor *accent = SGPEColor(_environment, 0.78);
     _environmentRings = [NSMutableArray array];
-    NSUInteger ringCount = [_environment isEqualToString:@"Wormhole"] ? 22 : 8;
+    NSUInteger ringCount = [_environment isEqualToString:@"Wormhole"] ? (performance ? 10 : (ultra ? 22 : 16)) : (performance ? 4 : (ultra ? 8 : 6));
     for (NSUInteger i = 0; i < ringCount; i++) {
         CGFloat radius = [_environment isEqualToString:@"Wormhole"] ? 1.1 + (i % 4) * 0.15 : 1.6 + i * 0.48;
         SCNTorus *torus = [SCNTorus torusWithRingRadius:radius pipeRadius:0.012 + (i % 3) * 0.004];
-        torus.ringSegmentCount = 48;
-        torus.pipeSegmentCount = 5;
+        torus.ringSegmentCount = performance ? 24 : (ultra ? 48 : 36);
+        torus.pipeSegmentCount = performance ? 3 : 5;
         torus.firstMaterial = SGPEEmissiveMaterial([accent colorWithAlphaComponent:0.30 + (i % 4) * 0.1]);
         SCNNode *ring = [SCNNode nodeWithGeometry:torus];
         ring.position = SCNVector3Make(0, 0, [_environment isEqualToString:@"Wormhole"] ? -((CGFloat)i * 1.45) : -4.0 - i * 3.2);
@@ -169,7 +175,7 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     _impactRings = [NSMutableArray array];
     for (NSUInteger i = 0; i < 3; i++) {
         SCNTorus *torus = [SCNTorus torusWithRingRadius:1.0 pipeRadius:0.025];
-        torus.ringSegmentCount = 64;
+        torus.ringSegmentCount = performance ? 24 : (ultra ? 64 : 40);
         torus.firstMaterial = SGPEEmissiveMaterial([accent colorWithAlphaComponent:0.85 - i * 0.18]);
         SCNNode *shockwave = [SCNNode nodeWithGeometry:torus];
         shockwave.position = SCNVector3Make(0, 0, -4.2 - i * 0.08);
@@ -180,25 +186,30 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     }
 
     self.scene = scene;
-    self.preferredFramesPerSecond = [_quality isEqualToString:@"Ultra"] ? 45 : 30;
+    self.preferredFramesPerSecond = ultra ? 45 : 30;
+    [self setNeedsDisplay];
+}
+
+- (void)refreshRenderingState {
+    BOOL active = self.window && !self.hidden &&
+        UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
+        !UIAccessibilityIsReduceMotionEnabled() &&
+        !NSProcessInfo.processInfo.lowPowerModeEnabled;
+    [self setRenderingActive:active];
 }
 
 - (void)setRenderingActive:(BOOL)active {
+    if (_renderingActive == active) return;
+    _renderingActive = active;
     if (active) {
         if (!_spectrumHeld) {
             SGRSpectrumPrepare();
             SGRSpectrumAcquire();
             _spectrumHeld = YES;
         }
-        if (!_displayLink) {
-            _displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(step:)];
-            _displayLink.preferredFrameRateRange = CAFrameRateRangeMake(24, 45, 30);
-            [_displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-        }
+        _lastTime = 0;
         self.rendersContinuously = YES;
-        _displayLink.paused = NO;
     } else {
-        _displayLink.paused = YES;
         self.rendersContinuously = NO;
         if (_spectrumHeld) {
             SGRSpectrumRelease();
@@ -207,16 +218,21 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     }
 }
 
-- (void)step:(CADisplayLink *)link {
-    if (!self.window || self.hidden || UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+- (void)renderer:(id<SCNSceneRenderer>)renderer updateAtTime:(NSTimeInterval)time {
+    if (!_renderingActive || !self.window || self.hidden ||
+        UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    [self stepAtTime:time];
+}
+
+- (void)stepAtTime:(CFTimeInterval)time {
     if (UIAccessibilityIsReduceMotionEnabled() || NSProcessInfo.processInfo.lowPowerModeEnabled) {
         _cameraNode.position = SCNVector3Make(0, 0, 13);
         _cameraNode.eulerAngles = SCNVector3Zero;
         return;
     }
 
-    CFTimeInterval dt = _lastTime > 0 ? SGPEClamp(link.timestamp - _lastTime, 0.001, 0.05) : 1.0 / 30.0;
-    _lastTime = link.timestamp;
+    CFTimeInterval dt = _lastTime > 0 ? SGPEClamp(time - _lastTime, 0.001, 0.05) : 1.0 / 30.0;
+    _lastTime = time;
     float bands[SGRSpectrumBands];
     SGRSpectrumRead(bands);
     CGFloat bass = 0;
@@ -338,5 +354,5 @@ void SGRPlayerEffectsUpdate(void) {
     if (!CGRectEqualToRect(stage.frame, frame)) stage.frame = frame;
     stage.hidden = NO;
     [stage refreshPreferences];
-    [stage setRenderingActive:YES];
+    [stage refreshRenderingState];
 }
