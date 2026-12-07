@@ -160,6 +160,40 @@ static double sg_laserTicksPerSecond;
 static uint64_t sg_laserPreviousKick;
 static double sg_laserBeatInterval;
 
+// Built-in concert formations are a safety net only. NOVA's validated,
+// song-specific vector drawings always replace these as soon as generation succeeds.
+static NSArray<NSString *> *SGConcertFormations(void) {
+    return @[@"Tunnel", @"Prism", @"Fan", @"Orbit", @"Starburst", @"Double Fan",
+             @"Crown", @"Diamond Grid", @"X Cross", @"Sweep", @"Wave", @"Infinity",
+             @"Sunburst", @"Pyramid", @"Portal", @"Vortex", @"Crisscross", @"Comet",
+             @"Beam Curtain", @"Cathedral", @"Heart", @"Five Point Star", @"Lightning",
+             @"Butterfly", @"Rose", @"Helix", @"Music Note", @"Double Heart",
+             @"Spiral Galaxy", @"Shooting Star"];
+}
+
+static NSArray<NSDictionary *> *SGConcertFallbackPlan(NSString *uri, double duration) {
+    if (duration <= 0) return nil;
+    static const double speeds[] = {0.72, 0.95, 1.25, 1.72, 0.62};
+    NSArray *sections = @[@"Intro", @"Verse", @"Build", @"Drop", @"Verse",
+                          @"Build", @"Drop", @"Breakdown", @"Final Build",
+                          @"Final Drop", @"Outro"];
+    NSArray *formations = SGConcertFormations();
+    NSUInteger seed = uri.length ? uri.hash : 0;
+    NSMutableArray *plan = [NSMutableArray arrayWithCapacity:sections.count];
+    for (NSUInteger i = 0; i < sections.count; i++) {
+        NSUInteger index = (seed + i * 7 + (i * i * 3)) % formations.count;
+        [plan addObject:@{
+            @"start": @(i / (double)sections.count),
+            @"section": sections[i],
+            @"formation": formations[index],
+            @"movement": @[@"breathe", @"sweep", @"rotate", @"pulse", @"rock"][(seed + i) % 5],
+            @"speed": @(speeds[i % 5]),
+            @"hue": @(fmod((double)(seed % 997) / 997.0 + i * 0.083, 1.0))
+        }];
+    }
+    return plan;
+}
+
 static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duration) {
     if (!raw.length || duration <= 0) return nil;
     NSRange first = [raw rangeOfString:@"{"];
@@ -792,10 +826,14 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     if (![_concertTimelineTrackURI isEqualToString:uri]) {
         _concertTimelineTrackURI = [uri copy];
-        _concertTimeline = nil;
+        _concertTimeline = SGConcertFallbackPlan(uri, state.duration);
         _concertCueIndex = NSNotFound;
         _concertPlanPending = NO;
         _concertPlanGeneration++;
+        // Draw a valid concert formation immediately; do not leave the stage
+        // empty while the local NOVA model is still preparing its custom artwork.
+        [self applyConcertCueAtPosition:state.isPaused ? state.positionAsOfTimestamp : state.position
+                               duration:state.duration];
     }
     if (_concertTimeline.count && [_concertTimelineTrackURI isEqualToString:uri] && _concertPlanPending) return;
     NSString *trackID = SGKaraokePlayingTrack();
@@ -874,8 +912,10 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
                 if (audioProfile.count >= 8) [NSUserDefaults.standardUserDefaults setBool:YES forKey:profileUsedKey];
                 SGLog(@"AI Concert: NOVA generated %lu full-song cues for %@", (unsigned long)plan.count, title);
             } else {
-                view->_concertTimeline = nil;
-                SGLog(@"AI Concert: custom drawing plan rejected for %@ (empty, truncated, or invalid NOVA JSON); retrying without preset fallback", title);
+                // Keep the concert alive with the legacy formation choreography
+                // while NOVA retries. A valid custom drawing plan replaces it later.
+                view->_concertTimeline = SGConcertFallbackPlan(uri, duration);
+                SGLog(@"AI Concert: custom drawing plan rejected for %@; showing legacy formation safety plan while NOVA retries", title);
                 [view scheduleConcertPlanRetry];
             }
             view->_concertCueIndex = NSNotFound;
