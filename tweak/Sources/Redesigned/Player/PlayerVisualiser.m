@@ -16,7 +16,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Player.h"
-#import "SGRSpectrum.h"
+#import "Shared/Audio/SGRSpectrum.h"
 
 enum { kBands = SGRSpectrumBands, kPoints = 2 * kBands - 1 };
 static const float kRange = 40, kPeakFall = 4, kPeakFloor = -60;

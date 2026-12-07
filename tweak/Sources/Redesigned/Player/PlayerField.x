@@ -159,7 +159,7 @@ static SGRArtworkField *fieldIn(UIView *plane) {
     if (!CGRectEqualToRect(field.frame, plane.bounds)) field.frame = plane.bounds;
     SGRPlayerMotionFieldLaidOut();
     SGRPlayerVisualiserUpdate();
-    SGRPlayerEffectsUpdate();
+    SGRPlayerEffectsUpdateForField(field, SGRPlayerVisualiserShowing(), field.bleed.bottom);
 }
 
 - (void)backgroundViewModel:(id)model didChangeColor:(id)color playerState:(id)state {

@@ -2,8 +2,7 @@
 #import <UIKit/UIKit.h>
 #import <math.h>
 #import "Core/SGCore.h"
-#import "Redesigned/Player/Player.h"
-#import "Redesigned/Player/SGRSpectrum.h"
+#import "Shared/Audio/SGRSpectrum.h"
 #import "PlayerEffects.h"
 
 static CGFloat SGPEClamp(CGFloat value, CGFloat low, CGFloat high) {
@@ -290,6 +289,16 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
 @end
 
 static SGPlayerEffectsStage *sg_playerEffectsRetainedStage;
+static __weak UIView *sg_playerEffectsField;
+static BOOL sg_playerEffectsVisualizerShowing;
+static CGFloat sg_playerEffectsBottomBleed;
+
+void SGRPlayerEffectsUpdateForField(UIView *field, BOOL visualizerShowing, CGFloat bottomBleed) {
+    sg_playerEffectsField = field;
+    sg_playerEffectsVisualizerShowing = visualizerShowing;
+    sg_playerEffectsBottomBleed = MAX(0, bottomBleed);
+    SGRPlayerEffectsUpdate();
+}
 
 void SGRPlayerEffectsUpdate(void) {
     static dispatch_once_t observerOnce;
@@ -300,7 +309,7 @@ void SGRPlayerEffectsUpdate(void) {
     });
     BOOL enabled = [[NSUserDefaults.standardUserDefaults objectForKey:SGPlayerEffectsEnabledKey] boolValue];
     SGPlayerEffectsStage *stage = sg_playerEffectsRetainedStage;
-    SGRArtworkField *field = SGRPlayerField();
+    UIView *field = sg_playerEffectsField;
     if (!enabled || !field) {
         if (stage) {
             stage.hidden = YES;
@@ -315,7 +324,7 @@ void SGRPlayerEffectsUpdate(void) {
     }
 
     // This engine yields to NOVA and the existing visualizer; it never replaces their renderer.
-    if (SGRPlayerVisualiserShowing()) {
+    if (sg_playerEffectsVisualizerShowing) {
         stage.hidden = YES;
         [stage setRenderingActive:NO];
         return;
@@ -326,7 +335,7 @@ void SGRPlayerEffectsUpdate(void) {
 
     CGSize size = field.bounds.size;
     CGFloat screen = field.window.bounds.size.height ?: size.height;
-    CGRect frame = CGRectMake(0, 0, size.width, MAX(size.height, screen) + field.bleed.bottom);
+    CGRect frame = CGRectMake(0, 0, size.width, MAX(size.height, screen) + sg_playerEffectsBottomBleed);
     if (!CGRectEqualToRect(stage.frame, frame)) stage.frame = frame;
     stage.hidden = NO;
     [stage refreshPreferences];
