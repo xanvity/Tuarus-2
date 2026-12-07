@@ -68,6 +68,11 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
   #pragma unused(tableView)
   return 1;
 }
+- (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
+  #pragma unused(tableView, indexPath)
+  SGApplyLiquidGlassToCell(cell);
+}
+
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
   #pragma unused(tableView, section)
   return (NSInteger)_modes.count;
@@ -138,6 +143,11 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
   return 1;
 }
 
+- (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
+  #pragma unused(tableView, indexPath)
+  SGApplyLiquidGlassToCell(cell);
+}
+
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
   #pragma unused(tableView, section)
   return (NSInteger)_styles.count;
@@ -153,7 +163,8 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
   if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"SGRLaserStyleCell"];
   NSString *style = _styles[indexPath.row];
   NSString *selected = [NSUserDefaults.standardUserDefaults stringForKey:SGKeyLaserStyle] ?: @"Tunnel";
-  cell.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+  cell.backgroundColor = UIColor.clearColor;
+   cell.contentView.backgroundColor = UIColor.clearColor;
   cell.textLabel.text = style;
   cell.textLabel.textColor = UIColor.whiteColor;
   cell.detailTextLabel.text = _descriptions[indexPath.row];
@@ -208,6 +219,11 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
   return 1;
 }
 
+- (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
+  #pragma unused(tableView, indexPath)
+  SGApplyLiquidGlassToCell(cell);
+}
+
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
   #pragma unused(tableView, section)
   return (NSInteger)_styles.count;
@@ -225,7 +241,8 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
   }
   NSString *style = _styles[indexPath.row];
   BOOL selected = [SGRVisualizerStyleValue() isEqualToString:style];
-  cell.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+  cell.backgroundColor = UIColor.clearColor;
+   cell.contentView.backgroundColor = UIColor.clearColor;
   cell.textLabel.text = style;
   cell.textLabel.textColor = UIColor.whiteColor;
   cell.detailTextLabel.text = _descriptions[indexPath.row];
