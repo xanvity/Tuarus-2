@@ -52,7 +52,7 @@ SGModRow *SGLockScreenLyricsRow(void) {
 SGModRow *SGLyricsTranslationLanguageRow(void) {
     SGModRow *row = SGChoiceRow(@"Translation language", nil, SGKeyLyricsTranslationLanguage, SGLyricsTranslationLanguageNames(), 0);
     row.choiceFooter = @"Used when the lyrics come with translations. Any shows the first.";
-    row.changed = ^(NSInteger index) {
+    row.chosen = ^(NSInteger index) {
         [NSNotificationCenter.defaultCenter postNotificationName:SGLyricsTranslationsDidChangeNotification object:nil];
     };
     return row;
