@@ -1,7 +1,6 @@
 #import "SGPageStyle.h"
 #import "Core/SGCore.h"
 #import "Core/SGGlass.h"
-#import "Redesigned/Kit/SGRGlass.h"
 
 static UIFont *sg_titleFont, *sg_subtitleFont;
 
