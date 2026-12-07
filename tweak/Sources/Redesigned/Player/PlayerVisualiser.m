@@ -374,6 +374,7 @@ static NSString *sg_lastConcertWindowEvent = @"No window transition recorded";
     NSUInteger _palette;
     BOOL _laserShowActive;
     BOOL _laserRenderedCustom;
+    NSUInteger _laserRenderedPathCount;
     NSString *_style;
     NSString *_laserBuiltStyle;
     NSString *_laserTrackURI;
@@ -1610,7 +1611,13 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         (CGSizeEqualToSize(size, _laserPathSize) && fabs(stageHeight - _laserPathStageHeight) < 0.5 && [_laserBuiltStyle isEqualToString:style])) return;
     if (_laserBasePath) CGPathRelease(_laserBasePath);
     CGPathRef previousPath = _laserShape.path;
-    BOOL canMorph = previousPath && [style isEqualToString:@"Custom"] && _laserRenderedCustom;
+    NSArray *requestedDrawingPaths = [style isEqualToString:@"Custom"] && [_concertDrawing[@"paths"] isKindOfClass:NSArray.class]
+        ? _concertDrawing[@"paths"] : nil;
+    NSUInteger requestedPathCount = requestedDrawingPaths.count;
+    // CA path interpolation requires identical subpath topology. Crossfade
+    // instead of attempting a morph when NOVA returns a different stroke count.
+    BOOL canMorph = previousPath && [style isEqualToString:@"Custom"] && _laserRenderedCustom &&
+        _laserRenderedPathCount == requestedPathCount;
     if (previousPath && !canMorph) {
         _laserTransitionShape.path = previousPath;
         _laserTransitionShape.strokeColor = _laserShape.strokeColor;
@@ -1970,13 +1977,14 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     _laserBasePath = CGPathCreateCopy(path);
     _laserBuiltStyle = [style copy];
     _laserRenderedCustom = [style isEqualToString:@"Custom"];
+    _laserRenderedPathCount = requestedPathCount;
     CGPathRelease(path);
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     _laserShape.path = _laserBasePath;
     _laserGlowShape.path = _laserBasePath;
     // NOVA artwork must keep evolving between song-section changes. The model
-    // supplies the original two-stroke drawing; Core Animation continuously
+    // supplies original vector strokes; Core Animation continuously
     // morphs that exact topology through a deterministic family of 3D-stage
     // deformations. This avoids freezing on one generated outline between cues.
     [_laserShape removeAnimationForKey:@"sg.nova.continuous.morph"];
