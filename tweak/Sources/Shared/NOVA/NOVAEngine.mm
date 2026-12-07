@@ -185,6 +185,11 @@ NSString *SGNOVAEngineGenerate(NSString *prompt, NSInteger maxTokens) {
             const llama_token token = llama_sampler_sample(sampler, SGNOVAContext, -1);
             if (llama_vocab_is_eog(vocab, token)) break;
 
+            // Sampling and accepting are separate llama.cpp operations. Without
+            // accept(), sampler state (including repetition/history processors)
+            // never advances between generated tokens.
+            llama_sampler_accept(sampler, token);
+
             std::vector<char> piece(256);
             int32_t pieceLength = llama_token_to_piece(vocab, token, piece.data(),
                                                        (int32_t)piece.size(), 0, true);
