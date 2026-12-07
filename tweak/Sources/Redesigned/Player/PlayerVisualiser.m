@@ -309,6 +309,8 @@ static NSString *sg_lastConcertWindowEvent = @"No window transition recorded";
 - (void)updateMotion;
 - (void)triggerConcertFireworksAtX:(CGFloat)x y:(CGFloat)y strength:(CGFloat)strength;
 - (NSString *)diagnosticReport;
+- (void)recordConcertStageAttach;
+- (void)recordConcertStageDetach;
 @end
 
 @implementation SGRVisualiserView {
@@ -1884,6 +1886,14 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
 }
 
 
+- (void)recordConcertStageAttach {
+    _concertStageAttachCount++;
+}
+
+- (void)recordConcertStageDetach {
+    _concertStageDetachCount++;
+}
+
 - (void)willMoveToWindow:(UIWindow *)newWindow {
     // Capture the live hierarchy before UIKit detaches the stage from its window.
     // The Settings diagnostics action may run only after this transition has finished.
@@ -2012,7 +2022,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     if (!self.window || ![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
-    _concertStageAttachCount++;
+    [self recordConcertStageAttach];
     [self setNeedsLayout];
     [self layoutIfNeeded];
     // Spotify can detach and later reattach the artwork field. Re-enter NOVA's
@@ -2021,7 +2031,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     SGLog(@"AI Concert stage didMoveToWindow: revalidated layout and NOVA plan");
 }
 - (void)willMoveToWindow:(UIWindow *)newWindow {
-    if (!newWindow && self.window) _concertStageDetachCount++;
+    if (!newWindow && self.window) [self recordConcertStageDetach];
     [super willMoveToWindow:newWindow];
 }
 - (void)removeFromSuperview {
