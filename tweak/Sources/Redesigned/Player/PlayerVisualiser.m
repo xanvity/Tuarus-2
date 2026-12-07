@@ -913,9 +913,9 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (trackID.length) SGKaraokeRequestLyrics(trackID);
     NSArray<SGKaraokeLine *> *lyricLines = trackID.length ? SGKaraokeLinesForTrack(trackID) : nil;
     NSMutableArray<NSString *> *lyricRows = [NSMutableArray array];
-    // Keep optional context bounded. The model must have enough room to emit
-    // all six drawings, even when a track has dense lyrics.
-    NSUInteger lyricLimit = MIN((NSUInteger)8, lyricLines.count);
+    // Keep optional lyric context compact so local inference spends its token budget
+    // on the six original drawings rather than long text excerpts.
+    NSUInteger lyricLimit = MIN((NSUInteger)4, lyricLines.count);
     for (NSUInteger i = 0; i < lyricLimit; i++) {
         // Sample across the whole lyric timeline so later verses and the final
         // chorus are represented instead of feeding NOVA only the opening lines.
@@ -925,7 +925,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         NSString *lineText = [SGKaraokeLineText(line) stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
         lineText = [lineText stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
         if (!lineText.length) continue;
-        if (lineText.length > 48) lineText = [[lineText substringToIndex:45] stringByAppendingString:@"…"];
+        if (lineText.length > 32) lineText = [[lineText substringToIndex:29] stringByAppendingString:@"…"];
         if (line.start >= 0) {
             [lyricRows addObject:[NSString stringWithFormat:@"%.2f-%.2f: %@", line.start / 1000.0, MAX(line.start, line.end) / 1000.0, lineText]];
         } else {
@@ -976,7 +976,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     NSMutableArray<NSString *> *profileRows = [NSMutableArray array];
     // Audio profiles can contain one sample per second. Preserve the whole-song
     // contour in 12 points without allowing the profile to crowd out the drawings.
-    NSUInteger profileLimit = MIN((NSUInteger)12, audioProfile.count);
+    NSUInteger profileLimit = MIN((NSUInteger)8, audioProfile.count);
     for (NSUInteger sampleIndex = 0; sampleIndex < profileLimit; sampleIndex++) {
         NSUInteger sourceIndex = profileLimit > 1
             ? sampleIndex * (audioProfile.count - 1) / (profileLimit - 1) : 0;
@@ -987,7 +987,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *profileText = profileRows.count ? [profileRows componentsJoinedByString:@","] : @"none";
     NSString *prompt = [NSString stringWithFormat:
-        @"JSON only, no markdown: {\"cues\":[...]}. Song=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; audio=%@; lyrics=%@. Generate 6 distinct original song-specific laser drawings across the full track, starts 0 to 0.98. Every cue: start,section,movement,speed,hue,drawing:{paths:[path1,path2]}. EXACTLY TWO open strokes per cue, each exactly 4 [x,y] points in -1..1. The two strokes MUST remain separate: no intersections, no shared endpoints, no touching, and at least 0.25 normalized units between them. Each stroke must not cross itself. Use smooth flowing curves with deliberate spacing; do not make radial bursts, tangled webs, grids, concentric rings, or scribbles. Create a different recognizable visual motif for each song section while keeping the two strokes visually balanced. JSON minified, numeric coordinates only. Never invent lyrics. movement rotate,sweep,pulse,rock,orbit,or breathe; speed 0.45-1.5; hue 0-1.", title, artist, album, duration, bpm, profileText, lyricsContext];
+        @"Return ONLY minified JSON: {\"cues\":[...]}. Track=%@; artist=%@; album=%@; length=%.0fs; BPM=%.0f; audio profile=%@; lyric samples=%@. Create exactly 6 different song-specific laser cues covering the entire song (start values 0.00 through 0.98). Each cue MUST contain start,section,movement,speed,hue,drawing:{paths:[A,B]}. Each path is exactly 4 [x,y] points, coordinates -1..1 with at most 2 decimals. Exactly 2 open, smooth, separate strokes per cue; no crossing, touching, shared endpoints, radial bursts, webs, grids, rings, or scribbles. Vary the paired curve motif for each section. Use the supplied audio/lyrics to shape the choreography; never invent lyrics. movement is rotate,sweep,pulse,rock,orbit,breathe; speed 0.45-1.5; hue 0-1. No prose or markdown.", title, artist, album, duration, bpm, profileText, lyricsContext];
     _concertPromptCharacters = prompt.length;
     __weak SGRVisualiserView *weakSelf = self;
     // Surface slow local inference instead of leaving the diagnostic stuck at
@@ -996,11 +996,12 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(60.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         SGRVisualiserView *view = weakSelf;
         if (view && generation == view->_concertPlanGeneration && view->_concertPlanPending) {
-            view->_concertLastGenerationStatus = @"SLOW_INFERENCE: still running after 60s";
+            view->_concertLastGenerationStatus = @"SLOW_INFERENCE: NOVA exceeded 60s";
+            [view updateConcertStatusLabel];
         }
     });
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSString *generated = SGNOVAEngineGenerate(prompt, 768);
+        NSString *generated = SGNOVAEngineGenerate(prompt, 512);
         NSArray *plan = SGConcertParsePlan(generated, duration);
         dispatch_async(dispatch_get_main_queue(), ^{
             SGRVisualiserView *view = weakSelf;
@@ -1091,8 +1092,10 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (currentCueHasAIArtwork && acceptedPlan) {
         status = @"NOVA · AI ART ACTIVE";
         _concertStatusLabel.textColor = [UIColor colorWithRed:0.50 green:1.0 blue:0.68 alpha:1];
+    } else if ([_concertLastGenerationStatus containsString:@"SLOW_INFERENCE"]) {
+        status = @"NOVA · SLOW INFERENCE";
+        _concertStatusLabel.textColor = [UIColor colorWithRed:1.0 green:0.55 blue:0.35 alpha:1];
     } else if (_concertPlanPending || [_concertLastGenerationStatus containsString:@"RUNNING"] ||
-               [_concertLastGenerationStatus containsString:@"SLOW_INFERENCE"] ||
                [_concertLastGenerationStatus containsString:@"WAITING_FOR_MODEL"]) {
         status = @"NOVA · GENERATING";
         _concertStatusLabel.textColor = [UIColor colorWithRed:1.0 green:0.82 blue:0.38 alpha:1];
