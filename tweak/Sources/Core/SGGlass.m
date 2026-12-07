@@ -1,10 +1,36 @@
 #import "SGGlass.h"
 #import "SGRuntime.h"
+#import <objc/message.h>
+
+// UIKit exposes UIGlassEffect through init(style:), which is initWithStyle: in Objective-C.
+// Resolve it dynamically so the tweak still loads on iOS versions that predate Liquid Glass.
+static UIVisualEffect *newSystemGlassEffect(void) {
+    if (@available(iOS 26.0, *)) {
+        Class glassClass = NSClassFromString(@"UIGlassEffect");
+        SEL initializer = NSSelectorFromString(@"initWithStyle:");
+        if (glassClass && [glassClass instancesRespondToSelector:initializer]) {
+            id allocated = ((id (*)(id, SEL))objc_msgSend)(glassClass, @selector(alloc));
+            id effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(allocated, initializer, 0);
+            if ([effect isKindOfClass:UIVisualEffect.class]) return effect;
+        }
+    }
+    return nil;
+}
 
 UIVisualEffect *SGGlassEffect(void) {
-    Class glass = NSClassFromString(@"UIGlassEffect");
-    if ([glass respondsToSelector:@selector(effectWithStyle:)]) return [glass effectWithStyle:0];
-    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark];
+    UIVisualEffect *effect = newSystemGlassEffect();
+    return effect ?: [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark];
+}
+
+// Interactive Liquid Glass gives touch-responsive highlights and material movement on controls.
+// Non-control panes keep the standard, non-interactive material through SGGlassEffect().
+UIVisualEffect *SGGlassInteractiveEffect(void) {
+    UIVisualEffect *effect = SGGlassEffect();
+    SEL setter = NSSelectorFromString(@"setInteractive:");
+    if ([effect respondsToSelector:setter]) {
+        ((void (*)(id, SEL, BOOL))objc_msgSend)(effect, setter, YES);
+    }
+    return effect;
 }
 
 static UIVisualEffectView *newPane(void) {

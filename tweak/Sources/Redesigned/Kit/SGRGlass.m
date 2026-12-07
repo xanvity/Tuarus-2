@@ -18,7 +18,7 @@ static UIView *newShape(SGRGlassMode mode) {
     UIView *shape;
     switch (mode) {
         case SGRGlassModeGlass:
-            shape = [[UIVisualEffectView alloc] initWithEffect:SGGlassEffect()];
+            shape = [[UIVisualEffectView alloc] initWithEffect:SGGlassInteractiveEffect()];
             break;
         case SGRGlassModeBlur:
             shape = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
@@ -105,7 +105,7 @@ UIView *SGRGlassCapsuleInside(UIView *control, const void *key, CGSize size, BOO
 
 static UIVisualEffect *shapeEffect(SGRGlassMode mode) {
     switch (mode) {
-        case SGRGlassModeGlass: return SGGlassEffect();
+        case SGRGlassModeGlass: return SGGlassInteractiveEffect();
         case SGRGlassModeBlur: return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark];
         case SGRGlassModeSolid: return nil;
     }
