@@ -160,6 +160,46 @@ static double sg_laserTicksPerSecond;
 static uint64_t sg_laserPreviousKick;
 static double sg_laserBeatInterval;
 
+// Reject crossing or crowded generated strokes before they reach Core Animation.
+static CGFloat SGConcertPointSegmentDistanceSquared(CGPoint p, CGPoint a, CGPoint b) {
+    CGFloat dx=b.x-a.x, dy=b.y-a.y, length=dx*dx+dy*dy;
+    CGFloat t=length>1e-8 ? ((p.x-a.x)*dx+(p.y-a.y)*dy)/length : 0;
+    t=MIN(1.0,MAX(0.0,t));
+    dx=p.x-(a.x+t*dx); dy=p.y-(a.y+t*dy);
+    return dx*dx+dy*dy;
+}
+static BOOL SGConcertSegmentsCross(CGPoint a, CGPoint b, CGPoint c, CGPoint d) {
+    CGFloat abx=b.x-a.x, aby=b.y-a.y, cdx=d.x-c.x, cdy=d.y-c.y;
+    CGFloat den=abx*cdy-aby*cdx;
+    if (fabs(den)<1e-7) return NO;
+    CGFloat acx=c.x-a.x, acy=c.y-a.y;
+    CGFloat t=(acx*cdy-acy*cdx)/den, u=(acx*aby-acy*abx)/den;
+    return t>0.015 && t<0.985 && u>0.015 && u<0.985;
+}
+static BOOL SGConcertStrokesOverlap(NSArray *candidate, NSArray *accepted) {
+    const CGFloat minGapSquared=0.0100;
+    for (NSUInteger i=1;i<candidate.count;i++) {
+        CGPoint a=CGPointMake([candidate[i-1][0] doubleValue],[candidate[i-1][1] doubleValue]);
+        CGPoint b=CGPointMake([candidate[i][0] doubleValue],[candidate[i][1] doubleValue]);
+        for (NSUInteger j=1;j<i;j++) {
+            if (j+1>=i) continue;
+            CGPoint c=CGPointMake([candidate[j-1][0] doubleValue],[candidate[j-1][1] doubleValue]);
+            CGPoint d=CGPointMake([candidate[j][0] doubleValue],[candidate[j][1] doubleValue]);
+            CGFloat gap=MIN(MIN(SGConcertPointSegmentDistanceSquared(a,c,d),SGConcertPointSegmentDistanceSquared(b,c,d)),
+                            MIN(SGConcertPointSegmentDistanceSquared(c,a,b),SGConcertPointSegmentDistanceSquared(d,a,b)));
+            if (SGConcertSegmentsCross(a,b,c,d)||gap<minGapSquared) return YES;
+        }
+        for (NSArray *other in accepted) for (NSUInteger j=1;j<other.count;j++) {
+            CGPoint c=CGPointMake([other[j-1][0] doubleValue],[other[j-1][1] doubleValue]);
+            CGPoint d=CGPointMake([other[j][0] doubleValue],[other[j][1] doubleValue]);
+            CGFloat gap=MIN(MIN(SGConcertPointSegmentDistanceSquared(a,c,d),SGConcertPointSegmentDistanceSquared(b,c,d)),
+                            MIN(SGConcertPointSegmentDistanceSquared(c,a,b),SGConcertPointSegmentDistanceSquared(d,a,b)));
+            if (SGConcertSegmentsCross(a,b,c,d)||gap<minGapSquared) return YES;
+        }
+    }
+    return NO;
+}
+
 static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duration) {
     if (!raw.length || duration <= 0) return nil;
     NSRange first = [raw rangeOfString:@"{"];
@@ -179,7 +219,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
         NSDictionary *drawingInput = [cue[@"drawing"] isKindOfClass:NSDictionary.class] ? cue[@"drawing"] : nil;
         NSArray *inputPaths = [drawingInput[@"paths"] isKindOfClass:NSArray.class] ? drawingInput[@"paths"] : nil;
         NSMutableArray *validatedPaths = [NSMutableArray array];
-        if (inputPaths.count > 6) inputPaths = [inputPaths subarrayWithRange:NSMakeRange(0, 6)];
+        if (inputPaths.count > 2) inputPaths = [inputPaths subarrayWithRange:NSMakeRange(0, 2)];
         for (id rawPath in inputPaths) {
             if (![rawPath isKindOfClass:NSArray.class] || [rawPath count] < 4) continue;
             NSArray *sourcePoints = [rawPath count] > 96 ? [rawPath subarrayWithRange:NSMakeRange(0, 96)] : rawPath;
@@ -191,7 +231,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
                 if (!isfinite(x) || !isfinite(y)) continue;
                 [points addObject:@[@(MIN(1.0, MAX(-1.0, x))), @(MIN(1.0, MAX(-1.0, y)))]];
             }
-            if (points.count >= 4) {
+            if (points.count >= 4 && !SGConcertStrokesOverlap(points, validatedPaths)) {
                 // Normalize every cue to six strokes with 32 vertices per stroke.
                 // Matching path topology lets Core Animation interpolate the actual drawings.
                 NSMutableArray *resampled = [NSMutableArray arrayWithCapacity:32];
@@ -209,14 +249,8 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
                 [validatedPaths addObject:resampled];
             }
         }
-        if (validatedPaths.count >= 2) {
-            while (validatedPaths.count < 6) {
-                NSMutableArray *emptyStroke = [NSMutableArray arrayWithCapacity:32];
-                for (NSUInteger point = 0; point < 32; point++) [emptyStroke addObject:@[@0, @0]];
-                [validatedPaths addObject:emptyStroke];
-            }
-        }
-        NSDictionary *validatedDrawing = validatedPaths.count ? @{@"paths": validatedPaths} : nil;
+        // Never pad missing strokes with zero-length paths at the artwork center.
+        NSDictionary *validatedDrawing = validatedPaths.count == 2 ? @{@"paths": validatedPaths} : nil;
         BOOL hasCustomDrawing = validatedDrawing != nil;
         if (!isfinite(start) || start < 0 || start >= 1 || !hasCustomDrawing) continue;
         formation = @"Custom";
@@ -270,8 +304,7 @@ static NSArray<NSDictionary *> *SGConcertFallbackPlan(NSString *uri, double dura
                      @"Verse", @"Build", @"Drop", @"Breakdown", @"Final Build",
                      @"Final Drop", @"Outro"];
         // All formations are supported by the current vector-path renderer.
-        formations = @[@"Fan", @"Sweep", @"Infinity", @"Comet", @"Five Point Star",
-                       @"Shooting Star", @"Lightning", @"Butterfly"];
+        formations = @[@"Wave"]; // Clean fallback while NOVA generates original song-specific drawings.
         movements = @[@"breathe", @"sweep", @"rotate", @"pulse", @"rock"];
     });
     NSUInteger seed = uri.length ? uri.hash : 0;
@@ -942,7 +975,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *profileText = profileRows.count ? [profileRows componentsJoinedByString:@","] : @"none";
     NSString *prompt = [NSString stringWithFormat:
-        @"JSON only, no markdown: {\"cues\":[...]}. Song=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; audio=%@; lyrics=%@. Generate 6 distinct original laser-art cues for this song, with start values from 0 to 0.98. Every cue: start,section,movement,speed,hue,drawing:{paths:[path1,path2]}. Each path is exactly 4 [x,y] points, coordinates -1..1. Keep JSON minified and numeric. Draw recognizable song-specific line art, not generic presets. Never invent lyrics. movement must be rotate,sweep,pulse,rock,orbit,or breathe; speed 0.45-2.2; hue 0-1.", title, artist, album, duration, bpm, profileText, lyricsContext];
+        @"JSON only, no markdown: {\"cues\":[...]}. Song=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; audio=%@; lyrics=%@. Generate 6 distinct original song-specific laser drawings across the full track, starts 0 to 0.98. Every cue: start,section,movement,speed,hue,drawing:{paths:[path1,path2]}. EXACTLY TWO open strokes per cue, each exactly 4 [x,y] points in -1..1. The two strokes MUST remain separate: no intersections, no shared endpoints, no touching, and at least 0.25 normalized units between them. Each stroke must not cross itself. Use smooth flowing curves with deliberate spacing; do not make radial bursts, tangled webs, grids, concentric rings, or scribbles. Create a different recognizable visual motif for each song section while keeping the two strokes visually balanced. JSON minified, numeric coordinates only. Never invent lyrics. movement rotate,sweep,pulse,rock,orbit,or breathe; speed 0.45-1.5; hue 0-1.", title, artist, album, duration, bpm, profileText, lyricsContext];
     _concertPromptCharacters = prompt.length;
     __weak SGRVisualiserView *weakSelf = self;
     // Surface slow local inference instead of leaving the diagnostic stuck at
