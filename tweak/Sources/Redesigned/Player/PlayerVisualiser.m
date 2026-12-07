@@ -365,6 +365,7 @@ static NSString *sg_lastConcertWindowEvent = @"No window transition recorded";
 - (void)disappear:(void (^)(void))done;
 - (void)beginConcertPlanForCurrentTrack;
 - (void)scheduleConcertPlanRetry;
+- (void)requestNextConcertDrawingBatch;
 - (void)applyConcertCueAtPosition:(double)position duration:(double)duration;
 - (void)updateConcertStatusLabel;
 - (void)updateMotion;
@@ -905,6 +906,12 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         [self applyConcertCueAtPosition:state.isPlaying ? state.position : state.positionAsOfTimestamp
                                duration:state.duration];
     }
+    if (_concertTimeline.count && [_concertTimelineTrackURI isEqualToString:uri] &&
+        _concertNextBatchStart > 0.0) {
+        if (!_concertBatchPending && _concertNextBatchStart < 0.9999)
+            [self requestNextConcertDrawingBatch];
+        return;
+    }
     if (_concertTimeline.count && [_concertTimelineTrackURI isEqualToString:uri] && _concertPlanPending) return;
     NSString *trackID = SGKaraokePlayingTrack();
     if (trackID.length) SGKaraokeRequestLyrics(trackID);
@@ -938,7 +945,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     BOOL needsProfilePlan = audioProfile.count >= 8 && ![NSUserDefaults.standardUserDefaults boolForKey:profileUsedKey];
     NSString *cached = [NSUserDefaults.standardUserDefaults stringForKey:cacheKey];
     NSArray *cachedPlan = !needsProfilePlan && cached.length ? SGConcertParsePlan(cached, state.duration) : nil;
-    if (cachedPlan.count >= 8) {
+    if (cachedPlan.count >= 8 && _concertNextBatchStart <= 0.0001) {
         _concertBeginStatus = @"USING_CACHED_PLAN";
         _concertTimeline = cachedPlan;
         _concertNextBatchStart = 0.20;
@@ -1042,7 +1049,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
 
 - (void)requestNextConcertDrawingBatch {
     if (![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"] ||
-        _concertBatchPending || _concertNextBatchStart >= 0.9999 ||
+        _concertPlanPending || _concertBatchPending || _concertNextBatchStart >= 0.9999 ||
         !_concertTimelineTrackURI.length || !SGNOVAEngineIsModelLoaded()) return;
 
     SPTPlayerState *state = SGPlayerState();
