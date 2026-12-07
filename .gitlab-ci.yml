@@ -10,38 +10,72 @@ workflow:
 trigger-codemagic-build:
   stage: build
   image: curlimages/curl:8.12.1
+  timeout: 65m
   script:
     - |
       set -eu
+      apk add --no-cache jq
 
       if [ -z "${CODEMAGIC_API_TOKEN:-}" ]; then
         echo "Missing protected CI/CD variable: CODEMAGIC_API_TOKEN"
         exit 1
       fi
 
-      if [ -z "${CODEMAGIC_APP_ID:-}" ]; then
-        echo "Missing protected CI/CD variable: CODEMAGIC_APP_ID"
-        exit 1
+      if [ -n "${CODEMAGIC_BUILD_ID:-}" ]; then
+        build_id="$CODEMAGIC_BUILD_ID"
+        echo "Monitoring existing Codemagic build $build_id..."
+      else
+        if [ -z "${CODEMAGIC_APP_ID:-}" ]; then
+          echo "Missing protected CI/CD variable: CODEMAGIC_APP_ID"
+          exit 1
+        fi
+
+        echo "Requesting Codemagic workflow build-theos-tweak for $CI_COMMIT_REF_NAME..."
+        response="$(curl --silent --show-error --fail-with-body \
+          --request POST \
+          --url "https://codemagic.io/api/v3/apps/${CODEMAGIC_APP_ID}/builds" \
+          --header "Content-Type: application/json" \
+          --header "x-auth-token: ${CODEMAGIC_API_TOKEN}" \
+          --data "{\"workflow_id\":\"build-theos-tweak\",\"branch\":\"$CI_COMMIT_REF_NAME\"}")"
+        echo "$response"
+        build_id="$(printf '%s' "$response" | jq -r '.data.id // empty')"
+        if [ -z "$build_id" ]; then
+          echo "Codemagic did not return a build ID."
+          exit 1
+        fi
+        echo "Codemagic accepted build $build_id."
       fi
 
-      echo "Requesting Codemagic workflow build-theos-tweak for $CI_COMMIT_REF_NAME..."
+      for attempt in $(seq 1 120); do
+        response="$(curl --silent --show-error --fail-with-body \
+          --request GET \
+          --url "https://codemagic.io/api/v3/builds/$build_id" \
+          --header "Accept: application/json" \
+          --header "x-auth-token: ${CODEMAGIC_API_TOKEN}" || true)"
+        status="$(printf '%s' "$response" | jq -r '.data.status // empty' 2>/dev/null || true)"
 
-      response_file="$(mktemp)"
-      http_code="$(curl --silent --show-error \
-        --output "$response_file" \
-        --write-out "%{http_code}" \
-        --request POST \
-        --url "https://codemagic.io/api/v3/apps/${CODEMAGIC_APP_ID}/builds" \
-        --header "Content-Type: application/json" \
-        --header "x-auth-token: ${CODEMAGIC_API_TOKEN}" \
-        --data "{\"workflow_id\":\"build-theos-tweak\",\"branch\":\"$CI_COMMIT_REF_NAME\"}")"
+        if [ -z "$status" ]; then
+          echo "Codemagic build is not queryable yet (attempt $attempt/120)."
+        else
+          echo "Codemagic build $build_id status: $status (attempt $attempt/120)."
+          case "$status" in
+            finished)
+              echo "Codemagic build completed successfully."
+              exit 0
+              ;;
+            failed|canceled|timeout|skipped)
+              echo "Codemagic build ended with status: $status"
+              echo "Fetching build actions for failure diagnostics..."
+              curl --silent --show-error \
+                --url "https://codemagic.io/api/v3/builds/$build_id/actions" \
+                --header "Accept: application/json" \
+                --header "x-auth-token: ${CODEMAGIC_API_TOKEN}" | jq .
+              exit 1
+              ;;
+          esac
+        fi
+        sleep 30
+      done
 
-      cat "$response_file"
-      echo
-
-      if [ "$http_code" != "202" ]; then
-        echo "Codemagic build request failed with HTTP $http_code."
-        exit 1
-      fi
-
-      echo "Codemagic accepted the build request."
+      echo "Timed out waiting for Codemagic build $build_id."
+      exit 1
