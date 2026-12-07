@@ -342,6 +342,7 @@ static NSString *sg_lastConcertWindowEvent = @"No window transition recorded";
 - (NSString *)diagnosticReport;
 - (void)recordConcertStageAttach;
 - (void)recordConcertStageDetach;
+- (void)recoverFromWindowDetachWithAttempt:(NSUInteger)attempt;
 @end
 
 @implementation SGRVisualiserView {
@@ -1670,6 +1671,25 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
                                       control2.x, control2.y, p2.x, p2.y);
             }
         }
+    } else if ([style isEqualToString:@"Custom"]) {
+        // NOVA has not supplied the first drawing yet. Keep the primary artwork
+        // layer valid with a temporary live-stage fan instead of assigning an
+        // empty CGPath (whose bounding box is {{inf, inf}, {0, 0}}).
+        for (int beam = 0; beam < 18; beam++) {
+            CGFloat angle = (CGFloat)(-M_PI * 0.94 + (M_PI * 0.88 * beam / 17.0));
+            CGFloat inner = radius * (0.06 + (beam % 3) * 0.012);
+            CGFloat outer = radius * (0.78 + (beam % 4) * 0.055);
+            CGPoint start = CGPointMake(cx + cos(angle) * inner, cy + sin(angle) * inner);
+            CGPoint end = CGPointMake(cx + cos(angle) * outer, cy + sin(angle) * outer);
+            CGPoint control = CGPointMake(cx + cos(angle + 0.10) * radius * 0.48,
+                                          cy + sin(angle + 0.10) * radius * 0.48);
+            CGPathMoveToPoint(path, NULL, start.x, start.y);
+            CGPathAddQuadCurveToPoint(path, NULL, control.x, control.y, end.x, end.y);
+        }
+        for (int ring = 1; ring <= 3; ring++) {
+            CGFloat r = radius * (0.22 + ring * 0.19);
+            CGPathAddArc(path, NULL, cx, cy, r, (CGFloat)(-M_PI * 0.88), (CGFloat)(M_PI * 0.88), NO);
+        }
     } else if ([style isEqualToString:@"Prism"]) {
         for (int ring = 1; ring <= 5; ring++) {
             CGFloat r = radius * ring / 5.0;
@@ -2373,34 +2393,46 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     [self beginConcertPlanForCurrentTrack];
     SGLog(@"AI Concert stage didMoveToWindow: revalidated layout and NOVA plan");
 }
+- (void)recoverFromWindowDetachWithAttempt:(NSUInteger)attempt {
+    if (self.window || ![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
+    SGRArtworkField *field = SGRPlayerField();
+    if (field && field.window) {
+        if (self.superview != field) [field addSubview:self];
+        else if (field.subviews.lastObject != self) [field bringSubviewToFront:self];
+        CGSize size = field.bounds.size;
+        CGFloat screen = field.window.bounds.size.height ?: size.height;
+        self.frame = CGRectMake(0, 0, size.width, MAX(size.height, screen) + field.bleed.bottom);
+        self.baseline = screen;
+        self.screenHeight = screen;
+        [self setNeedsLayout];
+        [self layoutIfNeeded];
+        [self beginConcertPlanForCurrentTrack];
+        SGLog(@"AI Concert stage lifecycle recovery: reattached retained stage after attempt %lu",
+              (unsigned long)(attempt + 1));
+        return;
+    }
+    // Spotify may remove the old field before publishing its replacement. A
+    // single 300ms retry can land inside that gap and permanently lose the stage.
+    if (attempt >= 24) {
+        SGLog(@"AI Concert stage lifecycle recovery: no live artwork field after 25 attempts");
+        return;
+    }
+    __weak SGRAIConcertStageView *weakStage = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        [weakStage recoverFromWindowDetachWithAttempt:attempt + 1];
+    });
+}
+
 - (void)willMoveToWindow:(UIWindow *)newWindow {
     BOOL leavingLiveWindow = !newWindow && self.window != nil;
     if (leavingLiveWindow) [self recordConcertStageDetach];
     [super willMoveToWindow:newWindow];
     if (leavingLiveWindow) {
-        // Spotify replaces its artwork field during player transitions. Keep the
-        // stage instance alive and reattach it to the replacement field once the
-        // transition settles; never allocate a second renderer for this retry.
         __weak SGRAIConcertStageView *weakStage = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.30 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
-            SGRAIConcertStageView *stage = weakStage;
-            if (!stage || stage.window ||
-                ![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
-            SGRArtworkField *field = SGRPlayerField();
-            if (!field) return;
-            if (stage.superview != field) [field addSubview:stage];
-            else if (field.subviews.lastObject != stage) [field bringSubviewToFront:stage];
-            CGSize size = field.bounds.size;
-            CGFloat screen = field.window.bounds.size.height ?: size.height;
-            stage.frame = CGRectMake(0, 0, size.width,
-                                     MAX(size.height, screen) + field.bleed.bottom);
-            stage.baseline = screen;
-            stage.screenHeight = screen;
-            [stage setNeedsLayout];
-            [stage layoutIfNeeded];
-            [stage beginConcertPlanForCurrentTrack];
-            SGLog(@"AI Concert stage lifecycle recovery: reattached retained stage to current artwork field");
+            [weakStage recoverFromWindowDetachWithAttempt:0];
         });
     }
 }
