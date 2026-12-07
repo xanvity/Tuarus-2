@@ -1016,6 +1016,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             ![view->_concertTimelineTrackURI isEqualToString:uri] ||
             ![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
         view->_concertPlanPending = NO;
+        NSArray *plan = SGConcertParsePlan(generated, duration);
         view->_concertLastGenerationDuration = elapsed;
         view->_concertBeginStatus = [NSString stringWithFormat:@"GENERATION_RETURNED: %@", generated.length ? @"response received" : @"empty response"];
         view->_concertLastResponseLength = generated.length;
