@@ -17,7 +17,6 @@ static BOOL sg_pagesConform;
 }
 
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
-    [super tableView:table willDisplayCell:cell forRowAtIndexPath:indexPath];
     SGApplyLiquidGlassToCell(cell);
 }
 
