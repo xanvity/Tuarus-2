@@ -9,12 +9,12 @@ workflow:
 
 trigger-codemagic-build:
   stage: build
-  image: curlimages/curl:8.12.1
+  image: alpine:3.21
   timeout: 65m
   script:
     - |
       set -eu
-      apk add --no-cache jq
+      apk add --no-cache curl jq
 
       if [ -z "${CODEMAGIC_API_TOKEN:-}" ]; then
         echo "Missing protected CI/CD variable: CODEMAGIC_API_TOKEN"
