@@ -1,0 +1,38 @@
+stages:
+  - build
+
+workflow:
+  rules:
+    # Run only on the default branch so protected Codemagic credentials
+    # are never exposed to untrusted feature-branch pipelines.
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - when: never
+
+trigger-codemagic-build:
+  stage: build
+  image: curlimages/curl:8.12.1
+  script:
+    - |
+      set -eu
+
+      if [ -z "\${CODEMAGIC_API_TOKEN:-}" ]; then
+        echo "Missing protected CI/CD variable: CODEMAGIC_API_TOKEN"
+        exit 1
+      fi
+
+      if [ -z "\${CODEMAGIC_APP_ID:-}" ]; then
+        echo "Missing protected CI/CD variable: CODEMAGIC_APP_ID"
+        exit 1
+      fi
+
+      echo "Requesting Codemagic workflow build-theos-tweak for \${CI_COMMIT_REF_NAME}..."
+
+      curl --fail-with-body --silent --show-error \
+        --request POST \
+        --url "https://api.codemagic.io/api/v3/apps/\${CODEMAGIC_APP_ID}/builds" \
+        --header "Content-Type: application/json" \
+        --header "x-auth-token: \${CODEMAGIC_API_TOKEN}" \
+        --data "{\"workflowId\":\"build-theos-tweak\",\"branch\":\"\${CI_COMMIT_REF_NAME}\"}"
+
+      echo
+      echo "Codemagic accepted the build request."
