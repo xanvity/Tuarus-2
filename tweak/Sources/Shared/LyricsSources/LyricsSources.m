@@ -308,14 +308,19 @@ NSString *SGLyricsProviderForTrack(NSString *trackID) {
     return SGLyricsProviderFor(key) ? key : nil;
 }
 
+static void whenNamed(NSString *trackID, NSTimeInterval waited, NSUInteger generation);
+
 void SGLyricsForgetTrack(NSString *trackID) {
     if (!trackID.length) return;
     dispatch_async(dispatch_get_main_queue(), ^{
         setUp();
-        sg_generation[trackID] = @(sg_generation[trackID].unsignedIntegerValue + 1);
+        NSUInteger generation = sg_generation[trackID].unsignedIntegerValue + 1;
+        sg_generation[trackID] = @(generation);
         [sg_kept removeObjectForKey:trackID];
         [sg_missing removeObject:trackID];
-        [sg_waiting removeObjectForKey:trackID];
+        // Keep callers already waiting for this track. Restart their lookup against the new
+        // provider order instead of dropping their completions and leaving the lyrics view stale.
+        if (sg_waiting[trackID].count) whenNamed(trackID, 0, generation);
     });
 }
 
@@ -536,7 +541,9 @@ static void startWalk(NSString *trackID, SGLyricsQuery *query) {
 
 // Starts the walk as soon as the player has named the track, or once it has waited long enough
 // that it is not going to: a track opened for something other than what is playing is never named.
-static void whenNamed(NSString *trackID, NSTimeInterval waited) {
+static void whenNamed(NSString *trackID, NSTimeInterval waited, NSUInteger generation) {
+    // A provider change invalidates the old name wait. Only its replacement may start a walk.
+    if (generation != sg_generation[trackID].unsignedIntegerValue) return;
     SGLyricsQuery *query = queryFor(trackID);
     if (named(query) || waited >= kNameWait) {
         if (!named(query)) SGLog(@"lyrics: the player never named %@ in %.1fs", trackID, waited);
@@ -544,7 +551,7 @@ static void whenNamed(NSString *trackID, NSTimeInterval waited) {
         return;
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kNamePoll * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        whenNamed(trackID, waited + kNamePoll);
+        whenNamed(trackID, waited + kNamePoll, generation);
     });
 }
 
@@ -566,7 +573,7 @@ void SGLyricsFetch(NSString *trackID, void (^done)(SGLyricsResult *result)) {
             return;
         }
         sg_waiting[trackID] = [NSMutableArray arrayWithObject:[done copy]];
-        whenNamed(trackID, 0);
+        whenNamed(trackID, 0, sg_generation[trackID].unsignedIntegerValue);
     });
 }
 
