@@ -38,7 +38,8 @@ static UIView *newShape(SGRGlassMode mode) {
 // catchlight, never a fake blur or an opaque white card.
 static char kReflectionLayerKey;
 static void applyReflectionFinish(UIView *shape, SGRGlassMode mode) {
-    if (mode != SGRGlassModeGlass || !@available(iOS 26.0, *)) return;
+    if (mode != SGRGlassModeGlass) return;
+    if (@available(iOS 26.0, *)) {
     UIView *content = [shape isKindOfClass:UIVisualEffectView.class] ? ((UIVisualEffectView *)shape).contentView : shape;
     CAGradientLayer *reflection = objc_getAssociatedObject(shape, &kReflectionLayerKey);
     if (!reflection) {
@@ -60,6 +61,9 @@ static void applyReflectionFinish(UIView *shape, SGRGlassMode mode) {
     reflection.cornerRadius = MIN(content.bounds.size.width, content.bounds.size.height) * 0.5;
     shape.layer.borderWidth = 0.65;
     shape.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+    } else {
+        return;
+    }
 }
 
 #pragma mark - inside a control
