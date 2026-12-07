@@ -837,7 +837,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (cachedPlan.count >= 6) {
         _concertTimeline = cachedPlan;
         _concertPlanPending = NO;
-        [self applyConcertCueAtPosition:state.isPaused ? state.positionAsOfTimestamp : state.position duration:state.duration];
+        [self applyConcertCueAtPosition:state.isPlaying ? state.position : state.positionAsOfTimestamp duration:state.duration];
         return;
     }
     if (!SGNOVAEngineIsModelLoaded()) {
@@ -847,6 +847,9 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     if (_concertPlanPending) return;
     _concertPlanPending = YES;
+    _concertLastGenerationStatus = @"RUNNING";
+    _concertLastResponseLength = 0;
+    _concertLastParsedCueCount = 0;
     NSUInteger generation = ++_concertPlanGeneration;
     NSString *title = state.track.trackTitle.length ? state.track.trackTitle : @"Unknown track";
     NSString *artist = state.track.artistName.length ? state.track.artistName : @"Unknown artist";
@@ -890,7 +893,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             }
             view->_concertCueIndex = NSNotFound;
             SPTPlayerState *current = SGPlayerState();
-            [view applyConcertCueAtPosition:current.isPaused ? current.positionAsOfTimestamp : current.position
+            [view applyConcertCueAtPosition:current.isPlaying ? current.position : current.positionAsOfTimestamp
                                    duration:current.duration];
             [view draw];
         });
@@ -1037,7 +1040,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         NSTimeInterval retryDelay = wait > 0 ? wait + kTransitionSlack : 0.12;
         [self performSelector:@selector(updateMotion) withObject:nil afterDelay:retryDelay inModes:@[NSRunLoopCommonModes]];
     }
-    BOOL playing = !SGPlayerState().isPaused;
+    SPTPlayerState *playerState = SGPlayerState();
+    BOOL playing = playerState && playerState.isPlaying;
     BOOL nebulaActive = may && [self nebulaDrifting];
     [self setMoving:may && (playing || !self.settled || nebulaActive)];
     [self setReading:may && playing];
@@ -1155,7 +1159,7 @@ static float ease(float value, float target, double dt, double up, double down) 
         CGFloat choreographySpeed = 1.0;
         if (aiConcert) {
             SPTPlayerState *state = SGPlayerState();
-            double position = state ? (state.isPaused ? state.positionAsOfTimestamp : state.position) : 0;
+            double position = state ? (state.isPlaying ? state.position : state.positionAsOfTimestamp) : 0;
             [self applyConcertCueAtPosition:position duration:state.duration];
             if (state && state.duration > 0 && isfinite(position) && position >= _concertProfileNextSample) {
                 [_concertEnergyProfile addObject:@{@"time": @(position), @"energy": @(_concertEnergy),
@@ -1883,8 +1887,10 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     [lines addObject:[NSString stringWithFormat:@"Stage object: %@ | Standard visualizer: %@ | Player field: %@",
         self ? @"PRESENT" : @"MISSING", sg_view ? @"PRESENT" : @"MISSING",
         SGRPlayerField() ? @"PRESENT" : @"MISSING"]];
-    [lines addObject:[NSString stringWithFormat:@"Player paused: %@ | Motion artwork showing: %@",
-        SGPlayerState().isPaused ? @"YES" : @"NO", SGRPlayerMotionShowing() ? @"YES" : @"NO"]];
+    [lines addObject:[NSString stringWithFormat:@"Player state paused=%@ playing=%@ | Motion artwork showing: %@",
+        SGPlayerState().isPaused ? @"YES" : @"NO",
+        SGPlayerState().isPlaying ? @"YES" : @"NO",
+        SGRPlayerMotionShowing() ? @"YES" : @"NO"]];
 
     SGRArtworkField *field = SGRPlayerField();
     if (field) {
