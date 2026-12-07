@@ -29,6 +29,8 @@ void SGInsetForBars(UITableView *table);
 extern const CGFloat SGSectionHeaderHeight;
 extern const CGFloat SGSectionGap;   // above a section with no header, so its card does not touch the one before
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName);
+// Applies the native iOS 26 Liquid Glass material (or accessible blur/solid fallback) to Taurus settings cells.
+void SGApplyLiquidGlassToCell(UITableViewCell *cell);
 UIView *SGSectionHeader(UITableView *table, NSString *title);
 UIView *SGSectionFooter(UITableView *table, NSString *text);
 CGFloat SGSectionFooterHeight(UITableView *table, NSString *text);

@@ -1,5 +1,6 @@
 #import "SGPageStyle.h"
 #import "Core/SGCore.h"
+#import "Redesigned/Kit/SGRGlass.h"
 
 static UIFont *sg_titleFont, *sg_subtitleFont;
 
@@ -103,7 +104,7 @@ UIImage *SGTileImage(NSString *symbol) {
     return [tile imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
-const CGFloat SGSectionHeaderHeight = 38;
+static char kTaurusSettingsCellGlassKey;\n\nvoid SGApplyLiquidGlassToCell(UITableViewCell *cell) {\n    if (!cell) return;\n    UIView *background = cell.backgroundView;\n    if (!background) {\n        background = [[UIView alloc] initWithFrame:cell.bounds];\n        background.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;\n        background.userInteractionEnabled = NO;\n        cell.backgroundView = background;\n    }\n    background.backgroundColor = UIColor.clearColor;\n    UIVisualEffectView *glass = (UIVisualEffectView *)SGGlassFor(background, &kTaurusSettingsCellGlassKey);\n    glass.frame = background.bounds;\n    glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;\n    SGShapeGlass(glass, 16, NO);\n    cell.backgroundColor = UIColor.clearColor;\n    cell.contentView.backgroundColor = UIColor.clearColor;\n}\n\nconst CGFloat SGSectionHeaderHeight = 38;
 const CGFloat SGSectionGap = 20;
 
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName) {
