@@ -1836,6 +1836,45 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     [CATransaction setDisableActions:YES];
     _laserShape.path = _laserBasePath;
     _laserGlowShape.path = _laserBasePath;
+    // NOVA artwork must keep evolving between song-section changes. The model
+    // supplies the original two-stroke drawing; Core Animation continuously
+    // morphs that exact topology through a deterministic family of 3D-stage
+    // deformations. This avoids freezing on one generated outline between cues.
+    [_laserShape removeAnimationForKey:@"sg.nova.continuous.morph"];
+    [_laserGlowShape removeAnimationForKey:@"sg.nova.continuous.morph"];
+    if ([style isEqualToString:@"Custom"] && _laserBasePath) {
+        NSMutableArray *morphPaths = [NSMutableArray arrayWithObject:(__bridge id)_laserBasePath];
+        const CGFloat phases[] = {0.0, 0.5 * M_PI, M_PI, 1.5 * M_PI, 2.0 * M_PI};
+        for (NSUInteger phaseIndex = 1; phaseIndex < 5; phaseIndex++) {
+            CGFloat phase = phases[phaseIndex];
+            CGFloat scaleX = 1.0 + 0.10 * sin(phase);
+            CGFloat scaleY = 1.0 + 0.13 * cos(phase);
+            CGFloat shear = 0.12 * sin(phase + 0.7);
+            CGFloat rotation = 0.16 * sin(phase * 0.5);
+            CGAffineTransform transform = CGAffineTransformMakeTranslation(-cx, -cy);
+            transform = CGAffineTransformConcat(transform, CGAffineTransformMakeScale(scaleX, scaleY));
+            transform = CGAffineTransformConcat(transform, CGAffineTransformMake(1, 0, shear, 1, 0, 0));
+            transform = CGAffineTransformConcat(transform, CGAffineTransformMakeRotation(rotation));
+            transform = CGAffineTransformConcat(transform, CGAffineTransformMakeTranslation(cx, cy));
+            CGPathRef variant = CGPathCreateCopyByTransformingPath(_laserBasePath, &transform);
+            if (variant) {
+                [morphPaths addObject:(__bridge id)variant];
+                CGPathRelease(variant);
+            }
+        }
+        if (morphPaths.count >= 4) {
+            CAKeyframeAnimation *livingArtwork = [CAKeyframeAnimation animationWithKeyPath:@"path"];
+            livingArtwork.values = morphPaths;
+            livingArtwork.keyTimes = @[@0.0, @0.25, @0.5, @0.75, @1.0];
+            livingArtwork.calculationMode = kCAAnimationCubic;
+            livingArtwork.duration = 18.0 / MAX(0.55, _concertCueSpeed);
+            livingArtwork.repeatCount = HUGE_VALF;
+            livingArtwork.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+            livingArtwork.removedOnCompletion = NO;
+            [_laserShape addAnimation:livingArtwork forKey:@"sg.nova.continuous.morph"];
+            [_laserGlowShape addAnimation:[livingArtwork copy] forKey:@"sg.nova.continuous.morph"];
+        }
+    }
     if (canMorph) {
         CABasicAnimation *morph = [CABasicAnimation animationWithKeyPath:@"path"];
         morph.fromValue = (__bridge id)previousPath;
