@@ -9,6 +9,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import "Shared/Haptics/SGMusicAnalyzer.h"
 #import "Shared/NOVA/NOVA.h"
+#import "Shared/NOVA/NOVAConcertEngine.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
@@ -205,7 +206,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
     NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
     NSDictionary *root = data ? [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:nil] : nil;
     NSArray *input = [root isKindOfClass:NSDictionary.class] && [root[@"cues"] isKindOfClass:NSArray.class] ? root[@"cues"] : nil;
-    if (input.count < 8) return nil;
+    if (input.count < 4) return nil;
     NSMutableArray *cues = [NSMutableArray array];
     for (id item in input) {
         if (![item isKindOfClass:NSDictionary.class]) continue;
@@ -276,7 +277,7 @@ static NSArray<NSDictionary *> *SGConcertParsePlan(NSString *raw, double duratio
     }
     // Each response is one segment in a rolling show. Do not inject an intro
     // cue at zero into later segments: their timestamps are global track progress.
-    return complete.count >= 8 ? complete : nil;
+    return complete.count >= 4 ? complete : nil;
 }
 
 
@@ -944,7 +945,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     BOOL needsProfilePlan = audioProfile.count >= 8 && ![NSUserDefaults.standardUserDefaults boolForKey:profileUsedKey];
     NSString *cached = [NSUserDefaults.standardUserDefaults stringForKey:cacheKey];
     NSArray *cachedPlan = !needsProfilePlan && cached.length ? SGConcertParsePlan(cached, state.duration) : nil;
-    if (cachedPlan.count >= 8 && _concertNextBatchStart <= 0.0001) {
+    if (cachedPlan.count >= 4 && _concertNextBatchStart <= 0.0001) {
         _concertBeginStatus = @"USING_CACHED_PLAN";
         _concertTimeline = cachedPlan;
         _concertNextBatchStart = MIN(1.0, 8.0 * MIN(3.5, MAX(0.5, state.duration / 10.0)) / MAX(1.0, state.duration));
@@ -992,13 +993,13 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     }
     NSString *profileText = profileRows.count ? [profileRows componentsJoinedByString:@","] : @"none";
     const double concertCueInterval = MIN(3.5, MAX(0.5, duration / 10.0));
-    NSMutableArray<NSString *> *initialStartValues = [NSMutableArray arrayWithCapacity:8];
-    for (NSUInteger cueIndex = 0; cueIndex < 8; cueIndex++) {
+    NSMutableArray<NSString *> *initialStartValues = [NSMutableArray arrayWithCapacity:4];
+    for (NSUInteger cueIndex = 0; cueIndex < 4; cueIndex++) {
         [initialStartValues addObject:[NSString stringWithFormat:@"%.4f", MIN(0.999, cueIndex * concertCueInterval / MAX(1.0, duration))]];
     }
     NSString *initialStarts = [initialStartValues componentsJoinedByString:@","];
     NSString *prompt = [NSString stringWithFormat:
-        @"Return ONLY compact minified JSON: {\"cues\":[...]}. Track=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; whole-track audio samples=%@; timed lyric samples=%@. This is the opening segment of a continuous rolling AI concert. Generate 8 DISTINCT original laser drawings, one for each successive ~%.1f seconds of playback, at these normalized global track positions: %@. NOVA must keep generating later segments until the track ends; there is no fixed total drawing count. Every cue: start,section,movement,speed,hue,drawing:{paths:[A,B]}. Each of the TWO paths has exactly 4 normalized [x,y] points (-1..1, 2 decimals). Make two expressive smooth open curves; crossing and overlapping is allowed when artistically useful. Every drawing must be genuinely different, not a rotated/recolored copy. Follow energy/kick/snare contour and lyric meaning/timing; no invented lyrics. movement=rotate|sweep|pulse|rock|orbit|breathe; speed=0.45..1.5; hue=0..1. No prose or markdown.", title, artist, album, duration, bpm, profileText, lyricsContext, concertCueInterval, initialStarts];
+        @"Return ONLY compact minified JSON: {\"cues\":[...]}. Track=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; whole-track audio samples=%@; timed lyric samples=%@. This is the opening segment of a continuous rolling AI concert. Generate 4 DISTINCT original laser drawings, one for each successive ~%.1f seconds of playback, at these normalized global track positions: %@. NOVA must keep generating later segments until the track ends; there is no fixed total drawing count. Every cue: start,section,movement,speed,hue,drawing:{paths:[A,B]}. Each of the TWO paths has exactly 4 normalized [x,y] points (-1..1, 2 decimals). Make two expressive smooth open curves; crossing and overlapping is allowed when artistically useful. Every drawing must be genuinely different, not a rotated/recolored copy. Follow energy/kick/snare contour and lyric meaning/timing; no invented lyrics. movement=rotate|sweep|pulse|rock|orbit|breathe; speed=0.45..1.5; hue=0..1. No prose or markdown.", title, artist, album, duration, bpm, profileText, lyricsContext, concertCueInterval, initialStarts];
     _concertPromptCharacters = prompt.length;
     __weak SGRVisualiserView *weakSelf = self;
     // Surface slow local inference instead of leaving the diagnostic stuck at
@@ -1025,7 +1026,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             view->_concertBeginStatus = [NSString stringWithFormat:@"GENERATION_RETURNED: %@", generated.length ? @"response received" : @"empty response"];
             view->_concertLastResponseLength = generated.length;
             view->_concertLastParsedCueCount = plan.count;
-            if (plan.count >= 8) {
+            if (plan.count >= 4) {
                 view->_concertLastGenerationStatus = @"ACCEPTED";
                 view->_concertTimeline = plan;
                 view->_concertNextBatchStart = MIN(1.0, 8.0 * MIN(3.5, MAX(0.5, duration / 10.0)) / MAX(1.0, duration));
@@ -1047,7 +1048,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
                                    duration:current.duration];
             [view updateConcertStatusLabel];
             [view draw];
-            if (plan.count >= 8) [view requestNextConcertDrawingBatch];
+            if (plan.count >= 4) [view requestNextConcertDrawingBatch];
         });
     });
 }
@@ -1067,7 +1068,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     // Each drawing is scheduled for roughly 3.5 seconds of playback. Batch
     // size is an implementation detail; total cues scale with track duration.
     const double cueInterval = MIN(3.5, MAX(0.5, trackDuration / 10.0));
-    const double batchEnd = MIN(0.999, batchStart + 7.0 * cueInterval / MAX(1.0, trackDuration));
+    const double batchEnd = MIN(0.999, batchStart + 3.0 * cueInterval / MAX(1.0, trackDuration));
     if (batchEnd <= batchStart) return;
 
     _concertBatchPending = YES;
@@ -1079,7 +1080,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     double bpm = SGRLaserDoubleFromBits(atomic_load_explicit(&sg_laserBPMBits, memory_order_relaxed));
     if (bpm < 40 || bpm > 240) bpm = 120;
     NSString *prompt = [NSString stringWithFormat:
-        @"Return ONLY compact minified JSON: {\"cues\":[...]}. You are continuing a live, continuous AI concert. Track=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f. Generate 8 completely NEW and visually distinct laser drawings for normalized track progress %.4f through %.4f ONLY, representing successive playback moments roughly %.1f seconds apart. Set their eight start values evenly across that interval, including both endpoints. These timestamps are GLOBAL normalized track positions, not local segment positions. Every cue: start,section,movement,speed,hue,drawing:{paths:[A,B]}. Each path has exactly 4 normalized [x,y] points (-1..1). Create expressive flowing open curves; crossing and overlap are allowed when artistically useful. Never repeat or recolor an earlier motif. Match the song's current section and energy; do not invent lyrics. movement=rotate|sweep|pulse|rock|orbit|breathe; speed=0.45..1.5; hue=0..1. No prose or markdown.",
+        @"Return ONLY compact minified JSON: {\"cues\":[...]}. You are continuing a live, continuous AI concert. Track=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f. Generate 4 completely NEW and visually distinct laser drawings for normalized track progress %.4f through %.4f ONLY, representing successive playback moments roughly %.1f seconds apart. Set their four start values evenly across that interval, including both endpoints. These timestamps are GLOBAL normalized track positions, not local segment positions. Every cue: start,section,movement,speed,hue,drawing:{paths:[A,B]}. Each path has exactly 4 normalized [x,y] points (-1..1). Create expressive flowing open curves; crossing and overlap are allowed when artistically useful. Never repeat or recolor an earlier motif. Match the song's current section and energy; do not invent lyrics. movement=rotate|sweep|pulse|rock|orbit|breathe; speed=0.45..1.5; hue=0..1. No prose or markdown.",
         title, artist, album, state.duration, bpm, batchStart, batchEnd, cueInterval];
 
     _concertLastGenerationStatus = @"RUNNING · CONTINUOUS DRAWING BATCH";
@@ -1112,7 +1113,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
                 }
                 if (!duplicate) { [merged addObject:cue]; appended++; }
             }
-            if (appended >= 6) {
+            if (appended >= 3) {
                 [merged sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
                     return [a[@"start"] compare:b[@"start"]];
                 }];
