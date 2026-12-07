@@ -245,25 +245,26 @@ static void formatChanged(void *context, AudioUnit unit, AudioUnitPropertyID pro
     endChange();
 }
 static OSStatus start(AudioUnit unit) {
+    // Starting unrelated audio units does not mutate our RemoteIO pipeline. Do not
+    // close the render gate for those starts: doing so can make an active feed emit silence.
+    if (!remoteIO(unit)) return originalStart(unit);
     if (inRender) return kAudioUnitErr_CannotDoInCurrentContext;
     beginChange();
-    if (remoteIO(unit)) {
-        // A new RemoteIO can be driven by Spotify's own callback without MakeConnection.
-        if (unit != atomic_load(&outputUnit)) {
-            replaceSourceProcessor(NULL, NULL);
-            atomic_store(&sourceUnit, NULL);
-            sourceTime = 0;
-        }
-        atomic_store(&outputUnit, unit);
-        refreshSource(unit);
-        AudioUnitRemoveRenderNotify(unit, rendered, unit);
-        AudioUnitRemovePropertyListenerWithUserData(unit, kAudioUnitProperty_StreamFormat, formatChanged, NULL);
-        AudioUnitAddPropertyListener(unit, kAudioUnitProperty_StreamFormat, formatChanged, NULL);
-        prepare(unit);
-        OSStatus status = AudioUnitAddRenderNotify(unit, rendered, unit);
-        if (status != noErr) SGLog(@"audio pipeline: cannot attach output processor (%d)", (int)status);
+    // A new RemoteIO can be driven by Spotify's own callback without MakeConnection.
+    if (unit != atomic_load(&outputUnit)) {
+        replaceSourceProcessor(NULL, NULL);
+        atomic_store(&sourceUnit, NULL);
+        sourceTime = 0;
     }
-    OSStatus status = originalStart(unit);
+    atomic_store(&outputUnit, unit);
+    refreshSource(unit);
+    AudioUnitRemoveRenderNotify(unit, rendered, unit);
+    AudioUnitRemovePropertyListenerWithUserData(unit, kAudioUnitProperty_StreamFormat, formatChanged, NULL);
+    AudioUnitAddPropertyListener(unit, kAudioUnitProperty_StreamFormat, formatChanged, NULL);
+    prepare(unit);
+    OSStatus status = AudioUnitAddRenderNotify(unit, rendered, unit);
+    if (status != noErr) SGLog(@"audio pipeline: cannot attach output processor (%d)", (int)status);
+    status = originalStart(unit);
     endChange();
     return status;
 }
@@ -323,11 +324,23 @@ static OSStatus setPropertyWhileStopped(AudioUnit unit, AudioUnitPropertyID prop
 
 static OSStatus setProperty(AudioUnit unit, AudioUnitPropertyID property, AudioUnitScope scope, AudioUnitElement element,
                             const void *data, UInt32 size) {
+    BOOL callbackMutation = property == kAudioUnitProperty_SetRenderCallback &&
+        scope == kAudioUnitScope_Input && element == 0;
+    BOOL connectionMutation = property == kAudioUnitProperty_MakeConnection &&
+        scope == kAudioUnitScope_Input && element == 0 && remoteIO(unit);
+    BOOL formatMutation = property == kAudioUnitProperty_StreamFormat &&
+        (unit == atomic_load(&outputUnit) || unit == atomic_load(&sourceUnit));
+    BOOL sliceMutation = property == kAudioUnitProperty_MaximumFramesPerSlice &&
+        unit == atomic_load(&sourceUnit);
+    // AudioUnitSetProperty is imported process-wide. Most calls target unrelated
+    // Spotify/effect units; gating those calls unnecessarily makes the live feed
+    // return a silent buffer while the gate is closed.
+    if (!callbackMutation && !connectionMutation && !formatMutation && !sliceMutation)
+        return originalSet(unit, property, scope, element, data, size);
     if (inRender) return kAudioUnitErr_CannotDoInCurrentContext;
     beginChange();
     OSStatus status = setPropertyWhileStopped(unit, property, scope, element, data, size);
-    if (!status && property == kAudioUnitProperty_SetRenderCallback && scope == kAudioUnitScope_Input &&
-        element == 0 && data && size >= sizeof(AURenderCallbackStruct)) {
+    if (!status && callbackMutation && data && size >= sizeof(AURenderCallbackStruct)) {
         AURenderCallbackStruct callback = *(const AURenderCallbackStruct *)data;
         bool supported = SGAudioSourceQueueSupported(callback);
         bool probeRequired = SGAudioSourceQueueProbeRequired(callback);
