@@ -369,6 +369,9 @@ static NSString *sg_lastConcertWindowEvent = @"No window transition recorded";
     NSUInteger _concertStageDetachCount;
     NSUInteger _concertLastResponseLength;
     NSUInteger _concertLastParsedCueCount;
+    NSUInteger _concertPromptCharacters;
+    CFTimeInterval _concertGenerationStartedAt;
+    NSTimeInterval _concertLastGenerationDuration;
     NSMutableArray<NSDictionary *> *_concertEnergyProfile;
     NSString *_concertProfileTrackURI;
     double _concertProfileNextSample;
@@ -823,7 +826,9 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (trackID.length) SGKaraokeRequestLyrics(trackID);
     NSArray<SGKaraokeLine *> *lyricLines = trackID.length ? SGKaraokeLinesForTrack(trackID) : nil;
     NSMutableArray<NSString *> *lyricRows = [NSMutableArray array];
-    NSUInteger lyricLimit = MIN((NSUInteger)16, lyricLines.count);
+    // Keep the prompt safely below NOVA's 1024-token context even when a
+    // track has dense lyrics. Sample the whole song rather than front-loading it.
+    NSUInteger lyricLimit = MIN((NSUInteger)8, lyricLines.count);
     for (NSUInteger i = 0; i < lyricLimit; i++) {
         // Sample across the whole lyric timeline so later verses and the final
         // chorus are represented instead of feeding NOVA only the opening lines.
@@ -833,7 +838,7 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         NSString *lineText = [SGKaraokeLineText(line) stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
         lineText = [lineText stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
         if (!lineText.length) continue;
-        if (lineText.length > 64) lineText = [[lineText substringToIndex:61] stringByAppendingString:@"…"];
+        if (lineText.length > 48) lineText = [[lineText substringToIndex:45] stringByAppendingString:@"…"];
         if (line.start >= 0) {
             [lyricRows addObject:[NSString stringWithFormat:@"%.2f-%.2f: %@", line.start / 1000.0, MAX(line.start, line.end) / 1000.0, lineText]];
         } else {
@@ -871,6 +876,9 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _concertLastGenerationStatus = @"RUNNING";
     _concertLastResponseLength = 0;
     _concertLastParsedCueCount = 0;
+    _concertPromptCharacters = prompt.length;
+    _concertGenerationStartedAt = CACurrentMediaTime();
+    _concertLastGenerationDuration = 0;
     NSUInteger generation = ++_concertPlanGeneration;
     NSString *title = state.track.trackTitle.length ? state.track.trackTitle : @"Unknown track";
     NSString *artist = state.track.artistName.length ? state.track.artistName : @"Unknown artist";
@@ -880,7 +888,14 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     if (bpm < 40 || bpm > 240) bpm = 120;
     double duration = state.duration;
     NSMutableArray<NSString *> *profileRows = [NSMutableArray array];
-    for (NSDictionary *sample in audioProfile) {
+    // Audio profiles can contain one sample per second. Passing every sample
+    // made long songs exceed NOVA's 1024-token context; the engine then returned
+    // nil silently before generation. Preserve the whole-song contour in 12 points.
+    NSUInteger profileLimit = MIN((NSUInteger)12, audioProfile.count);
+    for (NSUInteger sampleIndex = 0; sampleIndex < profileLimit; sampleIndex++) {
+        NSUInteger sourceIndex = profileLimit > 1
+            ? sampleIndex * (audioProfile.count - 1) / (profileLimit - 1) : 0;
+        NSDictionary *sample = audioProfile[sourceIndex];
         [profileRows addObject:[NSString stringWithFormat:@"%.0f:%.2f/%.2f/%.2f",
             [sample[@"time"] doubleValue], [sample[@"energy"] doubleValue],
             [sample[@"kick"] doubleValue], [sample[@"snare"] doubleValue]]];
@@ -889,8 +904,17 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     NSString *prompt = [NSString stringWithFormat:
         @"Return ONLY minified JSON: {\"cues\":[...]}. Song=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; audio samples=%@; timed lyrics=%@. Create exactly 6 original song-specific laser-art cues at starts spanning 0.00 to 0.98. Each cue must have start, section, movement, speed, hue, and drawing:{paths:[stroke1,stroke2]}. Each of the 2 strokes must be exactly 5 [x,y] pairs; coordinates -1..1. Use concise numeric values and no whitespace. Make each drawing distinct, recognizable line-art inspired by the music; lyrics are optional and must never be invented. No presets, generic geometric shapes, markdown, or explanation. Movements rotate/sweep/pulse/rock/orbit/breathe; speed 0.45-2.2; hue 0-1.", title, artist, album, duration, bpm, profileText, lyricsContext];
     __weak SGRVisualiserView *weakSelf = self;
+    // Surface slow local inference instead of leaving the diagnostic stuck at
+    // RUNNING with no explanation. This watchdog does not launch a second request
+    // or cancel the in-flight llama.cpp call.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(60.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SGRVisualiserView *view = weakSelf;
+        if (view && generation == view->_concertPlanGeneration && view->_concertPlanPending) {
+            view->_concertLastGenerationStatus = @"SLOW_INFERENCE: still running after 60s";
+        }
+    });
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        NSString *generated = SGNOVAEngineGenerate(prompt, 4096);
+        NSString *generated = SGNOVAEngineGenerate(prompt, 640);
         NSArray *plan = SGConcertParsePlan(generated, duration);
         dispatch_async(dispatch_get_main_queue(), ^{
             SGRVisualiserView *view = weakSelf;
@@ -898,6 +922,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
                 ![view->_concertTimelineTrackURI isEqualToString:uri] ||
                 ![SGRPlayerLiveVisualsMode() isEqualToString:@"AI Concert"]) return;
             view->_concertPlanPending = NO;
+            view->_concertLastGenerationDuration = view->_concertGenerationStartedAt > 0
+                ? CACurrentMediaTime() - view->_concertGenerationStartedAt : 0;
             view->_concertBeginStatus = [NSString stringWithFormat:@"GENERATION_RETURNED: %@", generated.length ? @"response received" : @"empty response"];
             view->_concertLastResponseLength = generated.length;
             view->_concertLastParsedCueCount = plan.count;
@@ -1995,10 +2021,13 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         SGNOVAEngineIsModelLoaded() ? @"YES" : @"NO",
         SGNOVAEngineIsReady() ? @"YES" : @"NO",
         SGNOVAStatus() ?: @"Unknown", SGNOVADownloadProgress()]];
-    [lines addObject:[NSString stringWithFormat:@"NOVA generation status=%@ responseChars=%lu parsedCues=%lu attempts=%lu begin=%@",
+    NSTimeInterval generationElapsed = _concertPlanPending && _concertGenerationStartedAt > 0
+        ? CACurrentMediaTime() - _concertGenerationStartedAt : _concertLastGenerationDuration;
+    [lines addObject:[NSString stringWithFormat:@"NOVA generation status=%@ responseChars=%lu parsedCues=%lu attempts=%lu promptChars=%lu elapsed=%.1fs begin=%@",
         _concertLastGenerationStatus ?: @"NOT_RUN",
         (unsigned long)_concertLastResponseLength, (unsigned long)_concertLastParsedCueCount,
-        (unsigned long)_concertGenerationAttempts, _concertBeginStatus ?: @"BEGIN_NOT_REACHED"]];
+        (unsigned long)_concertGenerationAttempts, (unsigned long)_concertPromptCharacters,
+        generationElapsed, _concertBeginStatus ?: @"BEGIN_NOT_REACHED"]];
     [lines addObject:[NSString stringWithFormat:@"STAGE lifecycle attachCount=%lu detachCount=%lu lastEvent=%@",
         (unsigned long)_concertStageAttachCount, (unsigned long)_concertStageDetachCount, sg_lastConcertWindowEvent ?: @"none"]];
     [lines addObject:[NSString stringWithFormat:@"FIREWORKS layer=%@ frame=%@ hidden=%@ opacity=%.3f birthRate=%.3f position=%@ emitterSize=%@ cells=%lu audioReady=%@ audioPlaying=%@",
