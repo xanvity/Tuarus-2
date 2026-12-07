@@ -2,6 +2,10 @@
 #import <QuartzCore/QuartzCore.h>
 #import "Diagnostics.h"
 
+@interface SGInspectTapTarget : NSObject
+- (void)handleTap:(UITapGestureRecognizer *)tap;
+@end
+
 @interface SGInspectGestureDelegate : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic, weak) UIView *panel;
 @end
@@ -26,6 +30,7 @@ static UIButton *sg_inspectSelectButton;
 static UITapGestureRecognizer *sg_inspectTap;
 static SGInspectGestureDelegate *sg_inspectDelegate;
 static NSTimer *sg_inspectRefreshTimer;
+static id sg_inspectTapTarget;
 static BOOL sg_inspectSelecting;
 
 static NSString *SGInspectBool(BOOL value) { return value ? @"YES" : @"NO"; }
@@ -115,6 +120,25 @@ static void SGInspectSelectTapped(void) {
     }
 }
 
+@implementation SGInspectTapTarget
+- (void)handleTap:(UITapGestureRecognizer *)tap {
+    if (!sg_inspectSelecting) return;
+    UIWindow *window = sg_inspectWindow;
+    UIView *panel = sg_inspectPanel;
+    if (!window) return;
+    CGPoint point = [tap locationInView:window];
+    UIView *picked = [window hitTest:point withEvent:nil];
+    while (picked && (picked == panel || [picked isDescendantOfView:panel])) picked = picked.superview;
+    if (picked && picked != window) {
+        sg_inspectedView = picked;
+        sg_inspectText.text = SGInspectViewDescription(picked);
+        sg_inspectSelecting = NO;
+        [sg_inspectSelectButton setTitle:@"Select element" forState:UIControlStateNormal];
+        sg_inspectSelectButton.backgroundColor = UIColor.systemGreenColor;
+    }
+}
+@end
+
 static void SGInspectClose(void) {
     sg_inspectSelecting = NO;
     [sg_inspectTap.view removeGestureRecognizer:sg_inspectTap];
@@ -124,6 +148,7 @@ static void SGInspectClose(void) {
     sg_inspectSelectButton = nil;
     sg_inspectTap = nil;
     sg_inspectDelegate = nil;
+    sg_inspectTapTarget = nil;
     sg_inspectedView = nil;
     sg_inspectWindow = nil;
     [sg_inspectRefreshTimer invalidate];
@@ -181,7 +206,6 @@ void SGInspectElementPresent(void) {
         [select setTitleColor:UIColor.blackColor forState:UIControlStateNormal];
         [select setTitle:@"Select element" forState:UIControlStateNormal];
         select.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-        [select addTarget:nil action:@selector(dummy) forControlEvents:UIControlEventTouchUpInside];
         [select addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) { SGInspectSelectTapped(); }] forControlEvents:UIControlEventTouchUpInside];
         [panel addSubview:select];
         sg_inspectSelectButton = select;
@@ -225,26 +249,15 @@ void SGInspectElementPresent(void) {
         [close addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) { SGInspectClose(); }] forControlEvents:UIControlEventTouchUpInside];
         [panel addSubview:close];
 
-        UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:nil action:nil];
+        SGInspectTapTarget *tapTarget = [SGInspectTapTarget new];
+        sg_inspectTapTarget = tapTarget;
+        UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:tapTarget action:@selector(handleTap:)];
         tap.cancelsTouchesInView = NO;
         tap.delaysTouchesBegan = NO;
         tap.delaysTouchesEnded = NO;
         SGInspectGestureDelegate *delegate = [SGInspectGestureDelegate new];
         delegate.panel = panel;
         tap.delegate = delegate;
-        [tap addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
-            if (!sg_inspectSelecting) return;
-            CGPoint point = [tap locationInView:window];
-            UIView *picked = [window hitTest:point withEvent:nil];
-            while (picked && (picked == panel || [picked isDescendantOfView:panel])) picked = picked.superview;
-            if (picked && picked != window) {
-                sg_inspectedView = picked;
-                sg_inspectText.text = SGInspectViewDescription(picked);
-                sg_inspectSelecting = NO;
-                [sg_inspectSelectButton setTitle:@"Select element" forState:UIControlStateNormal];
-                sg_inspectSelectButton.backgroundColor = UIColor.systemGreenColor;
-            }
-        }]];
         [window addGestureRecognizer:tap];
         sg_inspectTap = tap;
         sg_inspectDelegate = delegate;
