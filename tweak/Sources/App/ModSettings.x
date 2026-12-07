@@ -776,7 +776,7 @@ static UIViewController *modSettingsPage(void) {
     inspectElement.symbol = @"viewfinder";
     inspectElement.color = [UIColor colorWithRed:0.12 green:0.72 blue:0.38 alpha:1];
 
-    [sections addObject:SGSection(@"Developer Tools", @[inspectElement, copyDiagnostics])];
+    [sections addObject:SGSection(@"Developer Tools", @[inspectElement])];
 
     NSMutableArray<SGModRow *> *bottomRows = [NSMutableArray array];
     SGModRow *tutorial = SGActionRow(
