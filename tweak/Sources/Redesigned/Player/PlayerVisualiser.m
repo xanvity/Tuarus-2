@@ -1757,6 +1757,26 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     CALayer *stageMask = laserShow ? _laserFadeMask : nil;
     if (_content.layer.mask != stageMask) _content.layer.mask = stageMask;
     if (laserShow) {
+        // A paused player can legitimately stop the CADisplayLink when the spectrum
+        // has settled. Build a first static beam canopy here as well, otherwise a
+        // newly opened AI Concert stage has no beam path until the first audio tick.
+        // The live tick replaces this with the continuously moving choreography.
+        if (aiConcert && (!_laserBeamShape.path || CGPathIsEmpty(_laserBeamShape.path))) {
+            CGRect art = _laserArtworkFrame;
+            CGFloat fanX = !CGRectIsNull(art) && !CGRectIsEmpty(art) ? CGRectGetMidX(art) : bounds.size.width * 0.5;
+            CGFloat fanY = !CGRectIsNull(art) && !CGRectIsEmpty(art) ? CGRectGetMidY(art) : screen * 0.5;
+            CGFloat fanRadius = MIN(bounds.size.width * 0.72, screen * 0.72);
+            CGMutablePathRef initialFan = CGPathCreateMutable();
+            for (int beam = 0; beam < 12; beam++) {
+                CGFloat angle = (CGFloat)(-M_PI * 0.92 + (M_PI * 0.84 * beam / 11.0));
+                CGPoint start = CGPointMake(fanX + cos(angle) * fanRadius * 0.08, fanY + sin(angle) * fanRadius * 0.08);
+                CGPoint end = CGPointMake(fanX + cos(angle) * fanRadius, fanY + sin(angle) * fanRadius);
+                CGPathMoveToPoint(initialFan, NULL, start.x, start.y);
+                CGPathAddLineToPoint(initialFan, NULL, end.x, end.y);
+            }
+            _laserBeamShape.path = initialFan;
+            CGPathRelease(initialFan);
+        }
         CGFloat energy = MIN(1.0, MAX(0.0, (_front[0] + _front[1] + _front[2] + _front[3]) * 0.25));
         CGFloat kick = MIN(1.0, MAX(0.0, _laserKickPulse));
         CGFloat breath = aiConcert && [_concertMovement isEqualToString:@"breathe"] ? 0.055 * sin(_laserRotation * 0.45) : 0;
@@ -1907,6 +1927,15 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         _laserShape.path ? NSStringFromCGRect(CGPathGetBoundingBox(_laserShape.path)) : @"(null)",
         _laserShape.opacity, _laserGlowShape.opacity, _laserBeamShape.opacity, _laserTransitionShape.opacity,
         NSStringFromCGRect(_laserFadeMask.frame), NSStringFromCGRect(_laserFadeMask.bounds), _laserFadeMask.opacity]];
+    NSArray *currentPaths = [_concertDrawing[@"paths"] isKindOfClass:NSArray.class] ? _concertDrawing[@"paths"] : nil;
+    [lines addObject:[NSString stringWithFormat:@"NOVA plan cues=%lu cueIndex=%@ pending=%@ retryScheduled=%@ trackMatch=%@ drawingStrokes=%lu beamPath=%@ beamBounds=%@",
+        (unsigned long)_concertTimeline.count,
+        _concertCueIndex == NSNotFound ? @"NONE" : [NSString stringWithFormat:@"%lu", (unsigned long)_concertCueIndex],
+        _concertPlanPending ? @"YES" : @"NO", _concertPlanRetryScheduled ? @"YES" : @"NO",
+        [_concertTimelineTrackURI isEqualToString:SGURIString(SGPlayerState().track.URI)] ? @"YES" : @"NO",
+        (unsigned long)currentPaths.count,
+        _laserBeamShape.path ? @"PRESENT" : @"MISSING",
+        _laserBeamShape.path ? NSStringFromCGRect(CGPathGetBoundingBox(_laserBeamShape.path)) : @"(null)"]];
     [lines addObject:[NSString stringWithFormat:@"FIREWORKS layer=%@ frame=%@ hidden=%@ opacity=%.3f birthRate=%.3f position=%@ cells=%lu audioReady=%@ audioPlaying=%@",
         _fireworksLayer ? @"PRESENT" : @"MISSING", NSStringFromCGRect(_fireworksLayer.frame),
         _fireworksLayer.hidden ? @"YES" : @"NO", _fireworksLayer.opacity, _fireworksLayer.birthRate,
