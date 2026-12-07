@@ -302,6 +302,14 @@ static void apply(void) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kOffAfter * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (thisChange != change || sg_speed != 1 || sg_semitones != 0 || !atomic_load(&sg_engaged)) return;
             report();
+            // Keep the low-latency varispeed chain warm at 1x. Restarting it on the
+            // next speed change can discard buffered source audio and cause an audible gap.
+            // NewTimePitch is not kept warm because its latency is substantially higher.
+            SGTimePitch *active = atomic_load(&sg_chain);
+            if (following() && active && SGTimePitchIsVarispeed(active)) {
+                SGLog(@"redesign speed: keeping varispeed warm at normal speed");
+                return;
+            }
             disengage();
         });
     }
