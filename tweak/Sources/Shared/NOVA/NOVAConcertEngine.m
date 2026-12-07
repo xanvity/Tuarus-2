@@ -49,7 +49,9 @@
         CFTimeInterval started = CACurrentMediaTime();
         // Keep each inference request short. The concert director submits small
         // batches and never waits for a full-song JSON response.
-        NSString *response = SGNOVAEngineGenerate(prompt, MIN(384, MAX(96, maxTokens)));
+        // The renderer accepts and salvages individual completed cues, so allow
+        // a compact batch to finish without consuming the model's full context.
+        NSString *response = SGNOVAEngineGenerate(prompt, MIN(768, MAX(192, maxTokens)));
         NSTimeInterval elapsed = CACurrentMediaTime() - started;
         self.generating = NO;
         if (response.length) self.completedRequests++;
