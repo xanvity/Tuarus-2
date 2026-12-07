@@ -766,40 +766,6 @@ static UIViewController *modSettingsPage(void) {
         coloredPageRow(@"Misc", @"ellipsis.circle", teal, ^UIViewController *{ return miscSettingsPage(); }),
     ])];
 
-    SGModRow *copyDiagnostics = SGActionRow(
-        @"Copy Diagnostics Log",
-        @"Copy Taurus diagnostic output to your clipboard",
-        ^{
-            NSString *contents = SGLogContents();
-
-            UIPasteboard.generalPasteboard.string =
-                contents ?: @"No diagnostics available.";
-
-            UIViewController *host = SGTopController();
-
-            UIAlertController *alert =
-                [UIAlertController
-                    alertControllerWithTitle:@"Diagnostics Copied"
-                    message:@"The Taurus diagnostic log has been copied. Paste it into your ChatGPT conversation."
-                    preferredStyle:UIAlertControllerStyleAlert];
-
-            [alert addAction:
-                [UIAlertAction actionWithTitle:@"OK"
-                                        style:UIAlertActionStyleDefault
-                                      handler:nil]];
-
-            if (host) {
-                [host presentViewController:alert
-                                     animated:YES
-                                   completion:nil];
-            }
-        }
-    );
-
-    copyDiagnostics.symbol = @"doc.on.doc";
-    copyDiagnostics.color = blue;
-
-
     SGModRow *inspectElement = SGActionRow(
         @"Inspect Element",
         @"Select and inspect live Spotify and Taurus interface elements on your iPhone",

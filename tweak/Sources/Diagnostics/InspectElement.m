@@ -58,6 +58,22 @@ static NSString *SGInspectLayerDescription(CALayer *layer) {
     return [parts componentsJoinedByString:@"\n"];
 }
 
+static void SGInspectAppendLayerTree(CALayer *layer, NSUInteger depth, NSMutableString *out) {
+    if (!layer || depth > 8) return;
+    [out appendFormat:@"%*s%@ frame=%@ hidden=%@ opacity=%.2f",
+        (int)(depth * 2), "", NSStringFromClass(layer.class), NSStringFromCGRect(layer.frame),
+        SGInspectBool(layer.hidden), layer.opacity];
+    if ([layer isKindOfClass:CAShapeLayer.class]) {
+        CAShapeLayer *shape = (CAShapeLayer *)layer;
+        [out appendFormat:@" path=%@", shape.path ? @"PRESENT" : @"MISSING"];
+        if (shape.path) [out appendFormat:@" pathBounds=%@", NSStringFromCGRect(CGPathGetBoundingBox(shape.path))];
+    }
+    [out appendString:@"\n"];
+    NSUInteger count = MIN(layer.sublayers.count, (NSUInteger)80);
+    for (NSUInteger i = 0; i < count; i++) SGInspectAppendLayerTree(layer.sublayers[i], depth + 1, out);
+    if (layer.sublayers.count > count) [out appendFormat:@"%*s… %lu more layers omitted\n", (int)((depth + 1) * 2), "", (unsigned long)(layer.sublayers.count - count)];
+}
+
 static NSString *SGInspectViewDescription(UIView *view) {
     if (!view) return @"No view selected.";
     NSMutableString *out = [NSMutableString string];
@@ -94,7 +110,9 @@ static NSString *SGInspectViewDescription(UIView *view) {
         [out appendFormat:@"%lu. %@ frame=%@ hidden=%@ alpha=%.2f\n", (unsigned long)i, NSStringFromClass(child.class), NSStringFromCGRect(child.frame), SGInspectBool(child.hidden), child.alpha];
     }
     if (view.subviews.count > count) [out appendFormat:@"… %lu more children omitted\n", (unsigned long)(view.subviews.count - count)];
-    [out appendFormat:@"\nLAYER\n%@\n", SGInspectLayerDescription(view.layer)];
+    [out appendFormat:@"\nSELECTED LAYER PROPERTIES\n%@\n", SGInspectLayerDescription(view.layer)];
+    [out appendString:@"\nRECURSIVE LAYER TREE\n"];
+    SGInspectAppendLayerTree(view.layer, 0, out);
     [out appendString:@"\nReview visible text before sharing this report."];
     return out;
 }
