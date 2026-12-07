@@ -3,6 +3,7 @@
 #import <Metal/Metal.h>
 #import <UIKit/UIKit.h>
 #import "Core/SGCore.h"
+#import "Diagnostics/Diagnostics.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Settings/SGModPage.h"
@@ -799,25 +800,17 @@ static UIViewController *modSettingsPage(void) {
     copyDiagnostics.color = blue;
 
 
-    SGModRow *aiConcertDiagnostics = SGActionRow(
-        @"Capture AI Concert Debug Report",
-        @"Inspect the live renderer, view hierarchy, clipping, masks, laser paths, and fireworks layer",
+    SGModRow *inspectElement = SGActionRow(
+        @"Inspect Element",
+        @"Select and inspect live Spotify and Taurus interface elements on your iPhone",
         ^{
-            NSString *report = SGRPlayerVisualiserDiagnostics();
-            UIPasteboard.generalPasteboard.string = report ?: @"AI Concert diagnostics unavailable.";
-            UIViewController *host = SGTopController();
-            UIAlertController *alert = [UIAlertController
-                alertControllerWithTitle:@"AI Concert Report Copied"
-                message:@"The live visual diagnostics were copied. Reproduce the black screen first, then tap this button and paste the report into ChatGPT."
-                preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
-            if (host) [host presentViewController:alert animated:YES completion:nil];
+            SGInspectElementPresent();
         }
     );
-    aiConcertDiagnostics.symbol = @"waveform.path.ecg.rectangle";
-    aiConcertDiagnostics.color = [UIColor colorWithRed:0.12 green:0.62 blue:0.72 alpha:1];
+    inspectElement.symbol = @"viewfinder";
+    inspectElement.color = [UIColor colorWithRed:0.12 green:0.72 blue:0.38 alpha:1];
 
-    [sections addObject:SGSection(@"Diagnostics", @[aiConcertDiagnostics, copyDiagnostics])];
+    [sections addObject:SGSection(@"Developer Tools", @[inspectElement, copyDiagnostics])];
 
     NSMutableArray<SGModRow *> *bottomRows = [NSMutableArray array];
     SGModRow *tutorial = SGActionRow(
