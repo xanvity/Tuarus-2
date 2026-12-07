@@ -30,7 +30,8 @@ if ! xcrun simctl list devices | grep "$DEVICE" | grep -q "(Booted)"; then
 fi
 xcrun simctl bootstatus "$DEVICE" -b
 
-THEOS="$THEOS" ./harness/speed/build.sh
+# Invoke through bash so CI does not depend on the repository executable bit.
+THEOS="$THEOS" bash ./harness/speed/build.sh
 xcrun simctl install "$DEVICE" harness/speed/build/SpeedHarness.app
 xcrun simctl launch "$DEVICE" com.vojta.speedharness
 
