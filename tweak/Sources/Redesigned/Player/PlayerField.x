@@ -159,7 +159,18 @@ static SGRArtworkField *fieldIn(UIView *plane) {
     if (!CGRectEqualToRect(field.frame, plane.bounds)) field.frame = plane.bounds;
     SGRPlayerMotionFieldLaidOut();
     SGRPlayerVisualiserUpdate();
-    SGRPlayerEffectsUpdateForField(field, SGRPlayerVisualiserShowing(), field.bleed.bottom);
+    BOOL effectsEnabled = [[NSUserDefaults.standardUserDefaults objectForKey:SGPlayerEffectsEnabledKey] boolValue];
+    BOOL effectsOwnStage = effectsEnabled && !SGRPlayerVisualiserShowing();
+    field.artworkSuppressed = effectsOwnStage;
+    SGRPlayerSetLiveVisualsCoverHidden(effectsOwnStage);
+    CGRect effectsFrame = SGRPlayerCoverFrameIn(field);
+    if (CGRectIsNull(effectsFrame) || CGRectIsEmpty(effectsFrame)) {
+        CGFloat side = MIN(field.bounds.size.width - 32.0, (field.window.bounds.size.height ?: field.bounds.size.height) * 0.48);
+        effectsFrame = CGRectMake((field.bounds.size.width - side) * 0.5,
+                                  ((field.window.bounds.size.height ?: field.bounds.size.height) - side) * 0.5,
+                                  side, side);
+    }
+    SGRPlayerEffectsUpdateForField(field, SGRPlayerVisualiserShowing(), effectsFrame);
 }
 
 - (void)backgroundViewModel:(id)model didChangeColor:(id)color playerState:(id)state {
@@ -272,6 +283,15 @@ static SGRPlayerCoverWatcher *sg_coverWatcher;
     SGAddPlayerStateObserver(sg_coverWatcher);
     [NSNotificationCenter.defaultCenter addObserverForName:SGRNowPlayingArtworkDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         showArtwork(sg_field, YES);
+    }];
+    [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerEffectsDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+        SGRPlayerEffectsUpdate();
+        SGRArtworkField *field = sg_field;
+        if (!field) return;
+        BOOL enabled = [[NSUserDefaults.standardUserDefaults objectForKey:SGPlayerEffectsEnabledKey] boolValue]
+            && !SGRPlayerVisualiserShowing();
+        field.artworkSuppressed = enabled;
+        SGRPlayerSetLiveVisualsCoverHidden(enabled);
     }];
     SGRequireClasses(@[
         @"_TtC21NowPlaying_ScrollImpl27NPVBackgroundViewController",

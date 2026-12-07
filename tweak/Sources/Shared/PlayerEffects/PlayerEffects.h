@@ -17,4 +17,4 @@ UIViewController *SGPlayerEffectsSettingsPage(void);
 NSString *SGPlayerEffectsSummary(void);
 void SGRPlayerEffectsUpdate(void);
 // Called by the player UI layer; Shared keeps no dependency on Redesigned player classes.
-void SGRPlayerEffectsUpdateForField(UIView *field, BOOL visualizerShowing, CGFloat bottomBleed);
+void SGRPlayerEffectsUpdateForField(UIView *field, BOOL visualizerShowing, CGRect effectsFrame);

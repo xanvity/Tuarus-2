@@ -61,8 +61,9 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame options:nil])) return nil;
-    self.backgroundColor = UIColor.blackColor;
-    self.opaque = YES;
+    self.backgroundColor = UIColor.clearColor;
+    self.opaque = NO;
+    self.layer.backgroundColor = UIColor.clearColor.CGColor;
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
     self.autoenablesDefaultLighting = NO;
@@ -72,7 +73,7 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     self.antialiasingMode = SCNAntialiasingModeNone;
     self.preferredFramesPerSecond = 30;
     self.scene = [SCNScene scene];
-    self.scene.background.contents = UIColor.blackColor;
+    self.scene.background.contents = UIColor.clearColor;
     self.scene.lightingEnvironment.contents = UIColor.blackColor;
     [self refreshPreferences];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshPreferences) name:SGPlayerEffectsDidChangeNotification object:nil];
@@ -110,7 +111,7 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
 
 - (void)rebuildScene {
     SCNScene *scene = [SCNScene scene];
-    scene.background.contents = UIColor.blackColor;
+    scene.background.contents = UIColor.clearColor;
     scene.lightingEnvironment.contents = SGPEColor(_environment, 0.12);
     _worldNode = [SCNNode node];
     [scene.rootNode addChildNode:_worldNode];
@@ -309,12 +310,12 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
 static SGPlayerEffectsStage *sg_playerEffectsRetainedStage;
 static __weak UIView *sg_playerEffectsField;
 static BOOL sg_playerEffectsVisualizerShowing;
-static CGFloat sg_playerEffectsBottomBleed;
+static CGRect sg_playerEffectsFrame;
 
-void SGRPlayerEffectsUpdateForField(UIView *field, BOOL visualizerShowing, CGFloat bottomBleed) {
+void SGRPlayerEffectsUpdateForField(UIView *field, BOOL visualizerShowing, CGRect effectsFrame) {
     sg_playerEffectsField = field;
     sg_playerEffectsVisualizerShowing = visualizerShowing;
-    sg_playerEffectsBottomBleed = MAX(0, bottomBleed);
+    sg_playerEffectsFrame = effectsFrame;
     SGRPlayerEffectsUpdate();
 }
 
@@ -351,9 +352,19 @@ void SGRPlayerEffectsUpdate(void) {
     if (stage.superview != field) [field addSubview:stage];
     else if (field.subviews.lastObject != stage) [field bringSubviewToFront:stage];
 
-    CGSize size = field.bounds.size;
-    CGFloat screen = field.window.bounds.size.height ?: size.height;
-    CGRect frame = CGRectMake(0, 0, size.width, MAX(size.height, screen) + sg_playerEffectsBottomBleed);
+    CGRect frame = sg_playerEffectsFrame;
+    if (CGRectIsNull(frame) || CGRectIsEmpty(frame)) {
+        CGFloat side = MIN(field.bounds.size.width - 32.0, (field.window.bounds.size.height ?: field.bounds.size.height) * 0.48);
+        frame = CGRectMake((field.bounds.size.width - side) * 0.5,
+                           ((field.window.bounds.size.height ?: field.bounds.size.height) - side) * 0.5,
+                           side, side);
+    }
+    frame = CGRectIntersection(frame, field.bounds);
+    if (CGRectIsNull(frame) || CGRectIsEmpty(frame)) {
+        stage.hidden = YES;
+        [stage setRenderingActive:NO];
+        return;
+    }
     if (!CGRectEqualToRect(stage.frame, frame)) stage.frame = frame;
     stage.hidden = NO;
     [stage refreshPreferences];
