@@ -608,10 +608,9 @@ NSString *const SGLyricsOwnRequestKey = @"spotifyglass.ownRequest";
 // for the color-lyrics reply, which with a source of the mod's on comes after the chain has answered;
 // so the wait is set to the most the flag allows.
 id SGLyricsForcedFlag(NSString *key) {
-    static BOOL on;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ on = SGLyricsEnabled(); });
-    if (!on) return nil;
+    // Source selection can change while Spotify is running. Do not freeze the first answer:
+    // enabling a slow lyrics provider later must also extend the card's loading window.
+    if (!SGLyricsEnabled()) return nil;
     if ([key isEqualToString:@"ios-nowplaying-scroll-impl.scroll_cards_async_loading_timeout_ms"]) return @5000;
     return nil;
 }
