@@ -212,7 +212,7 @@ static NSString *SGConcertRepairPlanJSON(NSString *raw) {
         unichar ch = [candidate characterAtIndex:i];
         if (inString) {
             if (escaped) escaped = NO;
-            else if (ch == '\\\\') escaped = YES;
+            else if (ch == '\\') escaped = YES;
             else if (ch == '"') inString = NO;
             continue;
         }
