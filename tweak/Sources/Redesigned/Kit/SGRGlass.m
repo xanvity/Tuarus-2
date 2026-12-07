@@ -40,27 +40,27 @@ static char kReflectionLayerKey;
 static void applyReflectionFinish(UIView *shape, SGRGlassMode mode) {
     if (mode != SGRGlassModeGlass) return;
     if (@available(iOS 26.0, *)) {
-    UIView *content = [shape isKindOfClass:UIVisualEffectView.class] ? ((UIVisualEffectView *)shape).contentView : shape;
-    CAGradientLayer *reflection = objc_getAssociatedObject(shape, &kReflectionLayerKey);
-    if (!reflection) {
-        reflection = [CAGradientLayer layer];
-        reflection.startPoint = CGPointMake(0.5, 0.0);
-        reflection.endPoint = CGPointMake(0.5, 1.0);
-        reflection.colors = @[
+        UIView *content = [shape isKindOfClass:UIVisualEffectView.class] ? ((UIVisualEffectView *)shape).contentView : shape;
+        CAGradientLayer *reflection = objc_getAssociatedObject(shape, &kReflectionLayerKey);
+        if (!reflection) {
+            reflection = [CAGradientLayer layer];
+            reflection.startPoint = CGPointMake(0.5, 0.0);
+            reflection.endPoint = CGPointMake(0.5, 1.0);
+            reflection.colors = @[
             (id)[UIColor colorWithWhite:1 alpha:0.19].CGColor,
             (id)[UIColor colorWithWhite:1 alpha:0.075].CGColor,
             (id)[UIColor colorWithWhite:1 alpha:0.0].CGColor,
             (id)[UIColor colorWithWhite:1 alpha:0.035].CGColor
-        ];
-        reflection.locations = @[@0.0, @0.12, @0.62, @1.0];
-        reflection.masksToBounds = YES;
-        objc_setAssociatedObject(shape, &kReflectionLayerKey, reflection, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [content.layer addSublayer:reflection];
-    }
-    reflection.frame = content.bounds;
-    reflection.cornerRadius = MIN(content.bounds.size.width, content.bounds.size.height) * 0.5;
-    shape.layer.borderWidth = 0.65;
-    shape.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+            ];
+            reflection.locations = @[@0.0, @0.12, @0.62, @1.0];
+            reflection.masksToBounds = YES;
+            objc_setAssociatedObject(shape, &kReflectionLayerKey, reflection, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [content.layer addSublayer:reflection];
+        }
+        reflection.frame = content.bounds;
+        reflection.cornerRadius = MIN(content.bounds.size.width, content.bounds.size.height) * 0.5;
+        shape.layer.borderWidth = 0.65;
+        shape.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
     } else {
         return;
     }
