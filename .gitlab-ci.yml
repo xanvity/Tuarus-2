@@ -14,24 +14,34 @@ trigger-codemagic-build:
     - |
       set -eu
 
-      if [ -z "${CODEMAGIC_API_TOKEN:-}" ]; then
+      if [ -z "\${CODEMAGIC_API_TOKEN:-}" ]; then
         echo "Missing protected CI/CD variable: CODEMAGIC_API_TOKEN"
         exit 1
       fi
 
-      if [ -z "${CODEMAGIC_APP_ID:-}" ]; then
+      if [ -z "\${CODEMAGIC_APP_ID:-}" ]; then
         echo "Missing protected CI/CD variable: CODEMAGIC_APP_ID"
         exit 1
       fi
 
-      echo "Requesting Codemagic workflow build-theos-tweak for ${CI_COMMIT_REF_NAME}..."
+      echo "Requesting Codemagic workflow build-theos-tweak for \${CI_COMMIT_REF_NAME}..."
 
-      curl --fail-with-body --silent --show-error \
+      response_file="$(mktemp)"
+      http_code="$(curl --silent --show-error \
+        --output "$response_file" \
+        --write-out "%{http_code}" \
         --request POST \
-        --url "https://api.codemagic.io/api/v3/apps/${CODEMAGIC_APP_ID}/builds" \
+        --url "https://codemagic.io/api/v3/apps/\${CODEMAGIC_APP_ID}/builds" \
         --header "Content-Type: application/json" \
-        --header "x-auth-token: ${CODEMAGIC_API_TOKEN}" \
-        --data "{\"workflowId\":\"build-theos-tweak\",\"branch\":\"main\"}"
+        --header "x-auth-token: \${CODEMAGIC_API_TOKEN}" \
+        --data "{\"workflow_id\":\"build-theos-tweak\",\"branch\":\"\${CI_COMMIT_REF_NAME}\"}")"
 
+      cat "$response_file"
       echo
+
+      if [ "$http_code" != "202" ]; then
+        echo "Codemagic build request failed with HTTP $http_code."
+        exit 1
+      fi
+
       echo "Codemagic accepted the build request."
