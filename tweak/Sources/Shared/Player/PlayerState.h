@@ -12,3 +12,5 @@ NSString *SGURIString(id uri);
 void SGAddPlayerStateObserver(id<SGPlayerStateObserver> observer);
 // The last state reported, nil before the player has reported one.
 SPTPlayerState *SGPlayerState(void);
+// Identifies the latest Spotify state callback source and its age for diagnostics.
+NSString *SGPlayerStateSourceDiagnostics(void);
