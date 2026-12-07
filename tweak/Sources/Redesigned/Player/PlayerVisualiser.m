@@ -299,6 +299,7 @@ static NSDictionary *noActions(void) {
 - (void)applyConcertCueAtPosition:(double)position duration:(double)duration;
 - (void)updateMotion;
 - (void)triggerConcertFireworksAtX:(CGFloat)x y:(CGFloat)y strength:(CGFloat)strength;
+- (NSString *)diagnosticReport;
 @end
 
 @implementation SGRVisualiserView {
@@ -1823,6 +1824,80 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     [CATransaction commit];
 }
 
+
+- (NSString *)diagnosticReport {
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    [lines addObject:@"TAURUS 2 — AI CONCERT VISUAL DIAGNOSTICS"];
+    [lines addObject:[NSString stringWithFormat:@"Captured: %@", NSDate.date]];
+    [lines addObject:[NSString stringWithFormat:@"Mode: %@ | App state: %ld | Low Power: %@ | Reduce Motion: %@",
+        SGRPlayerLiveVisualsMode(), (long)UIApplication.sharedApplication.applicationState,
+        NSProcessInfo.processInfo.lowPowerModeEnabled ? @"YES" : @"NO",
+        UIAccessibilityIsReduceMotionEnabled() ? @"YES" : @"NO"]];
+    [lines addObject:[NSString stringWithFormat:@"Stage object: %@ | Standard visualizer: %@ | Player field: %@",
+        self ? @"PRESENT" : @"MISSING", sg_view ? @"PRESENT" : @"MISSING",
+        SGRPlayerField() ? @"PRESENT" : @"MISSING"]];
+    [lines addObject:[NSString stringWithFormat:@"Player paused: %@ | Motion artwork showing: %@",
+        SGPlayerState().isPaused ? @"YES" : @"NO", SGRPlayerMotionShowing() ? @"YES" : @"NO"]];
+
+    SGRArtworkField *field = SGRPlayerField();
+    if (field) {
+        [lines addObject:[NSString stringWithFormat:@"FIELD frame=%@ bounds=%@ hidden=%@ alpha=%.3f clips=%@ masksToBounds=%@ artworkSuppressed=%@ window=%@",
+            NSStringFromCGRect(field.frame), NSStringFromCGRect(field.bounds), field.hidden ? @"YES" : @"NO",
+            field.alpha, field.clipsToBounds ? @"YES" : @"NO", field.layer.masksToBounds ? @"YES" : @"NO",
+            field.artworkSuppressed ? @"YES" : @"NO", field.window ? @"YES" : @"NO"]];
+        UIView *ancestor = field.superview;
+        NSUInteger depth = 0;
+        while (ancestor && depth < 8) {
+            [lines addObject:[NSString stringWithFormat:@"FIELD PARENT[%lu] %@ frame=%@ bounds=%@ hidden=%@ alpha=%.3f clips=%@ masks=%@ layerOpacity=%.3f",
+                (unsigned long)depth, NSStringFromClass(ancestor.class), NSStringFromCGRect(ancestor.frame),
+                NSStringFromCGRect(ancestor.bounds), ancestor.hidden ? @"YES" : @"NO", ancestor.alpha,
+                ancestor.clipsToBounds ? @"YES" : @"NO", ancestor.layer.masksToBounds ? @"YES" : @"NO",
+                ancestor.layer.opacity]];
+            UIView *parent = ancestor.superview;
+            if (parent) {
+                NSUInteger index = [parent.subviews indexOfObjectIdenticalTo:ancestor];
+                [lines addObject:[NSString stringWithFormat:@"  sibling order: %lu/%lu (last is frontmost)", (unsigned long)index, (unsigned long)parent.subviews.count]];
+            }
+            ancestor = parent;
+            depth++;
+        }
+        NSMutableArray<NSString *> *siblings = [NSMutableArray array];
+        for (UIView *sibling in field.subviews) {
+            [siblings addObject:[NSString stringWithFormat:@"%@{hidden=%@ alpha=%.2f frame=%@}",
+                NSStringFromClass(sibling.class), sibling.hidden ? @"Y" : @"N", sibling.alpha,
+                NSStringFromCGRect(sibling.frame)]];
+        }
+        [lines addObject:[NSString stringWithFormat:@"FIELD subviews (back-to-front): %@", siblings.count ? [siblings componentsJoinedByString:@" | "] : @"NONE"]];
+    } else {
+        [lines addObject:@"FIELD: MISSING — background view controller has not published its field"];
+    }
+
+    [lines addObject:[NSString stringWithFormat:@"STAGE attached=%@ window=%@ frame=%@ bounds=%@ hidden=%@ alpha=%.3f clips=%@ masks=%@ layerOpacity=%.3f",
+        self.superview ? @"YES" : @"NO", self.window ? @"YES" : @"NO", NSStringFromCGRect(self.frame),
+        NSStringFromCGRect(self.bounds), self.hidden ? @"YES" : @"NO", self.alpha,
+        self.clipsToBounds ? @"YES" : @"NO", self.layer.masksToBounds ? @"YES" : @"NO",
+        self.layer.opacity]];
+
+    [lines addObject:[NSString stringWithFormat:@"CONTENT frame=%@ bounds=%@ hidden=%@ alpha=%.3f layerOpacity=%.3f mask=%@",
+        NSStringFromCGRect(_content.frame), NSStringFromCGRect(_content.bounds),
+        _content.hidden ? @"YES" : @"NO", _content.alpha, _content.layer.opacity,
+        _content.layer.mask ? NSStringFromClass(_content.layer.mask.class) : @"NONE"]];
+    [lines addObject:[NSString stringWithFormat:@"LASERS active=%@ path=%@ pathBounds=%@ opacity laser/glow/beam/transition=%.3f/%.3f/%.3f/%.3f maskFrame=%@ maskBounds=%@ maskOpacity=%.3f",
+        _laserShowActive ? @"YES" : @"NO", _laserShape.path ? @"PRESENT" : @"MISSING",
+        _laserShape.path ? NSStringFromCGRect(CGPathGetBoundingBox(_laserShape.path)) : @"(null)",
+        _laserShape.opacity, _laserGlowShape.opacity, _laserBeamShape.opacity, _laserTransitionShape.opacity,
+        NSStringFromCGRect(_laserFadeMask.frame), NSStringFromCGRect(_laserFadeMask.bounds), _laserFadeMask.opacity]];
+    [lines addObject:[NSString stringWithFormat:@"FIREWORKS layer=%@ frame=%@ hidden=%@ opacity=%.3f birthRate=%.3f position=%@ cells=%lu audioReady=%@ audioPlaying=%@",
+        _fireworksLayer ? @"PRESENT" : @"MISSING", NSStringFromCGRect(_fireworksLayer.frame),
+        _fireworksLayer.hidden ? @"YES" : @"NO", _fireworksLayer.opacity, _fireworksLayer.birthRate,
+        NSStringFromCGPoint(_fireworksLayer.emitterPosition), (unsigned long)_fireworkCells.count,
+        _fireworkAudioPlayer ? @"YES" : @"NO", _fireworkAudioPlayer.isPlaying ? @"YES" : @"NO"]];
+    [lines addObject:[NSString stringWithFormat:@"CONTENT layer geometry: position=%@ anchor=%@ bounds=%@ masksToBounds=%@",
+        NSStringFromCGPoint(_content.layer.position), NSStringFromCGPoint(_content.layer.anchorPoint),
+        NSStringFromCGRect(_content.layer.bounds), _content.layer.masksToBounds ? @"YES" : @"NO"]];
+    return [lines componentsJoinedByString:@"\n"];
+}
+
 @end
 
 #pragma mark - in the player
@@ -1933,6 +2008,17 @@ void SGRPlayerVisualiserUpdate(void) {
         });
     }
 }
+
+NSString *SGRPlayerVisualiserDiagnostics(void) {
+    SGRVisualiserView *view = sg_concertView;
+    if (!view) {
+        return [NSString stringWithFormat:@"TAURUS 2 — AI CONCERT VISUAL DIAGNOSTICS\nCaptured: %@\nMode: %@\nAI Concert stage: MISSING\nStandard visualizer: %@\nPlayer field: %@\nThe stage was not allocated at the moment this report was captured.",
+            NSDate.date, SGRPlayerLiveVisualsMode(), sg_view ? @"PRESENT" : @"MISSING",
+            SGRPlayerField() ? @"PRESENT" : @"MISSING"];
+    }
+    return [view diagnosticReport];
+}
+
 #pragma mark - audio output
 
 static AudioStreamBasicDescription sg_visualizerOutputFormat;

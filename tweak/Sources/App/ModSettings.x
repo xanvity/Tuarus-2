@@ -797,7 +797,26 @@ static UIViewController *modSettingsPage(void) {
     copyDiagnostics.symbol = @"doc.on.doc";
     copyDiagnostics.color = blue;
 
-    [sections addObject:SGSection(@"Diagnostics", @[copyDiagnostics])];
+
+    SGModRow *aiConcertDiagnostics = SGActionRow(
+        @"Capture AI Concert Debug Report",
+        @"Inspect the live renderer, view hierarchy, clipping, masks, laser paths, and fireworks layer",
+        ^{
+            NSString *report = SGRPlayerVisualiserDiagnostics();
+            UIPasteboard.generalPasteboard.string = report ?: @"AI Concert diagnostics unavailable.";
+            UIViewController *host = SGTopController();
+            UIAlertController *alert = [UIAlertController
+                alertControllerWithTitle:@"AI Concert Report Copied"
+                message:@"The live visual diagnostics were copied. Reproduce the black screen first, then tap this button and paste the report into ChatGPT."
+                preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+            if (host) [host presentViewController:alert animated:YES completion:nil];
+        }
+    );
+    aiConcertDiagnostics.symbol = @"waveform.path.ecg.rectangle";
+    aiConcertDiagnostics.color = [UIColor colorWithRed:0.12 green:0.62 blue:0.72 alpha:1];
+
+    [sections addObject:SGSection(@"Diagnostics", @[aiConcertDiagnostics, copyDiagnostics])];
 
     NSMutableArray<SGModRow *> *bottomRows = [NSMutableArray array];
     SGModRow *tutorial = SGActionRow(

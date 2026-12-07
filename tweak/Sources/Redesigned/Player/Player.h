@@ -100,6 +100,7 @@ CGFloat SGRPlayerClipDim(CGFloat luminance, BOOL contrast, BOOL lyrics);
 
 BOOL SGRPlayerVisualiserShowing(void);
 void SGRPlayerVisualiserUpdate(void);
+NSString *SGRPlayerVisualiserDiagnostics(void);
 UIView *SGRPlayerVisualiserPreview(void);
 void SGRPlayerMenuSetBackground(SGRPlayerBackgroundKind kind);
 
