@@ -1048,9 +1048,25 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
             [sample[@"kick"] doubleValue], [sample[@"snare"] doubleValue]]];
     }
     NSString *liveAudioContext = liveAudioRows.count ? [liveAudioRows componentsJoinedByString:@","] : @"live audio contour accumulating";
+    NSMutableArray<NSString *> *rollingLyricRows = [NSMutableArray array];
+    NSString *playingTrackID = SGKaraokePlayingTrack();
+    NSArray<SGKaraokeLine *> *playingLyrics = playingTrackID.length ? SGKaraokeLinesForTrack(playingTrackID) : nil;
+    double segmentStartSeconds = batchStart * trackDuration;
+    double segmentEndSeconds = batchEnd * trackDuration;
+    for (SGKaraokeLine *line in playingLyrics) {
+        double lineStart = line.start >= 0 ? line.start / 1000.0 : -1;
+        if (lineStart < segmentStartSeconds || lineStart > segmentEndSeconds) continue;
+        NSString *lineText = [SGKaraokeLineText(line) stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
+        if (!lineText.length) continue;
+        if (lineText.length > 54) lineText = [[lineText substringToIndex:51] stringByAppendingString:@"…"];
+        [rollingLyricRows addObject:[NSString stringWithFormat:@"%.1f:%@", lineStart, lineText]];
+        if (rollingLyricRows.count >= 5) break;
+    }
+    NSString *rollingLyricsContext = rollingLyricRows.count
+        ? [rollingLyricRows componentsJoinedByString:@" | "] : @"no timed lyrics in this segment; do not invent lyrics";
     NSString *prompt = [NSString stringWithFormat:
-        @"Return ONLY compact minified JSON: {\"cues\":[...]}. You are continuing a live, continuous AI concert. Track=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; recent audio energy/kick/snare contour=%@. Generate 4 completely NEW and visually distinct laser drawings for normalized track progress %.4f through %.4f ONLY, representing successive playback moments roughly %.1f seconds apart. Set their four start values evenly across that interval, including both endpoints. These timestamps are GLOBAL normalized track positions, not local segment positions. Every cue: start,section,movement,speed,hue,drawing:{paths:[A,B]}. Each path has exactly 4 normalized [x,y] points (-1..1). Create expressive flowing open curves; crossing and overlap are allowed when artistically useful. Never repeat or recolor an earlier motif. Match the song's current section and energy; do not invent lyrics. movement=rotate|sweep|pulse|rock|orbit|breathe; speed=0.45..1.5; hue=0..1. No prose or markdown.",
-        title, artist, album, state.duration, bpm, liveAudioContext, batchStart, batchEnd, cueInterval];
+        @"Return ONLY compact minified JSON: {\"cues\":[...]}. You are continuing a live, continuous AI concert. Track=%@; artist=%@; album=%@; duration=%.0fs; BPM=%.0f; recent audio energy/kick/snare contour=%@; timed lyrics for this segment=%@. Generate 4 completely NEW and visually distinct laser drawings for normalized track progress %.4f through %.4f ONLY, representing successive playback moments roughly %.1f seconds apart. Set their four start values evenly across that interval, including both endpoints. These timestamps are GLOBAL normalized track positions, not local segment positions. Every cue: start,section,movement,speed,hue,drawing:{paths:[A,B]}. Each path has exactly 4 normalized [x,y] points (-1..1). Create expressive flowing open curves; crossing and overlap are allowed when artistically useful. Never repeat or recolor an earlier motif. Match the song's current section and energy; do not invent lyrics. movement=rotate|sweep|pulse|rock|orbit|breathe; speed=0.45..1.5; hue=0..1. No prose or markdown.",
+        title, artist, album, state.duration, bpm, liveAudioContext, rollingLyricsContext, batchStart, batchEnd, cueInterval];
 
     _concertLastGenerationStatus = @"RUNNING · CONTINUOUS DRAWING BATCH";
     _concertGenerationAttempts++;
