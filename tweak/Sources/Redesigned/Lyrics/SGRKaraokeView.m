@@ -1304,7 +1304,7 @@ typedef struct {
     if (_plain) return;   // a line with no time has nowhere to seek to
     for (SGRKaraokeLineView *view in _shown.allValues) {
         if (!CGRectContainsPoint(CGRectInset(view.frame, -_margin, -_lineGap / 2), point)) continue;
-        if (_sample) [self seekSampleTo:view.line.start]; else SGKaraokeSeek(view.line.start);
+        if (_sample) [self seekSampleTo:view.line.start]; else SGKaraokeSeek(view.line.start + SGKaraokeDelayMs());
         SGPlayFeedback(SGFeedbackSkip);
         [self followSong];
         return;
