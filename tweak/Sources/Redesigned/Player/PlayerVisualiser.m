@@ -160,46 +160,8 @@ static double sg_laserTicksPerSecond;
 static uint64_t sg_laserPreviousKick;
 static double sg_laserBeatInterval;
 
-// Reject crossing or crowded generated strokes before they reach Core Animation.
-static CGFloat SGConcertPointSegmentDistanceSquared(CGPoint p, CGPoint a, CGPoint b) {
-    CGFloat dx=b.x-a.x, dy=b.y-a.y, length=dx*dx+dy*dy;
-    CGFloat t=length>1e-8 ? ((p.x-a.x)*dx+(p.y-a.y)*dy)/length : 0;
-    t=MIN(1.0,MAX(0.0,t));
-    dx=p.x-(a.x+t*dx); dy=p.y-(a.y+t*dy);
-    return dx*dx+dy*dy;
-}
-static BOOL SGConcertSegmentsCross(CGPoint a, CGPoint b, CGPoint c, CGPoint d) {
-    CGFloat abx=b.x-a.x, aby=b.y-a.y, cdx=d.x-c.x, cdy=d.y-c.y;
-    CGFloat den=abx*cdy-aby*cdx;
-    if (fabs(den)<1e-7) return NO;
-    CGFloat acx=c.x-a.x, acy=c.y-a.y;
-    CGFloat t=(acx*cdy-acy*cdx)/den, u=(acx*aby-acy*abx)/den;
-    return t>0.015 && t<0.985 && u>0.015 && u<0.985;
-}
-static BOOL SGConcertStrokesOverlap(NSArray *candidate, NSArray *accepted) {
-    const CGFloat minGapSquared=0.0625; // 25% of artwork radius
-    for (NSUInteger i=1;i<candidate.count;i++) {
-        CGPoint a=CGPointMake([candidate[i-1][0] doubleValue],[candidate[i-1][1] doubleValue]);
-        CGPoint b=CGPointMake([candidate[i][0] doubleValue],[candidate[i][1] doubleValue]);
-        for (NSUInteger j=1;j<i;j++) {
-            if (j+1>=i) continue;
-            CGPoint c=CGPointMake([candidate[j-1][0] doubleValue],[candidate[j-1][1] doubleValue]);
-            CGPoint d=CGPointMake([candidate[j][0] doubleValue],[candidate[j][1] doubleValue]);
-            CGFloat gap=MIN(MIN(SGConcertPointSegmentDistanceSquared(a,c,d),SGConcertPointSegmentDistanceSquared(b,c,d)),
-                            MIN(SGConcertPointSegmentDistanceSquared(c,a,b),SGConcertPointSegmentDistanceSquared(d,a,b)));
-            if (SGConcertSegmentsCross(a,b,c,d)||gap<minGapSquared) return YES;
-        }
-        for (NSArray *other in accepted) for (NSUInteger j=1;j<other.count;j++) {
-            CGPoint c=CGPointMake([other[j-1][0] doubleValue],[other[j-1][1] doubleValue]);
-            CGPoint d=CGPointMake([other[j][0] doubleValue],[other[j][1] doubleValue]);
-            CGFloat gap=MIN(MIN(SGConcertPointSegmentDistanceSquared(a,c,d),SGConcertPointSegmentDistanceSquared(b,c,d)),
-                            MIN(SGConcertPointSegmentDistanceSquared(c,a,b),SGConcertPointSegmentDistanceSquared(d,a,b)));
-            if (SGConcertSegmentsCross(a,b,c,d)||gap<minGapSquared) return YES;
-        }
-    }
-    return NO;
-}
-
+// Generated NOVA strokes are validated for finite coordinates and point counts below.
+// Do not reject a complete song plan merely because artistic curves approach or cross.
 static NSString *SGConcertRepairPlanJSON(NSString *raw) {
     if (!raw.length) return nil;
     NSRange first = [raw rangeOfString:@"{"];
