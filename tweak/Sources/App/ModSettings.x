@@ -474,6 +474,8 @@ static void sg_attachVisualizerToView(UIView *view) {
     UIView *_masthead;
     UIView *_mastheadRule;
     UILabel *_mastheadEyebrow, *_mastheadTitle, *_mastheadByline, *_mastheadMeta, *_compactTitle;
+    CAGradientLayer *_mastheadSheen;
+    CATextLayer *_mastheadSheenMask;
     BOOL _compactTitleVisible;
 }
 
@@ -504,7 +506,23 @@ static void sg_attachVisualizerToView(UIView *view) {
     _mastheadTitle = [UILabel new];
     _mastheadTitle.text = @"taurus";
     _mastheadTitle.font = [UIFont systemFontOfSize:39 weight:UIFontWeightBold];
-    _mastheadTitle.textColor = SGGreen();
+    _mastheadTitle.textColor = UIColor.clearColor;
+    _mastheadTitle.layer.shadowColor = SGGreen().CGColor;
+    _mastheadTitle.layer.shadowRadius = 13;
+    _mastheadTitle.layer.shadowOpacity = 0.32;
+    _mastheadTitle.layer.shadowOffset = CGSizeZero;
+    _mastheadSheen = [CAGradientLayer layer];
+    _mastheadSheen.startPoint = CGPointMake(0, 0.5);
+    _mastheadSheen.endPoint = CGPointMake(1, 0.5);
+    _mastheadSheenMask = [CATextLayer layer];
+    _mastheadSheenMask.string = _mastheadTitle.text;
+    _mastheadSheenMask.font = (__bridge CFTypeRef)_mastheadTitle.font;
+    _mastheadSheenMask.fontSize = _mastheadTitle.font.pointSize;
+    _mastheadSheenMask.alignmentMode = kCAAlignmentLeft;
+    _mastheadSheenMask.contentsScale = UIScreen.mainScreen.scale;
+    _mastheadSheenMask.foregroundColor = UIColor.whiteColor.CGColor;
+    _mastheadSheen.mask = _mastheadSheenMask;
+    [_mastheadTitle.layer addSublayer:_mastheadSheen];
 
     _mastheadByline = [UILabel new];
     _mastheadByline.text = @"Make Spotify feel like yours.";
@@ -562,8 +580,9 @@ static void sg_attachVisualizerToView(UIView *view) {
     _mastheadEyebrow.textColor = SGGreen();
     _mastheadEyebrow.attributedText = [[NSAttributedString alloc] initWithString:_mastheadEyebrow.text
         attributes:@{NSKernAttributeName:@1.15, NSForegroundColorAttributeName:SGGreen()}];
-    _mastheadTitle.textColor = SGGreen();
+    _mastheadTitle.layer.shadowColor = SGGreen().CGColor;
     _compactTitle.textColor = SGGreen();
+    [self refreshMastheadSheen];
     self.tableView.backgroundColor = SGPageBackground();
 }
 
@@ -577,6 +596,8 @@ static void sg_attachVisualizerToView(UIView *view) {
         if (sizeChanged || self.tableView.tableHeaderView != _masthead) self.tableView.tableHeaderView = _masthead;
         _mastheadEyebrow.frame = CGRectMake(22, 22, width - 44, 15);
         _mastheadTitle.frame = CGRectMake(20, 43, width - 40, 48);
+        _mastheadSheen.frame = _mastheadTitle.bounds;
+        _mastheadSheenMask.frame = _mastheadTitle.bounds;
         _mastheadByline.frame = CGRectMake(22, 94, width - 44, 20);
         _mastheadMeta.frame = CGRectMake(22, 133, width - 44, 13);
         _mastheadRule.frame = CGRectMake(20, height - 1, width - 40, 1);
@@ -589,6 +610,44 @@ static void sg_attachVisualizerToView(UIView *view) {
     }
     updatePlanBadge(self.view);
     [self updateCompactTitleForScrollView:self.tableView];
+}
+
+- (void)refreshMastheadSheen {
+    UIColor *accent = SGGreen() ?: UIColor.systemPurpleColor;
+    UIColor *highlight = [UIColor colorWithRed:MIN(1, accent.CIColor.red + 0.28)
+                                          green:MIN(1, accent.CIColor.green + 0.28)
+                                           blue:MIN(1, accent.CIColor.blue + 0.28)
+                                          alpha:1];
+    _mastheadSheen.colors = @[
+        (__bridge id)[accent colorWithAlphaComponent:0.76].CGColor,
+        (__bridge id)highlight.CGColor,
+        (__bridge id)UIColor.whiteColor.CGColor,
+        (__bridge id)accent.CGColor
+    ];
+    _mastheadSheen.locations = @[@0.0, @0.34, @0.48, @0.66];
+    [_mastheadSheen removeAnimationForKey:@"taurus.masthead.prismSweep"];
+    if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) {
+        _mastheadSheen.locations = @[@0.0, @0.34, @0.48, @0.66];
+        _mastheadTitle.layer.shadowOpacity = 0.18;
+        return;
+    }
+    _mastheadTitle.layer.shadowOpacity = 0.38;
+    CABasicAnimation *sweep = [CABasicAnimation animationWithKeyPath:@"locations"];
+    sweep.fromValue = @[@-0.72, @-0.46, @-0.30, @-0.08];
+    sweep.toValue = @[@0.92, @1.18, @1.34, @1.56];
+    sweep.duration = 3.8;
+    sweep.repeatCount = HUGE_VALF;
+    sweep.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    [_mastheadSheen addAnimation:sweep forKey:@"taurus.masthead.prismSweep"];
+
+    CABasicAnimation *breath = [CABasicAnimation animationWithKeyPath:@"shadowOpacity"];
+    breath.fromValue = @0.20;
+    breath.toValue = @0.48;
+    breath.duration = 2.6;
+    breath.autoreverses = YES;
+    breath.repeatCount = HUGE_VALF;
+    breath.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    [_mastheadTitle.layer addAnimation:breath forKey:@"taurus.masthead.softPulse"];
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
