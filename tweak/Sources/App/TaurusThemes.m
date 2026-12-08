@@ -18,18 +18,18 @@ static NSString *const kSGThemeDescriptions[] = {
     @"Signature green · graphite",
     @"Violet glow · midnight",
     @"Arctic cyan · deep ocean",
-    @"Evergreen · winter red",
+    @"Evergreen · cranberry · winter ivory",
     @"Amber glow · warm shadows",
     @"Your own accent colour",
     @"Neon magenta · dark city",
     @"Starlight blue · cosmic black"
 };
 static const uint32_t kSGThemeBackgrounds[] = {
-    0x101410, 0x0C0B18, 0x07141B, 0x160D10,
+    0x101410, 0x0C0B18, 0x07141B, 0x071A12,
     0x17100A, 0x101010, 0x12091B, 0x080D1A
 };
 static const uint32_t kSGThemeAccents[] = {
-    0x1ED760, 0x8B7CFF, 0x25C7E8, 0xF0525F,
+    0x1ED760, 0x8B7CFF, 0x25C7E8, 0x159B58,
     0xFF9B55, 0x1ED760, 0xD65CFF, 0x658CFF
 };
 
@@ -127,7 +127,13 @@ static BOOL SGThemeAtmosphereOn(void) {
 - (void)refresh {
     UIColor *accent = SGThemeAccentAt(self.themeIndex);
     UIColor *background = SGThemeBackgroundAt(self.themeIndex);
-    NSArray *nextColors = @[
+    NSArray *nextColors = self.themeIndex == 3 ? @[
+        (__bridge id)SGThemeColor(0x071A12).CGColor,
+        (__bridge id)SGThemeColor(0xA91F32).CGColor,
+        (__bridge id)SGThemeColor(0xF4F0E5).CGColor,
+        (__bridge id)SGThemeColor(0x159B58).CGColor,
+        (__bridge id)SGThemeColor(0x071A12).CGColor
+    ] : @[
         (__bridge id)[background colorWithAlphaComponent:1].CGColor,
         (__bridge id)[accent colorWithAlphaComponent:0.25].CGColor,
         (__bridge id)background.CGColor
@@ -139,9 +145,10 @@ static BOOL SGThemeAtmosphereOn(void) {
         blend.fromValue = oldColors; blend.toValue = nextColors; blend.duration = 0.38;
         [self.gradient addAnimation:blend forKey:@"taurus.theme.cardBlend"];
     }
-    self.gradient.locations = @[@0, @0.58, @1];
-    self.orb.backgroundColor = [accent colorWithAlphaComponent:0.24];
-    self.orb.layer.shadowColor = accent.CGColor;
+    self.gradient.locations = self.themeIndex == 3 ? @[@0, @0.28, @0.52, @0.76, @1] : @[@0, @0.58, @1];
+    UIColor *orbColor = self.themeIndex == 3 ? SGThemeColor(0xD12D42) : accent;
+    self.orb.backgroundColor = [orbColor colorWithAlphaComponent:0.24];
+    self.orb.layer.shadowColor = orbColor.CGColor;
     self.nameLabel.text = SGThemeNameAt(self.themeIndex);
     self.detailLabel.text = SGThemeDescriptionAt(self.themeIndex);
     self.check.hidden = !self.selectedTheme;
@@ -405,7 +412,13 @@ static BOOL SGThemeAtmosphereOn(void) {
     _heroName.text = SGThemeNameAt(selected);
     _heroSubtitle.text = SGThemeDescriptionAt(selected);
     _hero.backgroundColor = background;
-    NSArray *nextHeroColors = @[
+    NSArray *nextHeroColors = selected == 3 ? @[
+        (__bridge id)SGThemeColor(0x06170F).CGColor,
+        (__bridge id)SGThemeColor(0x8F192B).CGColor,
+        (__bridge id)SGThemeColor(0xF4F0E5).CGColor,
+        (__bridge id)SGThemeColor(0x13864D).CGColor,
+        (__bridge id)SGThemeColor(0x06170F).CGColor
+    ] : @[
         (__bridge id)[background colorWithAlphaComponent:1].CGColor,
         (__bridge id)[accent colorWithAlphaComponent:0.28].CGColor,
         (__bridge id)background.CGColor
@@ -419,10 +432,11 @@ static BOOL SGThemeAtmosphereOn(void) {
     }
     UIView *previewArt = [_hero viewWithTag:702];
     UIView *previewLine = [_hero viewWithTag:703];
-    previewArt.backgroundColor = [accent colorWithAlphaComponent:0.88];
-    previewLine.backgroundColor = accent;
-    _heroGlow.backgroundColor = [accent colorWithAlphaComponent:0.25];
-    _heroGlow.layer.shadowColor = accent.CGColor;
+    previewArt.backgroundColor = selected == 3 ? SGThemeColor(0xB51F34) : [accent colorWithAlphaComponent:0.88];
+    previewLine.backgroundColor = selected == 3 ? SGThemeColor(0xF4F0E5) : accent;
+    UIColor *heroGlowColor = selected == 3 ? SGThemeColor(0x159B58) : accent;
+    _heroGlow.backgroundColor = [heroGlowColor colorWithAlphaComponent:0.25];
+    _heroGlow.layer.shadowColor = heroGlowColor.CGColor;
     for (SGTaurusThemeCard *card in _cards) {
         card.selectedTheme = card.themeIndex == selected;
         [card refresh];

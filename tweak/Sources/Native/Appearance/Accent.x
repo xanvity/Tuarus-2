@@ -6,7 +6,7 @@ static const uint32_t kGreens[] = {0x1ED760, 0x1DB954};
 
 static NSInteger chosen(void) {
     NSInteger preset = MAX(0, MIN(7, SGInt(@"spotifyglass.theme.preset", 0)));
-    static const NSInteger themeAccents[] = {0x1ED760, 0x8B7CFF, 0x25C7E8, 0xF0525F, 0xFF9B55, 0x1ED760, 0xD65CFF, 0x658CFF};
+    static const NSInteger themeAccents[] = {0x1ED760, 0x8B7CFF, 0x25C7E8, 0x159B58, 0xFF9B55, 0x1ED760, 0xD65CFF, 0x658CFF};
     if (preset != 5) return themeAccents[preset];
     NSInteger rgb = SGInt(SGKeyAccent, -1);
     return rgb >= 0 && rgb <= 0xFFFFFF ? rgb : -1;
