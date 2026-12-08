@@ -513,7 +513,7 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
     self.title = title;
     _sections = sections;
     _shown = [self rowsToShow];
-    _intro = intro ? SGNote(intro) : nil;
+    _intro = SGTaurusSettingsHero(title, intro ?: @"Your Taurus features, tuned your way.", @"sparkles");
     _footer = footer ? SGNote(footer) : nil;
     NSMutableSet<NSNotificationName> *refreshOn = [NSMutableSet set];
     for (SGModSection *s in sections) for (SGModRow *row in s.rows) {
@@ -579,7 +579,7 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
 
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
-    if (_intro) SGFitNote(self.tableView, _intro, 24, 0);
+    if (_intro) { CGFloat width = self.tableView.bounds.size.width - 36; _intro.frame = CGRectMake(18, 0, width, 158); self.tableView.tableHeaderView = _intro; }
     if (_footer) SGFitNote(self.tableView, _footer, 16, 24);
 }
 

@@ -251,6 +251,55 @@ static char kTaurusSettingsCellGlassKey;
 
 @end
 
+@interface SGTaurusFeatureCardSurface : UIView
+@property(nonatomic,strong) CAGradientLayer *gradient;
+@property(nonatomic,strong) CAGradientLayer *orb;
+@property(nonatomic,strong) CAShapeLayer *edge;
+@property(nonatomic,strong) UIVisualEffectView *glass;
+@property(nonatomic,strong) UIColor *accent;
+- (void)refresh;
+@end
+@implementation SGTaurusFeatureCardSurface
+- (instancetype)initWithFrame:(CGRect)frame {
+ if (!(self = [super initWithFrame:frame])) return nil;
+ self.userInteractionEnabled = NO; self.backgroundColor = UIColor.clearColor;
+ self.layer.cornerRadius = 21; self.layer.cornerCurve = kCACornerCurveContinuous; self.layer.masksToBounds = YES;
+ _gradient = [CAGradientLayer layer]; _gradient.startPoint = CGPointMake(0.02,0); _gradient.endPoint = CGPointMake(0.98,1); [self.layer addSublayer:_gradient];
+ _orb = [CAGradientLayer layer]; _orb.type = kCAGradientLayerRadial; _orb.startPoint = CGPointMake(0.5,0.5); _orb.endPoint = CGPointMake(1,1); [self.layer addSublayer:_orb];
+ _glass = (UIVisualEffectView *)SGGlassFor(self, &kTaurusSettingsCellGlassKey); _glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; _glass.alpha = 0.48; SGShapeGlass(_glass,21,NO);
+ _edge = [CAShapeLayer layer]; _edge.fillColor = UIColor.clearColor.CGColor; _edge.lineWidth = 1; [self.layer addSublayer:_edge]; [self refresh]; return self;
+}
+- (void)layoutSubviews {
+ [super layoutSubviews]; _gradient.frame=self.bounds;
+ CGFloat d=MIN(180,MAX(112,CGRectGetHeight(self.bounds)+48)); _orb.frame=CGRectMake(CGRectGetWidth(self.bounds)-d*0.76,-d*0.42,d,d);
+ _glass.frame=self.bounds; SGShapeGlass(_glass,21,NO); _edge.frame=self.bounds;
+ _edge.path=[UIBezierPath bezierPathWithRoundedRect:CGRectInset(self.bounds,0.6,0.6) cornerRadius:20.4].CGPath;
+}
+- (void)refresh {
+ UIColor *a=self.accent ?: SGGreen(); UIColor *surface=SGCardBackground();
+ _gradient.colors=@[(__bridge id)[surface colorWithAlphaComponent:0.98].CGColor,(__bridge id)[a colorWithAlphaComponent:0.25].CGColor,(__bridge id)[surface colorWithAlphaComponent:0.90].CGColor]; _gradient.locations=@[@0,@0.48,@1];
+ _orb.colors=@[(__bridge id)[a colorWithAlphaComponent:0.52].CGColor,(__bridge id)[a colorWithAlphaComponent:0].CGColor]; _edge.strokeColor=[a colorWithAlphaComponent:0.38].CGColor;
+ if(UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled){[_orb removeAnimationForKey:@"taurus.featureCard.orb"];_orb.opacity=0.68;}
+ else if(![_orb animationForKey:@"taurus.featureCard.orb"]){CABasicAnimation *p=[CABasicAnimation animationWithKeyPath:@"opacity"];p.fromValue=@0.42;p.toValue=@0.88;p.duration=3;p.autoreverses=YES;p.repeatCount=HUGE_VALF;p.timingFunction=[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];[_orb addAnimation:p forKey:@"taurus.featureCard.orb"];}
+}
+@end
+void SGApplyTaurusFeatureCard(UITableViewCell *cell, UIColor *accent) {
+ if(!cell)return; SGTaurusFeatureCardSurface *surface=nil;
+ if([cell.backgroundView isKindOfClass:SGTaurusFeatureCardSurface.class])surface=(id)cell.backgroundView;
+ else {surface=[[SGTaurusFeatureCardSurface alloc]initWithFrame:cell.bounds];surface.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;cell.backgroundView=surface;}
+ surface.accent=accent ?: SGGreen();surface.frame=CGRectInset(cell.bounds,0,3);[surface refresh];
+ cell.backgroundColor=UIColor.clearColor;cell.contentView.backgroundColor=UIColor.clearColor;cell.layer.masksToBounds=NO;cell.separatorInset=UIEdgeInsetsMake(0,CGRectGetWidth(cell.bounds),0,0);
+}
+UIView *SGTaurusSettingsHero(NSString *title, NSString *subtitle, NSString *symbol) {
+ UIView *hero=[UIView new];hero.backgroundColor=SGCardBackground();hero.layer.cornerRadius=25;hero.layer.cornerCurve=kCACornerCurveContinuous;hero.layer.masksToBounds=YES;hero.translatesAutoresizingMaskIntoConstraints=NO;[hero.heightAnchor constraintGreaterThanOrEqualToConstant:158].active=YES;
+ CAGradientLayer *g=[CAGradientLayer layer];g.startPoint=CGPointMake(0,0);g.endPoint=CGPointMake(1,1);g.colors=@[(__bridge id)SGCardBackground().CGColor,(__bridge id)[SGGreen() colorWithAlphaComponent:0.38].CGColor,(__bridge id)SGPageBackground().CGColor];g.frame=CGRectMake(0,0,420,158);g.autoresizingMask=kCALayerWidthSizable|kCALayerHeightSizable;[hero.layer addSublayer:g];
+ UIView *orb=[UIView new];orb.userInteractionEnabled=NO;orb.backgroundColor=[SGGreen() colorWithAlphaComponent:0.24];orb.layer.cornerRadius=52;orb.layer.shadowColor=SGGreen().CGColor;orb.layer.shadowOpacity=0.72;orb.layer.shadowRadius=32;orb.layer.shadowOffset=CGSizeZero;orb.frame=CGRectMake(250,-22,104,104);orb.autoresizingMask=UIViewAutoresizingFlexibleLeftMargin|UIViewAutoresizingFlexibleBottomMargin;[hero addSubview:orb];
+ UIImageView *mark=SGSymbolView(symbol ?: @"sparkles",22,UIImageSymbolWeightSemibold,48);mark.tintColor=UIColor.whiteColor;mark.backgroundColor=[SGGreen() colorWithAlphaComponent:0.22];mark.layer.cornerRadius=15;mark.frame=CGRectMake(18,17,48,48);mark.autoresizingMask=UIViewAutoresizingFlexibleBottomMargin;[hero addSubview:mark];
+ UILabel *eyebrow=[UILabel new];eyebrow.text=@"TAURUS 2  /  SETTINGS";eyebrow.font=[UIFont systemFontOfSize:9 weight:UIFontWeightBold];eyebrow.textColor=[UIColor colorWithWhite:1 alpha:0.58];eyebrow.attributedText=[[NSAttributedString alloc]initWithString:eyebrow.text attributes:@{NSKernAttributeName:@1.35,NSForegroundColorAttributeName:eyebrow.textColor}];eyebrow.frame=CGRectMake(18,78,280,13);eyebrow.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleBottomMargin;[hero addSubview:eyebrow];
+ UILabel *heading=[UILabel new];heading.text=title;heading.font=[UIFont systemFontOfSize:23 weight:UIFontWeightBold];heading.textColor=UIColor.whiteColor;heading.frame=CGRectMake(18,93,330,29);heading.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleBottomMargin;[hero addSubview:heading];
+ UILabel *detail=[UILabel new];detail.text=subtitle;detail.font=[UIFont systemFontOfSize:11 weight:UIFontWeightMedium];detail.textColor=[UIColor colorWithWhite:1 alpha:0.68];detail.numberOfLines=2;detail.frame=CGRectMake(18,122,330,30);detail.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleBottomMargin;[hero addSubview:detail];return hero;
+}
+
 void SGApplyLiquidGlassToCell(UITableViewCell *cell) {
     if (!cell) return;
     SGSettingsCardBackground *background = nil;

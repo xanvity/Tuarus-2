@@ -536,7 +536,7 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    _intro = SGNote(@"Changes apply straight away.");
+    _intro = SGTaurusSettingsHero(@"Audio effects", @"Studio-grade sound shaping. Changes apply straight away.", @"waveform");
     self.tableView.tableHeaderView = _intro;
     [self buildCredits];
     self.tableView.tableFooterView = _credits;
@@ -569,7 +569,9 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
 
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
-    SGFitNote(self.tableView, _intro, 24, 0);
+    CGFloat heroWidth = self.tableView.bounds.size.width - 36;
+    _intro.frame = CGRectMake(18, 0, heroWidth, 158);
+    self.tableView.tableHeaderView = _intro;
     // SGFitNote's way, for a text view rather than a label.
     UITableView *table = self.tableView;
     CGFloat inset = table.layoutMargins.left, width = table.bounds.size.width - 2 * inset;
