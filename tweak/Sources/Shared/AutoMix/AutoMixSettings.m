@@ -25,15 +25,45 @@ static NSString *configLines(void) {
 }
 
 UIViewController *SGAutoMixSettingsPage(void) {
-    SGModRow *enabled = SGOptionRow(@"Smart Mix", @"Coordinate Spotify's transitions with a Taurus crossfade fallback", SGKeyAutoMix);
-    enabled.changed = ^(BOOL on) { SGAutoMixSettingsChanged(); };
+    SGModRow *enabled = SGSwitchRow(@"Taurus AutoMix", @"Use Taurus-managed transitions; Spotify's native AutoMix stays off", SGKeyAutoMix);
+    enabled.changed = ^(BOOL on) {
+        SGAutoMixSettingsChanged();
+        if (!on) return;
+
+        UIViewController *top = SGTopController();
+        if (!top || top.presentedViewController) return;
+
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:nil
+                                                                       message:nil
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        NSMutableAttributedString *title = [[NSMutableAttributedString alloc] initWithString:@"TAURUS AUTO MIX"
+                                                                                   attributes:@{
+            NSFontAttributeName: [UIFont systemFontOfSize:18 weight:UIFontWeightBold],
+            NSForegroundColorAttributeName: [UIColor colorWithRed:0.20 green:0.88 blue:0.56 alpha:1.0]
+        }];
+        NSMutableAttributedString *message = [[NSMutableAttributedString alloc] initWithString:@"Taurus AutoMix is enabled.\n\nSpotify needs one restart to load the new playback hooks and turn off its normal Mix engine. Spotify will close when you accept; reopen it to start using Taurus AutoMix."
+                                                                                     attributes:@{
+            NSFontAttributeName: [UIFont systemFontOfSize:14 weight:UIFontWeightRegular],
+            NSForegroundColorAttributeName: UIColor.secondaryLabelColor
+        }];
+        [alert setValue:title forKey:@"attributedTitle"];
+        [alert setValue:message forKey:@"attributedMessage"];
+        alert.view.tintColor = [UIColor colorWithRed:0.20 green:0.88 blue:0.56 alpha:1.0];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Not Now" style:UIAlertActionStyleCancel handler:nil]];
+        UIAlertAction *restart = [UIAlertAction actionWithTitle:@"Accept & Restart" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            SGRestartSpotify();
+        }];
+        [alert addAction:restart];
+        alert.preferredAction = restart;
+        [top presentViewController:alert animated:YES completion:nil];
+    };
 
     SGModRow *style = SGChoiceRow(@"Transition engine", nil, SGKeyAutoMixStyle, @[@"Smart blend", @"Clean crossfade"], 0);
     style.choiceNotes = @[
-        @"Prefer Spotify's beat-matched transition plan when available; use your fallback duration when it is not.",
-        @"Use a consistent crossfade duration instead of requesting beat-matched plans."
+        @"Use track-aware Taurus timing when transition metadata is available, then fall back to your configured duration.",
+        @"Use your configured crossfade duration consistently."
     ];
-    style.choiceFooter = @"Spotify controls the exact transition curve when its native plan is active.";
+    style.choiceFooter = @"Taurus keeps Spotify's native AutoMix disabled and manages the crossfade duration for eligible playback.";
     style.waitsOn = SGKeyAutoMix;
     style.chosen = ^(NSInteger index) { SGAutoMixSettingsChanged(); };
 
@@ -93,7 +123,7 @@ UIViewController *SGAutoMixSettingsPage(void) {
     });
 
     return [[SGModPage alloc] initWithTitle:@"Mix Studio"
-                                      intro:@"Shape how Taurus handles transitions while Spotify plays your playlist. Smart blend requests Spotify's beat-matched plan when supported and falls back to your chosen crossfade length. Spotify's own playlist Mix editor continues to own its per-track transition curves and effects."
+                                      intro:@"Taurus manages crossfades for eligible playback. While Taurus AutoMix is enabled, Spotify's native AutoMix engine is forced off; Taurus uses available transition metadata and your configured fallback duration instead."
                                    sections:@[
         SGSection(@"MIX ENGINE", @[enabled, style, length]),
         SGNotedSection(@"PLAYBACK SOURCES", @[
@@ -107,5 +137,5 @@ UIViewController *SGAutoMixSettingsPage(void) {
         ], @"These switches control where Taurus AutoMix applies. Podcasts, audiobooks, local files and ads remain untouched."),
         SGSection(@"AUDITION", @[apply, preview]),
         SGSection(@"LIVE STATUS", @[status, last, details, config]),
-    ] footer:@"Spotify supplies native beat-matched transitions and its playlist Mix editor on supported tracks and contexts. Taurus uses the selected crossfade duration only as a fallback; it does not fabricate waveform, BPM, key or per-track effect data that Spotify has not exposed. Restart Spotify after enabling AutoMix, then start playback again after changing context options."];
+    ] footer:@"Spotify's native AutoMix stays disabled while Taurus AutoMix is on. Taurus applies the selected crossfade duration to eligible playback; no synthetic waveform, BPM, key or per-track effect data is generated. Restart Spotify after enabling AutoMix. Changes to playback-source options apply to subsequent playback contexts."];
 }

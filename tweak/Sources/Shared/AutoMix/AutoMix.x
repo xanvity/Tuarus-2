@@ -404,6 +404,7 @@ static void sgEmitMixTelemetry(SPTPlayerState *state) {
 }
 - (BOOL)audioAutomix {
     SGAutoMixPreferencesAvailable(self);
+    if (SGAutoMixEnabled()) return NO;
     return %orig;
 }
 - (BOOL)audioCrossfade {
@@ -441,8 +442,9 @@ static void sgEmitMixTelemetry(SPTPlayerState *state) {
     return sgComputedBlendSeconds(baseSeconds) * 1000;
 }
 - (void)setAudioAutomix:(BOOL)value {
-    SGAutoMixPreferenceChanged(self, @"automix", @(value));
-    %orig;
+    BOOL effectiveValue = SGAutoMixEnabled() ? NO : value;
+    SGAutoMixPreferenceChanged(self, @"automix", @(effectiveValue));
+    %orig(effectiveValue);
     SGAutoMixPreferencesAvailable(self);
     SGAutoMixSettingsChanged();
 }
