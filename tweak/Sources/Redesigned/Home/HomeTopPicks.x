@@ -390,6 +390,10 @@ static void refreshSongAura(void) {
     }];
 }
 
+// Forward declarations: the refresh entry point is above the helper implementations.
+static BOOL homeSunsetThemeActive(void);
+static void clearHomeAura(UICollectionView *list);
+
 void SGRHomeGradientRefresh(void) {
     sg_songAuraIdentity = nil;
     sg_songAuraRequest++;
