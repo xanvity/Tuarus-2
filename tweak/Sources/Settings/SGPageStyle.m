@@ -135,6 +135,9 @@ UIImage *SGTileImage(NSString *symbol) {
 @property(nonatomic, strong) CAGradientLayer *rimGradient;
 @property(nonatomic, strong) CAShapeLayer *rimMask;
 @property(nonatomic, strong) CAGradientLayer *specular;
+@property(nonatomic, strong) UIColor *accent;
+@property(nonatomic) BOOL emphasized;
+- (void)refresh;
 @end
 
 @implementation SGSpatialSurfaceChrome
@@ -142,54 +145,69 @@ UIImage *SGTileImage(NSString *symbol) {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.userInteractionEnabled = NO;
     self.backgroundColor = UIColor.clearColor;
+    self.accent = SGGreen();
     self.rimGradient = [CAGradientLayer layer];
     self.rimGradient.startPoint = CGPointMake(0, 0);
     self.rimGradient.endPoint = CGPointMake(1, 1);
     self.rimMask = [CAShapeLayer layer];
     self.rimMask.fillColor = UIColor.clearColor.CGColor;
     self.rimMask.strokeColor = UIColor.whiteColor.CGColor;
-    self.rimMask.lineWidth = 0.9;
+    self.rimMask.lineWidth = 1.0;
     self.rimGradient.mask = self.rimMask;
     [self.layer addSublayer:self.rimGradient];
-
     self.specular = [CAGradientLayer layer];
     self.specular.startPoint = CGPointMake(0.5, 0);
     self.specular.endPoint = CGPointMake(0.5, 1);
     self.specular.locations = @[@0, @0.42, @1];
     [self.layer addSublayer:self.specular];
+    [self refresh];
     return self;
+}
+- (void)refresh {
+    UIColor *accent = self.accent ?: SGGreen();
+    CGFloat strength = self.emphasized ? 0.72 : 0.40;
+    self.rimGradient.colors = @[
+        (__bridge id)[accent colorWithAlphaComponent:strength].CGColor,
+        (__bridge id)[UIColor colorWithWhite:1 alpha:self.emphasized ? 0.25 : 0.16].CGColor,
+        (__bridge id)[accent colorWithAlphaComponent:self.emphasized ? 0.28 : 0.14].CGColor
+    ];
+    self.specular.colors = @[
+        (__bridge id)[UIColor colorWithWhite:1 alpha:self.emphasized ? 0.12 : 0.075].CGColor,
+        (__bridge id)[accent colorWithAlphaComponent:0.035].CGColor,
+        (__bridge id)UIColor.clearColor.CGColor
+    ];
+    if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) {
+        [self.rimGradient removeAnimationForKey:@"taurus.spatialCard.breathe"];
+        return;
+    }
+    if (![self.rimGradient animationForKey:@"taurus.spatialCard.breathe"]) {
+        CABasicAnimation *breathe = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        breathe.fromValue = @(self.emphasized ? 0.72 : 0.56);
+        breathe.toValue = 1.0;
+        breathe.duration = self.emphasized ? 2.2 : 3.2;
+        breathe.autoreverses = YES;
+        breathe.repeatCount = HUGE_VALF;
+        breathe.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        [self.rimGradient addAnimation:breathe forKey:@"taurus.spatialCard.breathe"];
+    }
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat radius = 16.0;
+    CGFloat radius = 17.0;
     CGRect inset = CGRectInset(self.bounds, 0.5, 0.5);
-    UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:inset cornerRadius:radius];
     self.rimGradient.frame = self.bounds;
     self.rimMask.frame = self.bounds;
-    self.rimMask.path = path.CGPath;
+    self.rimMask.path = [UIBezierPath bezierPathWithRoundedRect:inset cornerRadius:radius].CGPath;
     self.specular.frame = self.bounds;
     self.specular.cornerRadius = radius;
     self.specular.masksToBounds = YES;
-    UIColor *accent = SGGreen();
-    self.rimGradient.colors = @[
-        (__bridge id)[accent colorWithAlphaComponent:0.34].CGColor,
-        (__bridge id)[UIColor colorWithWhite:1 alpha:0.16].CGColor,
-        (__bridge id)[accent colorWithAlphaComponent:0.12].CGColor
-    ];
-    self.specular.colors = @[
-        (__bridge id)[UIColor colorWithWhite:1 alpha:0.075].CGColor,
-        (__bridge id)[UIColor colorWithWhite:1 alpha:0.018].CGColor,
-        (__bridge id)UIColor.clearColor.CGColor
-    ];
-    self.specular.startPoint = CGPointMake(0.5, 0);
-    self.specular.endPoint = CGPointMake(0.5, 1);
 }
 @end
 
 static char kTaurusSettingsCellGlassKey;
 static char kTaurusSettingsCellChromeKey;
 
-void SGApplyLiquidGlassToCell(UITableViewCell *cell) {
+void SGApplySpatialCardToCell(UITableViewCell *cell, UIColor *tint, BOOL emphasized) {
     if (!cell) return;
     UIView *background = cell.backgroundView;
     if (!background) {
@@ -202,8 +220,7 @@ void SGApplyLiquidGlassToCell(UITableViewCell *cell) {
     UIVisualEffectView *glass = (UIVisualEffectView *)SGGlassFor(background, &kTaurusSettingsCellGlassKey);
     glass.frame = background.bounds;
     glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    SGShapeGlass(glass, 16, NO);
-
+    SGShapeGlass(glass, 17, NO);
     SGSpatialSurfaceChrome *chrome = objc_getAssociatedObject(background, &kTaurusSettingsCellChromeKey);
     if (!chrome) {
         chrome = [[SGSpatialSurfaceChrome alloc] initWithFrame:background.bounds];
@@ -212,9 +229,16 @@ void SGApplyLiquidGlassToCell(UITableViewCell *cell) {
         objc_setAssociatedObject(background, &kTaurusSettingsCellChromeKey, chrome, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     chrome.frame = background.bounds;
+    chrome.accent = tint ?: SGGreen();
+    chrome.emphasized = emphasized;
+    [chrome refresh];
     [background bringSubviewToFront:chrome];
     cell.backgroundColor = UIColor.clearColor;
     cell.contentView.backgroundColor = UIColor.clearColor;
+}
+
+void SGApplyLiquidGlassToCell(UITableViewCell *cell) {
+    SGApplySpatialCardToCell(cell, SGGreen(), NO);
 }
 
 const CGFloat SGSectionHeaderHeight = 38;
