@@ -1,3 +1,4 @@
+#import <QuartzCore/QuartzCore.h>
 #import "SGPageStyle.h"
 #import "Core/SGCore.h"
 #import "Core/SGGlass.h"
