@@ -614,9 +614,11 @@ static void sg_attachVisualizerToView(UIView *view) {
 
 - (void)refreshMastheadSheen {
     UIColor *accent = SGGreen() ?: UIColor.systemPurpleColor;
-    UIColor *highlight = [UIColor colorWithRed:MIN(1, accent.CIColor.red + 0.28)
-                                          green:MIN(1, accent.CIColor.green + 0.28)
-                                           blue:MIN(1, accent.CIColor.blue + 0.28)
+    CGFloat red = 0, green = 0, blue = 0, alpha = 1;
+    [accent getRed:&red green:&green blue:&blue alpha:&alpha];
+    UIColor *highlight = [UIColor colorWithRed:MIN(1, red + 0.28)
+                                          green:MIN(1, green + 0.28)
+                                           blue:MIN(1, blue + 0.28)
                                           alpha:1];
     _mastheadSheen.colors = @[
         (__bridge id)[accent colorWithAlphaComponent:0.76].CGColor,
@@ -633,8 +635,8 @@ static void sg_attachVisualizerToView(UIView *view) {
     }
     _mastheadTitle.layer.shadowOpacity = 0.38;
     CABasicAnimation *sweep = [CABasicAnimation animationWithKeyPath:@"locations"];
-    sweep.fromValue = @[@-0.72, @-0.46, @-0.30, @-0.08];
-    sweep.toValue = @[@0.92, @1.18, @1.34, @1.56];
+    sweep.fromValue = @[@0.0, @0.08, @0.16, @0.30];
+    sweep.toValue = @[@0.70, @0.82, @0.92, @1.0];
     sweep.duration = 3.8;
     sweep.repeatCount = HUGE_VALF;
     sweep.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
