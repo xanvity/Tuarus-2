@@ -89,6 +89,21 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     [self setRenderingActive:NO];
 }
 
+// The player background controller can create the field before Spotify attaches it
+// to the live window. In that case the first render-state check correctly stays
+// inactive, but no app-active notification follows when the player is later shown.
+// Re-evaluate as soon as SceneKit's view enters the visible hierarchy.
+- (void)didMoveToWindow {
+    [super didMoveToWindow];
+    [self refreshRenderingState];
+    if (self.window && !self.hidden) [self setNeedsDisplay];
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [self refreshRenderingState];
+}
+
 - (void)refreshPreferences {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSArray<NSString *> *environments = @[@"Deep Space", @"Wormhole", @"Supernova", @"Cosmic Arena"];
