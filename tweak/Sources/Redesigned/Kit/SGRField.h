@@ -22,6 +22,8 @@ extern NSNotificationName const SGRFieldColorDidChangeNotification;
 @property (nonatomic) BOOL covered;
 // Suppresses artwork layers and presents a clean black stage for player laser visuals.
 @property (nonatomic) BOOL artworkSuppressed;
+// Use the app-wide theme canvas instead of cover-derived colour on album/artist/playlist pages.
+@property (nonatomic) BOOL themeBackgroundOnly;
 // The backdrop's height in points from the top of the bounds; 0 is the window's height.
 @property (nonatomic) CGFloat backdropHeight;
 // SGRNeutralField until a colour arrives.
