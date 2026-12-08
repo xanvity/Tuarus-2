@@ -49,7 +49,7 @@ static NSString *trimmed(NSString *text) {
     return [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
 }
 
-@interface SGTrackEditor : UITableViewController <UITextFieldDelegate, UIAdaptivePresentationControllerDelegate,
+@interface SGTrackEditor : SGPage <UITextFieldDelegate, UIAdaptivePresentationControllerDelegate,
                                                    UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIDocumentPickerDelegate>
 - (instancetype)initWithURI:(NSString *)uri albumURI:(NSString *)albumURI metadata:(NSDictionary *)metadata;
 @end
