@@ -235,8 +235,22 @@ static BOOL sectionContainsEpisodeRecommendations(UIView *cell) {
 - (void)layoutSubviews {
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
-    UICollectionView *page = sg_pageLayout.collectionView;
-    if (page && cell.superview == page && objc_getAssociatedObject(page, &kAuraKey)) stripBase(cell, 3);
+    UIView *content = cell.contentView.subviews.firstObject;
+    // Normalize every Home feed section on every layout/reuse pass, not only while the
+    // optional Top Picks gradient happens to be installed.
+    if (![NSStringFromClass(object_getClass(content)) containsString:@"Home_EvoPageImpl13HomeStructure"]) return;
+    UICollectionView *page = nil;
+    for (UIView *view = cell.superview; view; view = view.superview) {
+        if ([view isKindOfClass:UICollectionView.class]) { page = (UICollectionView *)view; break; }
+    }
+    UIColor *canvas = homeThemeCanvasColor();
+    if (page) page.backgroundColor = canvas;
+    cell.backgroundColor = canvas;
+    cell.contentView.backgroundColor = canvas;
+    content.backgroundColor = canvas;
+    // Spotify also paints neutral fills several levels down inside reused section wrappers.
+    // Keep artwork and non-neutral card surfaces untouched.
+    stripBase(cell, 8);
 }
 
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
@@ -539,23 +553,8 @@ static void clearHomeAura(UICollectionView *list) {
 }
 
 static UIColor *homeThemeCanvasColor(void) {
-    if (SGFlag(@"spotifyglass.amoled", NO)) return UIColor.blackColor;
-    NSInteger preset = MAX(0, MIN(7, SGInt(@"spotifyglass.theme.preset", 0)));
-    if (preset == 4) return UIColor.clearColor;
-    uint32_t rgb = 0x101010;
-    if (preset == 5) {
-        NSInteger custom = SGInt(@"spotifyglass.theme.custom.background", 0x101010);
-        if (custom >= 0 && custom <= 0xFFFFFF) rgb = (uint32_t)custom;
-    } else {
-        static const uint32_t backgrounds[] = {
-            0x101410, 0x0C0B18, 0x07141B, 0x160D10,
-            0x17100A, 0x101010, 0x12091B, 0x080D1A
-        };
-        rgb = backgrounds[preset];
-    }
-    return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0
-                           green:((rgb >> 8) & 0xFF) / 255.0
-                            blue:(rgb & 0xFF) / 255.0 alpha:1];
+    // Use the same resolved page colour as every other Taurus page, including custom themes.
+    return SGPageBackground();
 }
 
 static BOOL isHomeCanvasFill(CGColorRef color) {
