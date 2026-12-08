@@ -477,8 +477,48 @@ static UIImage *coverOf(UIView *card) {
 }
 
 // Cells made or reused after the gradient came carry Spotify's black again: cleared as they lay out.
+// Home feed section containers can carry Spotify's hard-coded black/charcoal fills.
+// Keep those neutral surfaces on the selected Taurus canvas instead of leaving
+ // isolated black banners between themed sections. Artwork and non-neutral cards
+ // are deliberately untouched.
+static UIColor *homeThemeCanvasColor(void) {
+    if (SGFlag(@"spotifyglass.amoled", NO)) return UIColor.blackColor;
+    NSInteger preset = MAX(0, MIN(7, SGInt(@"spotifyglass.theme.preset", 0)));
+    uint32_t rgb = 0x101010;
+    if (preset == 5) {
+        NSInteger custom = SGInt(@"spotifyglass.theme.custom.background", 0x101010);
+        if (custom >= 0 && custom <= 0xFFFFFF) rgb = (uint32_t)custom;
+    } else {
+        static const uint32_t backgrounds[] = {
+            0x101410, 0x0C0B18, 0x07141B, 0x160D10,
+            0x17100A, 0x101010, 0x12091B, 0x080D1A
+        };
+        rgb = backgrounds[preset];
+    }
+    return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0
+                           green:((rgb >> 8) & 0xFF) / 255.0
+                            blue:(rgb & 0xFF) / 255.0 alpha:1];
+}
+
+static BOOL isHomeCanvasFill(CGColorRef color) {
+    if (!color || CFGetTypeID(color) != CGColorGetTypeID()) return NO;
+    if (SGIsBaseSurface(color)) return YES;
+    const CGFloat *components = CGColorGetComponents(color);
+    size_t count = CGColorGetNumberOfComponents(color);
+    if (count < 3) return NO;
+    // Spotify's section banners are frequently pure black, unlike its base grey.
+    return components[0] <= 0.055 && components[1] <= 0.055 && components[2] <= 0.055;
+}
+
 static void stripBase(UIView *cell, NSUInteger depth) {
-    if (SGIsBaseSurface(cell.layer.backgroundColor)) cell.layer.backgroundColor = NULL;
+    CGColorRef current = cell.layer.backgroundColor;
+    if (isHomeCanvasFill(current)) {
+        UIColor *canvas = homeThemeCanvasColor();
+        CGFloat alpha = current ? CGColorGetAlpha(current) : 1;
+        CGColorRef replacement = CGColorCreateCopyWithAlpha(canvas.CGColor, alpha);
+        cell.layer.backgroundColor = replacement;
+        CGColorRelease(replacement);
+    }
     if (depth == 0) return;
     for (UIView *sub in cell.subviews) stripBase(sub, depth - 1);
 }
