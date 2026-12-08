@@ -1,3 +1,4 @@
+#import <QuartzCore/QuartzCore.h>
 #import <CoreText/SFNTLayoutTypes.h>
 #import "Core/SGCore.h"
 #import "Settings/SGPage.h"
@@ -788,14 +789,26 @@ static UIView *valueAndChevron(NSString *text) {
     return row && (row.kind == SGDSPRowChoice || row.kind == SGDSPRowPage);
 }
 
+static void SGDSPAnimateSwitchFeedback(UIControl *control) {
+    if (!control || UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) return;
+    CAKeyframeAnimation *settle = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
+    settle.values = @[@1.0, @1.075, @1.0];
+    settle.keyTimes = @[@0.0, @0.42, @1.0];
+    settle.duration = 0.24;
+    settle.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    [control.layer addAnimation:settle forKey:@"taurus.audioEffects.switchFeedback"];
+}
+
 #pragma mark - changes
 
 - (void)masterToggled:(UISwitch *)toggle {
+    SGDSPAnimateSwitchFeedback(toggle);
     SGDSPSetSwitch(SGKeyDSP, toggle.on);
     [self showStatus];
 }
 
 - (void)effectToggled:(UISwitch *)toggle {
+    SGDSPAnimateSwitchFeedback(toggle);
     NSInteger section = toggle.tag;
     SGDSPEffect *e = [self effectIn:section];
     if (!e.key) return;

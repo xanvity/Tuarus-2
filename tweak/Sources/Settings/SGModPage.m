@@ -1,4 +1,5 @@
 #import <CoreText/SFNTLayoutTypes.h>
+#import <QuartzCore/QuartzCore.h>
 #import "SGModPage.h"
 #import "SGPageStyle.h"
 #import "SGGlowSwitch.h"
@@ -243,6 +244,16 @@ SGModSection *SGNotedSection(NSString *title, NSArray<SGModRow *> *rows, NSStrin
 SGModRow *SGWithSymbol(SGModRow *row, NSString *symbol) {
     row.symbol = symbol;
     return row;
+}
+
+static void SGAnimateSwitchFeedback(UIControl *control) {
+    if (!control || UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) return;
+    CAKeyframeAnimation *settle = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
+    settle.values = @[@1.0, @1.075, @1.0];
+    settle.keyTimes = @[@0.0, @0.42, @1.0];
+    settle.duration = 0.24;
+    settle.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    [control.layer addAnimation:settle forKey:@"taurus.settings.switchFeedback"];
 }
 
 static UIImage *SGModAccentTile(NSString *symbol, UIColor *accent) {
@@ -742,6 +753,7 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
 
 // A UISwitch or an SGGlowSwitch, both answering isOn.
 - (void)toggled:(UIControl *)toggle {
+    SGAnimateSwitchFeedback(toggle);
     BOOL on = [(UISwitch *)toggle isOn];
     NSIndexPath *path = [self pathOf:toggle];
     if (!path) return;
