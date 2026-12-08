@@ -304,7 +304,7 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
 }
 @end
 
-@interface SGVisualizerStylePickerController : UITableViewController
+@interface SGVisualizerStylePickerController : SGPage
 @end
 
 @implementation SGVisualizerStylePickerController {
