@@ -58,6 +58,7 @@ static BOOL SGThemeAtmosphereOn(void) {
 @property(nonatomic,strong) UILabel *nameLabel;
 @property(nonatomic,strong) UILabel *detailLabel;
 @property(nonatomic,strong) UIImageView *check;
+- (instancetype)initWithTheme:(NSInteger)index;
 - (void)refresh;
 @end
 
@@ -104,11 +105,18 @@ static BOOL SGThemeAtmosphereOn(void) {
 - (void)refresh {
     UIColor *accent = SGThemeAccentAt(self.themeIndex);
     UIColor *background = SGThemeColor(kSGThemeBackgrounds[self.themeIndex]);
-    self.gradient.colors = @[
+    NSArray *nextColors = @[
         (__bridge id)[background colorWithAlphaComponent:1].CGColor,
         (__bridge id)[accent colorWithAlphaComponent:0.25].CGColor,
         (__bridge id)background.CGColor
     ];
+    NSArray *oldColors = self.gradient.colors;
+    self.gradient.colors = nextColors;
+    if (oldColors.count == nextColors.count && self.atmosphere && !UIAccessibilityIsReduceMotionEnabled() && UIView.areAnimationsEnabled) {
+        CABasicAnimation *blend = [CABasicAnimation animationWithKeyPath:@"colors"];
+        blend.fromValue = oldColors; blend.toValue = nextColors; blend.duration = 0.38;
+        [self.gradient addAnimation:blend forKey:@"taurus.theme.cardBlend"];
+    }
     self.gradient.locations = @[@0, @0.58, @1];
     self.orb.backgroundColor = [accent colorWithAlphaComponent:0.24];
     self.orb.layer.shadowColor = accent.CGColor;
@@ -312,7 +320,7 @@ static BOOL SGThemeAtmosphereOn(void) {
     title.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
     title.textColor = UIColor.whiteColor;
     UILabel *subtitle = [UILabel new];
-    subtitle.text = @"Keep the theme previews alive with a soft ambient glow";
+    subtitle.text = @"Animate the live preview and the glow on each theme card";
     subtitle.font = [UIFont systemFontOfSize:10];
     subtitle.textColor = [UIColor colorWithWhite:1 alpha:0.55];
     subtitle.numberOfLines = 2;
@@ -341,13 +349,7 @@ static BOOL SGThemeAtmosphereOn(void) {
     _heroGradient.frame = _hero.bounds;
     _heroGlow.frame = CGRectMake(CGRectGetWidth(_hero.bounds)-100, -15, 145, 145);
     _heroGlow.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_heroGlow.bounds].CGPath;
-    UIView *mini = [_hero viewWithTag:701];
-    UIView *art = [_hero viewWithTag:702];
-    UIView *line1 = [_hero viewWithTag:703];
-    UIView *line2 = [_hero viewWithTag:704];
-    UIView *play = [_hero viewWithTag:705];
-    UIView *icon = [_hero viewWithTag:706];
-    (void)mini; (void)art; (void)line1; (void)line2; (void)play; (void)icon;
+
 }
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
@@ -375,11 +377,22 @@ static BOOL SGThemeAtmosphereOn(void) {
     _heroName.text = kSGThemeNames[selected];
     _heroSubtitle.text = kSGThemeDescriptions[selected];
     _hero.backgroundColor = background;
-    _heroGradient.colors = @[
+    NSArray *nextHeroColors = @[
         (__bridge id)[background colorWithAlphaComponent:1].CGColor,
         (__bridge id)[accent colorWithAlphaComponent:0.28].CGColor,
         (__bridge id)background.CGColor
     ];
+    NSArray *oldHeroColors = _heroGradient.colors;
+    _heroGradient.colors = nextHeroColors;
+    if (oldHeroColors.count == nextHeroColors.count && SGThemeAtmosphereOn() && !UIAccessibilityIsReduceMotionEnabled() && UIView.areAnimationsEnabled) {
+        CABasicAnimation *blend = [CABasicAnimation animationWithKeyPath:@"colors"];
+        blend.fromValue = oldHeroColors; blend.toValue = nextHeroColors; blend.duration = 0.48;
+        [_heroGradient addAnimation:blend forKey:@"taurus.theme.heroBlend"];
+    }
+    UIView *previewArt = [_hero viewWithTag:702];
+    UIView *previewLine = [_hero viewWithTag:703];
+    previewArt.backgroundColor = [accent colorWithAlphaComponent:0.88];
+    previewLine.backgroundColor = accent;
     _heroGlow.backgroundColor = [accent colorWithAlphaComponent:0.25];
     _heroGlow.layer.shadowColor = accent.CGColor;
     for (SGTaurusThemeCard *card in _cards) {
