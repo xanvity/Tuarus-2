@@ -646,7 +646,8 @@ static UIViewController *modSettingsPage(void) {
         [topUiRows addObject:redesignedUI];
     }
     [topUiRows addObjectsFromArray:@[
-        coloredPageRow(@"Taurus Themes", @"paintpalette", purple, ^UIViewController *{ return SGAppearanceSettingsPage(); }),
+        coloredPageRow(@"Taurus Themes", @"paintpalette", purple, ^UIViewController *{ return SGTaurusThemesPage(); }),
+        coloredPageRow(@"Appearance", @"slider.horizontal.3", blue, ^UIViewController *{ return SGAppearanceSettingsPage(); }),
         coloredPageRow(@"Tab bar", @"dock.rectangle", blue, ^UIViewController *{ return SGNavbarPage(); }),
     ]];
     [sections addObject:SGNotedSection(@"INTERFACE", topUiRows, @"Changes apply after you restart Spotify.")];
