@@ -57,6 +57,81 @@ static void storeMixPreset(NSString *name) {
     [NSUserDefaults.standardUserDefaults setObject:presets forKey:kAutoMixPresetsKey];
 }
 
+
+@interface SGAutoMixPillPage : SGModPage
+@property (nonatomic, strong) UISegmentedControl *enginePills;
+@property (nonatomic, strong) UISegmentedControl *durationPills;
+@end
+
+@implementation SGAutoMixPillPage {
+    UIView *_mixHeader;
+    UILabel *_engineLabel;
+    UILabel *_durationLabel;
+}
+- (UISegmentedControl *)pillControl:(NSArray<NSString *> *)items {
+    UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:items];
+    control.apportionsSegmentWidthsByContent = YES;
+    control.backgroundColor = [UIColor colorWithWhite:1 alpha:0.07];
+    control.selectedSegmentTintColor = SGGreen();
+    control.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    [control setTitleTextAttributes:@{NSForegroundColorAttributeName:[UIColor colorWithWhite:1 alpha:0.72], NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]} forState:UIControlStateNormal];
+    [control setTitleTextAttributes:@{NSForegroundColorAttributeName:UIColor.blackColor, NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightBold]} forState:UIControlStateSelected];
+    return control;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    self.tableView.backgroundColor = SGPageBackground();
+    _mixHeader = [UIView new];
+    _engineLabel = [UILabel new];
+    _engineLabel.text = @"TRANSITION STYLE";
+    _engineLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
+    _engineLabel.textColor = SGGrey();
+    _durationLabel = [UILabel new];
+    _durationLabel.text = @"QUICK DURATION";
+    _durationLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
+    _durationLabel.textColor = SGGrey();
+    [_mixHeader addSubview:_engineLabel];
+    [_mixHeader addSubview:_durationLabel];
+    [_mixHeader addSubview:self.enginePills];
+    [_mixHeader addSubview:self.durationPills];
+    self.tableView.tableHeaderView = _mixHeader;
+}
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    self.enginePills.selectedSegmentIndex = SGInt(SGKeyAutoMixStyle, 0) == 0 ? 0 : 1;
+    NSArray<NSNumber *> *values = @[@1,@3,@5,@8,@12];
+    NSInteger duration = SGAutoMixBlendSeconds(), nearest = 0;
+    for (NSInteger i=1; i<(NSInteger)values.count; i++)
+        if (labs(duration-values[(NSUInteger)i].integerValue) < labs(duration-values[(NSUInteger)nearest].integerValue)) nearest=i;
+    self.durationPills.selectedSegmentIndex = nearest;
+}
+- (void)viewWillLayoutSubviews {
+    [super viewWillLayoutSubviews];
+    CGFloat width=self.tableView.bounds.size.width, inset=self.tableView.layoutMargins.left, content=MAX(0,width-inset*2), y=14;
+    _engineLabel.frame=CGRectMake(inset+2,y,content,15); y+=22;
+    self.enginePills.frame=CGRectMake(inset,y,content,34); y+=48;
+    _durationLabel.frame=CGRectMake(inset+2,y,content,15); y+=22;
+    self.durationPills.frame=CGRectMake(inset,y,content,34); y+=48;
+    CGSize size=CGSizeMake(width,y+8);
+    if (!CGSizeEqualToSize(_mixHeader.bounds.size,size)) {
+        _mixHeader.frame=(CGRect){CGPointZero,size};
+        self.tableView.tableHeaderView=_mixHeader;
+    }
+}
+- (void)engineChanged {
+    SGSetInt(SGKeyAutoMixStyle,self.enginePills.selectedSegmentIndex==0?0:1);
+    SGAutoMixSettingsChanged();
+}
+- (void)durationChanged {
+    NSArray<NSNumber *> *values=@[@1,@3,@5,@8,@12];
+    NSInteger index=self.durationPills.selectedSegmentIndex;
+    if(index<0||index>=(NSInteger)values.count)return;
+    SGSetInt(SGKeyAutoMixLength,values[(NSUInteger)index].integerValue);
+    SGAutoMixSettingsChanged();
+}
+@end
+
 UIViewController *SGAutoMixSettingsPage(void) {
     SGModRow *enabled = SGSwitchRow(@"Taurus AutoMix", @"Use Taurus-managed transitions; Spotify's native AutoMix stays off", SGKeyAutoMix);
     enabled.changed = ^(BOOL on) {
@@ -91,16 +166,7 @@ UIViewController *SGAutoMixSettingsPage(void) {
         [top presentViewController:alert animated:YES completion:nil];
     };
 
-    SGModRow *style = SGChoiceRow(@"Transition engine", nil, SGKeyAutoMixStyle, @[@"Smart blend", @"Clean crossfade"], 0);
-    style.choiceNotes = @[
-        @"Use track-aware Taurus timing when transition metadata is available, then fall back to your configured duration.",
-        @"Use your configured crossfade duration consistently."
-    ];
-    style.choiceFooter = @"Taurus keeps Spotify's native AutoMix disabled and manages the crossfade duration for eligible playback.";
-    style.waitsOn = SGKeyAutoMix;
-    style.chosen = ^(NSInteger index) { SGAutoMixSettingsChanged(); };
-
-    SGModRow *length = SGSliderRow(@"Fallback transition", @"Duration used when a native Spotify transition is unavailable",
+    SGModRow *length = SGSliderRow(@"Fine-tune duration", @"Adjust the transition from 1 to 12 seconds",
                                    1, 12, 1, ^double { return SGAutoMixBlendSeconds(); }, ^(double value) {
         SGSetInt(SGKeyAutoMixLength, (NSInteger)llround(value));
         SGAutoMixSettingsChanged();
@@ -192,10 +258,10 @@ UIViewController *SGAutoMixSettingsPage(void) {
         [top presentViewController:alert animated:YES completion:nil];
     });
 
-    return [[SGModPage alloc] initWithTitle:@"Mix Studio"
+    SGAutoMixPillPage *page = [[SGAutoMixPillPage alloc] initWithTitle:@"Mix Studio"
                                       intro:@"Taurus manages crossfades for eligible playback. While Taurus AutoMix is enabled, Spotify's native AutoMix engine is forced off; Taurus uses available transition metadata and your configured fallback duration instead."
                                    sections:@[
-        SGSection(@"MIX ENGINE", @[enabled, style, length, presets, savePreset]),
+        SGSection(@"MIX ENGINE", @[enabled, length, presets, savePreset]),
         SGNotedSection(@"PLAYBACK SOURCES", @[
             contextRow(@"Playlists", SGKeyAutoMixPlaylists),
             contextRow(@"Albums", SGKeyAutoMixAlbums),
@@ -208,4 +274,9 @@ UIViewController *SGAutoMixSettingsPage(void) {
         SGSection(@"AUDITION", @[apply, preview]),
         SGSection(@"LIVE STATUS", @[status, last, details, config]),
     ] footer:@"Spotify's native AutoMix stays disabled while Taurus AutoMix is on. Taurus applies the selected crossfade duration to eligible playback; no synthetic waveform, BPM, key or per-track effect data is generated. Restart Spotify after enabling AutoMix. Changes to playback-source options apply to subsequent playback contexts."];
+    page.enginePills = [page pillControl:@[@"Smart blend", @"Clean crossfade"]];
+    page.durationPills = [page pillControl:@[@"1s", @"3s", @"5s", @"8s", @"12s"]];
+    [page.enginePills addTarget:page action:@selector(engineChanged) forControlEvents:UIControlEventValueChanged];
+    [page.durationPills addTarget:page action:@selector(durationChanged) forControlEvents:UIControlEventValueChanged];
+    return page;
 }
