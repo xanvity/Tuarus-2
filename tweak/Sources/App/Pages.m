@@ -150,7 +150,7 @@ UIViewController *SGAppearanceSettingsPage(void) {
     if (SGRedesignAvailable()) [rows addObjectsFromArray:SGAppFontRows()];
     [rows addObject:sidebarBadgeTextRow()];
     SGModSection *section = SGNotedSection(nil, rows, @"Appearance changes require a Spotify restart.");
-    return [[SGModPage alloc] initWithTitle:@"Appearance" intro:nil sections:@[section] footer:nil];
+    return [[SGModPage alloc] initWithTitle:@"Taurus Themes" intro:nil sections:@[section] footer:nil];
 }
 
 UIViewController *SGNavbarPage(void) {
