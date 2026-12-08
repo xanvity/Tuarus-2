@@ -290,7 +290,9 @@ void SGApplyTaurusFeatureCard(UITableViewCell *cell, UIColor *accent) {
  if(!cell)return; SGTaurusFeatureCardSurface *surface=nil;
  if([cell.backgroundView isKindOfClass:SGTaurusFeatureCardSurface.class])surface=(id)cell.backgroundView;
  else {surface=[[SGTaurusFeatureCardSurface alloc]initWithFrame:cell.bounds];surface.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;cell.backgroundView=surface;}
- surface.accent=accent ?: SGGreen();surface.frame=CGRectInset(cell.bounds,0,3);[surface refresh];
+ // All Taurus feature-card surfaces share the currently selected theme accent.
+ // Keep the accent argument for source compatibility with existing page implementations.
+ (void)accent;surface.accent=SGGreen();surface.frame=CGRectInset(cell.bounds,0,3);[surface refresh];
  cell.backgroundColor=UIColor.clearColor;cell.contentView.backgroundColor=UIColor.clearColor;cell.layer.masksToBounds=NO;cell.separatorInset=UIEdgeInsetsMake(0,CGRectGetWidth(cell.bounds),0,0);
 }
 @interface SGTaurusSettingsHeroView : UIView
