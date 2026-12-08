@@ -4,6 +4,8 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
 #import "Settings/SGPageStyle.h"
+#import "Redesigned/Navbar/Navbar.h"
+#import "Core/SGGlass.h"
 
 NSString *const SGRLibraryListIdentifier = @"YourLibraryContent.collectionView";
 
@@ -11,6 +13,7 @@ static const CGFloat kRowInset = 8;
 static char kTitleKey, kRowWatchedKey;
 static char kRecentsKey, kSearchKey, kPlusKey, kHeaderTitleKey;
 static char kBackKey, kMenuKey, kFolderPlusKey, kPlayKey, kPauseKey, kFolderTitleKey;
+static char kPillGlassKey;
 
 static UIColor *sgrActiveGreenColor(void) {
     UIColor *configured = SGRAccentColor();
@@ -73,14 +76,30 @@ static void styleFilterPillView(UIView *pill) {
     BOOL appleMusic = SGAppearanceModeStored() == SGAppearanceModeAppleMusic;
     UIColor *activeFill = sgrActiveGreenColor();
     UIColor *inactiveFill = appleMusic ? UIColor.clearColor : [UIColor colorWithWhite:1.0 alpha:0.12];
-    UIColor *fill = selected ? activeFill : inactiveFill;
+    // Give each filter a real material pane; a thin white outline alone is not Liquid Glass.
+    UIVisualEffectView *glass = objc_getAssociatedObject(pill, &kPillGlassKey);
+    if (!glass) {
+        glass = [[UIVisualEffectView alloc] initWithEffect:SGGlassEffect()];
+        glass.userInteractionEnabled = NO;
+        glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        glass.clipsToBounds = YES;
+        objc_setAssociatedObject(pill, &kPillGlassKey, glass, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    UIView *host = pill.superview;
+    if (host && glass.superview != host) [host insertSubview:glass belowSubview:pill];
+    glass.frame = pill.frame;
+    CGFloat radius = MIN(17, CGRectGetHeight(pill.bounds) * 0.5);
+    glass.layer.cornerRadius = radius;
+    SGShapeGlass(glass, radius, YES);
 
+    UIColor *fill = selected ? [activeFill colorWithAlphaComponent:0.24]
+                             : [UIColor colorWithWhite:1.0 alpha:0.045];
     pill.backgroundColor = fill;
     pill.layer.backgroundColor = fill.CGColor;
-    pill.layer.cornerRadius = MIN(17, CGRectGetHeight(pill.bounds) * 0.5);
+    pill.layer.cornerRadius = radius;
     pill.layer.masksToBounds = YES;
-    pill.layer.borderWidth = appleMusic && !selected ? 0.75 : 0;
-    pill.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.24].CGColor;
+    pill.layer.borderWidth = 0;
+    pill.layer.borderColor = UIColor.clearColor.CGColor;
 
     UIColor *selectedLabelColor = appleMusic ? UIColor.whiteColor : UIColor.blackColor;
     UIColor *labelColor = selected ? selectedLabelColor : SGRPrimary();
@@ -222,7 +241,14 @@ static NSArray<UIView *> *placeRoot(UIView *header) {
     SGForEachView(header, ^(UIView *view) {
         if (!face && isFace(view) && view.bounds.size.width > 1) face = view;
     });
-    if (face) [trailing addObject:face];
+    if (face) {
+        BOOL visible = SGFlag(SGRKeyNavbarProfilePhoto, YES);
+        face.hidden = !visible;
+        face.alpha = visible ? 1.0 : 0.0;
+        face.userInteractionEnabled = visible;
+        face.accessibilityElementsHidden = !visible;
+        if (visible) [trailing addObject:face];
+    }
 
     CGFloat trailingEdge = trailing.count ? placeTrailing(header, trailing) : header.bounds.size.width - kRowInset;
     UIView *alignRef = trailing.firstObject ?: (face ?: spotifyTitle);
