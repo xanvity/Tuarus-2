@@ -206,9 +206,7 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
         } else {
             SGSetInt(SGKeyAccent, rgb);
         }
-        if ([weakOwner respondsToSelector:@selector(refreshSelection)]) {
-            [weakOwner performSelector:@selector(refreshSelection)];
-        }
+        [(SGTaurusThemesViewController *)weakOwner refreshSelection];
     };
     UIColorPickerViewController *picker = [UIColorPickerViewController new];
     picker.supportsAlpha = NO;
@@ -223,6 +221,7 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
 }
 
 @interface SGTaurusThemesViewController : SGPage
+- (void)refreshSelection;
 @end
 
 @implementation SGTaurusThemesViewController {

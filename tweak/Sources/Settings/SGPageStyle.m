@@ -106,14 +106,29 @@ UIColor *SGRed(void) { return [UIColor colorWithRed:0xF1 / 255.0 green:0x5E / 25
 UIColor *SGDiscordColor(void) { return [UIColor colorWithRed:0x58 / 255.0 green:0x65 / 255.0 blue:0xF2 / 255.0 alpha:1]; }
 UIColor *SGPageBackground(void) {
     if (lookBlack()) return UIColor.blackColor;
+    NSInteger preset = themePreset();
+    if (preset == 5) {
+        NSInteger custom = SGInt(@"spotifyglass.theme.custom.background", 0x101010);
+        if (custom >= 0 && custom <= 0xFFFFFF) return rgbColor((uint32_t)custom);
+    }
     static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x101010, 0x12091B, 0x080D1A};
-    return rgbColor(backgrounds[themePreset()]);
+    return rgbColor(backgrounds[preset]);
 }
-// A slightly raised surface derived from the selected theme, rather than a generic grey.
+// Raise the custom surface slightly above its chosen canvas while preserving its hue.
 UIColor *SGCardBackground(void) {
     if (lookBlack()) return [UIColor colorWithWhite:0x1C / 255.0 alpha:1];
+    NSInteger preset = themePreset();
+    if (preset == 5) {
+        NSInteger custom = SGInt(@"spotifyglass.theme.custom.background", 0x101010);
+        if (custom < 0 || custom > 0xFFFFFF) custom = 0x101010;
+        uint32_t rgb = (uint32_t)custom;
+        CGFloat lift = 18.0 / 255.0;
+        return [UIColor colorWithRed:MIN(1, ((rgb >> 16) & 255) / 255.0 + lift)
+                               green:MIN(1, ((rgb >> 8) & 255) / 255.0 + lift)
+                                blue:MIN(1, (rgb & 255) / 255.0 + lift) alpha:1];
+    }
     static const uint32_t cards[] = {0x1B241C, 0x1A1729, 0x102630, 0x2A171B, 0x2B1D12, 0x242424, 0x241332, 0x121D34};
-    return rgbColor(cards[themePreset()]);
+    return rgbColor(cards[preset]);
 }
 
 UIImage *SGTileImage(NSString *symbol) {
