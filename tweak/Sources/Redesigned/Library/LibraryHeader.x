@@ -3,6 +3,7 @@
 #import "Core/SGUIMode.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
+#import "Settings/SGPageStyle.h"
 
 NSString *const SGRLibraryListIdentifier = @"YourLibraryContent.collectionView";
 
