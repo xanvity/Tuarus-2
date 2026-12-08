@@ -569,9 +569,12 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
 
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
-    CGFloat heroWidth = self.tableView.bounds.size.width - 36;
-    _intro.frame = CGRectMake(18, 0, heroWidth, 158);
-    self.tableView.tableHeaderView = _intro;
+    CGFloat heroWidth = MAX(0, self.tableView.bounds.size.width - 36);
+    CGRect heroFrame = CGRectMake(18, 0, heroWidth, 158);
+    if (_intro && (self.tableView.tableHeaderView != _intro || !CGRectEqualToRect(_intro.frame, heroFrame))) {
+        _intro.frame = heroFrame;
+        self.tableView.tableHeaderView = _intro;
+    }
     // SGFitNote's way, for a text view rather than a label.
     UITableView *table = self.tableView;
     CGFloat inset = table.layoutMargins.left, width = table.bounds.size.width - 2 * inset;

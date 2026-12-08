@@ -39,48 +39,10 @@
 #import "Shared/TaurusIntro/TaurusOnboarding.h"
 
 static const CGFloat kRowHeight = 56;
-static char kInsetKey, kRowKey, kVisualizerLayerKey, kSettingsRowGlassKey;
+static char kInsetKey, kRowKey, kSettingsRowGlassKey;
 static __weak UIView *sg_drawerRoot;
 
 #define SGKeyHideDiscordBanner @"spotifyglass.hide.discordBanner"
-
-#define SGKeyVisualizerStyle @"spotifyglass.taurus.visualizer.style"
-#define SGKeyVisualizerSensitivity @"spotifyglass.taurus.visualizer.sensitivity"
-#define SGKeyVisualizerSmoothness @"spotifyglass.taurus.visualizer.smoothness"
-#define SGVisDidChangeNotification @"com.spotifyglass.taurus.visualizer.didChange"
-
-static NSString *SGCurrentVisualizerStyle(void) {
-    NSString *style = [NSUserDefaults.standardUserDefaults stringForKey:SGKeyVisualizerStyle];
-    return style.length > 0 ? style : @"Fluid Hills";
-}
-
-static void SGSetVisualizerStyle(NSString *style) {
-    NSString *clean = style.length > 0 ? style : @"Fluid Hills";
-    [NSUserDefaults.standardUserDefaults setObject:clean forKey:SGKeyVisualizerStyle];
-    [NSNotificationCenter.defaultCenter postNotificationName:SGVisDidChangeNotification object:clean];
-}
-
-static float SGCurrentVisualizerSensitivity(void) {
-    id val = [NSUserDefaults.standardUserDefaults objectForKey:SGKeyVisualizerSensitivity];
-    return val ? [val floatValue] : 1.0f;
-}
-
-static void SGSetVisualizerSensitivity(float val) {
-    float clamped = MAX(0.2f, MIN(2.5f, val));
-    [NSUserDefaults.standardUserDefaults setFloat:clamped forKey:SGKeyVisualizerSensitivity];
-    [NSNotificationCenter.defaultCenter postNotificationName:SGVisDidChangeNotification object:nil];
-}
-
-static float SGCurrentVisualizerSmoothness(void) {
-    id val = [NSUserDefaults.standardUserDefaults objectForKey:SGKeyVisualizerSmoothness];
-    return val ? [val floatValue] : 0.65f;
-}
-
-static void SGSetVisualizerSmoothness(float val) {
-    float clamped = MAX(0.05f, MIN(0.98f, val));
-    [NSUserDefaults.standardUserDefaults setFloat:clamped forKey:SGKeyVisualizerSmoothness];
-    [NSNotificationCenter.defaultCenter postNotificationName:SGVisDidChangeNotification object:nil];
-}
 
 static char kPlanBadgeLabelKey;
 static char kPlanBadgeButtonKey;
@@ -187,295 +149,7 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
     return row;
 }
 
-#pragma mark - Taurus 0.61.0 Visualizer & Shader Overlay + Style Picker
-
-@interface SGTaurusVisualizerLayer : CALayer
-@property (nonatomic, copy) NSString *styleName;
-@property (nonatomic, assign) float sensitivity;
-@property (nonatomic, assign) float smoothness;
-@property (nonatomic, assign) CGFloat phase;
-- (void)syncPreferences;
-- (void)stepFrame:(CFTimeInterval)dt;
-@end
-
-@implementation SGTaurusVisualizerLayer {
-    CGFloat _levels[16];
-}
-
-- (instancetype)init {
-    if (!(self = [super init])) return nil;
-    [self syncPreferences];
-    for (int i = 0; i < 16; i++) {
-        _levels[i] = 0.35 + 0.35 * sin(i * 0.6);
-    }
-    self.needsDisplayOnBoundsChange = YES;
-    return self;
-}
-
-- (void)syncPreferences {
-    _styleName = SGCurrentVisualizerStyle();
-    _sensitivity = SGCurrentVisualizerSensitivity();
-    _smoothness = SGCurrentVisualizerSmoothness();
-    [self setNeedsDisplay];
-}
-
-- (void)stepFrame:(CFTimeInterval)dt {
-    _phase += dt * (1.45 + _sensitivity * 0.7);
-    if (_phase > 10000.0) _phase = fmod(_phase, 2.0 * M_PI);
-
-    CGFloat decay = MAX(0.05, MIN(0.92, _smoothness));
-    for (int i = 0; i < 16; i++) {
-        CGFloat wave = 0.5 + 0.5 * sin(_phase * (0.9 + i * 0.19) + i * 0.6);
-        CGFloat target = MIN(1.0, wave * (0.55 + 0.55 * _sensitivity));
-        _levels[i] = _levels[i] * decay + target * (1.0 - decay);
-    }
-    [self setNeedsDisplay];
-}
-
-- (void)drawInContext:(CGContextRef)ctx {
-    CGRect b = self.bounds;
-    if (CGRectIsEmpty(b)) return;
-    CGContextSetShouldAntialias(ctx, true);
-
-    UIColor *accent = SGGreen() ?: [UIColor systemGreenColor];
-    CGFloat r = 0, g = 0, bl = 0, a = 0;
-    [accent getRed:&r green:&g blue:&bl alpha:&a];
-    if (r + g + bl < 0.05) {
-        r = 0.12; g = 0.84; bl = 0.38;
-    }
-
-    if ([_styleName isEqualToString:@"Bars Shader"]) {
-        int bars = 16;
-        CGFloat gap = 4.0;
-        CGFloat barW = MAX(4.0, (b.size.width - gap * (bars + 1)) / bars);
-        for (int i = 0; i < bars; i++) {
-            CGFloat h = MAX(10.0, (b.size.height * 0.72) * _levels[i]);
-            CGFloat x = gap + i * (barW + gap);
-            CGFloat y = b.size.height - h - 8.0;
-            UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(x, y, barW, h) cornerRadius:barW * 0.5];
-            CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:r green:g blue:bl alpha:0.78].CGColor);
-            CGContextAddPath(ctx, pill.CGPath);
-            CGContextFillPath(ctx);
-        }
-    } else if ([_styleName isEqualToString:@"Halo Shader"]) {
-        CGPoint center = CGPointMake(CGRectGetMidX(b), CGRectGetMidY(b));
-        CGFloat baseRadius = MIN(b.size.width, b.size.height) * 0.20;
-        for (int ring = 0; ring < 3; ring++) {
-            CGFloat pulse = _levels[(ring * 4) % 16] * 16.0;
-            CGFloat rad = baseRadius + ring * 15.0 + pulse;
-            CGRect circleRect = CGRectMake(center.x - rad, center.y - rad, rad * 2.0, rad * 2.0);
-            CGContextSetStrokeColorWithColor(ctx, [UIColor colorWithRed:r green:g blue:bl alpha:0.78 - ring * 0.18].CGColor);
-            CGContextSetLineWidth(ctx, 3.2 - ring * 0.6);
-            CGContextStrokeEllipseInRect(ctx, circleRect);
-        }
-    } else if ([_styleName isEqualToString:@"Spectrum Wave"]) {
-        CGContextBeginPath(ctx);
-        CGFloat baseY = b.size.height * 0.72;
-        CGContextMoveToPoint(ctx, 0, b.size.height);
-        for (int i = 0; i <= 15; i++) {
-            CGFloat x = (b.size.width / 15.0) * i;
-            CGFloat y = baseY - (_levels[i] * b.size.height * 0.42);
-            CGContextAddLineToPoint(ctx, x, y);
-        }
-        CGContextAddLineToPoint(ctx, b.size.width, b.size.height);
-        CGContextClosePath(ctx);
-        CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:r green:g blue:bl alpha:0.55].CGColor);
-        CGContextFillPath(ctx);
-    } else {
-        CGContextBeginPath(ctx);
-        CGFloat midY = b.size.height * 0.76;
-        CGContextMoveToPoint(ctx, 0, b.size.height);
-        int steps = 28;
-        for (int i = 0; i <= steps; i++) {
-            CGFloat frac = (CGFloat)i / (CGFloat)steps;
-            CGFloat x = frac * b.size.width;
-            CGFloat amp = _levels[i % 16] * 26.0;
-            CGFloat y = midY - amp * sin(frac * M_PI * 2.0 + _phase);
-            CGContextAddLineToPoint(ctx, x, y);
-        }
-        CGContextAddLineToPoint(ctx, b.size.width, b.size.height);
-        CGContextClosePath(ctx);
-        CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:r green:g blue:bl alpha:0.58].CGColor);
-        CGContextFillPath(ctx);
-    }
-}
-@end
-
-@interface SGVisualizerStylePickerController : UITableViewController
-@end
-
-@implementation SGVisualizerStylePickerController {
-    NSArray<NSString *> *_styles;
-}
-
-- (instancetype)init {
-    if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
-    self.title = @"Visualizer style";
-    _styles = @[ @"Fluid Hills", @"Bars Shader", @"Halo Shader", @"Spectrum Wave" ];
-    return self;
-}
-
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    self.tableView.backgroundColor = SGPageBackground();
-}
-
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return 2;
-}
-
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return section == 0 ? (NSInteger)_styles.count : 2;
-}
-
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return section == 0 ? @"Visualizer & shader style" : @"Shader response";
-}
-
-- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == 0) {
-        return @"Rebuilt for Taurus 0.61.0 UI. Bars and Halo shaders use lightweight CoreAnimation layers so they stay responsive.";
-    }
-    return @"Adjust reactivity and smoothing for the active visualizer shader.";
-}
-
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"SGVisStyleCell"];
-    if (!cell) {
-        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"SGVisStyleCell"];
-    }
-    cell.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
-    cell.textLabel.textColor = UIColor.whiteColor;
-    cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
-    cell.accessoryView = nil;
-
-    if (indexPath.section == 0) {
-        NSString *style = _styles[indexPath.row];
-        cell.textLabel.text = style;
-        BOOL selected = [SGCurrentVisualizerStyle() isEqualToString:style];
-        cell.accessoryType = selected ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
-        cell.tintColor = SGGreen() ?: UIColor.systemGreenColor;
-    } else if (indexPath.row == 0) {
-        cell.textLabel.text = @"Sensitivity";
-        cell.accessoryType = UITableViewCellAccessoryNone;
-        UISlider *slider = [[UISlider alloc] initWithFrame:CGRectMake(0, 0, 120, 28)];
-        slider.minimumValue = 0.2f;
-        slider.maximumValue = 2.5f;
-        slider.value = SGCurrentVisualizerSensitivity();
-        slider.tintColor = SGGreen() ?: UIColor.systemGreenColor;
-        [slider addTarget:self action:@selector(sensitivityChanged:) forControlEvents:UIControlEventValueChanged];
-        cell.accessoryView = slider;
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%.1fx", SGCurrentVisualizerSensitivity()];
-    } else {
-        cell.textLabel.text = @"Smoothness";
-        cell.accessoryType = UITableViewCellAccessoryNone;
-        UISlider *slider = [[UISlider alloc] initWithFrame:CGRectMake(0, 0, 120, 28)];
-        slider.minimumValue = 0.05f;
-        slider.maximumValue = 0.98f;
-        slider.value = SGCurrentVisualizerSmoothness();
-        slider.tintColor = SGGreen() ?: UIColor.systemGreenColor;
-        [slider addTarget:self action:@selector(smoothnessChanged:) forControlEvents:UIControlEventValueChanged];
-        cell.accessoryView = slider;
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%d%%", (int)llround(SGCurrentVisualizerSmoothness() * 100.0)];
-    }
-    return cell;
-}
-
-- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section == 0) {
-        SGSetVisualizerStyle(_styles[indexPath.row]);
-        [tableView reloadSections:[NSIndexSet indexSetWithIndex:0] withRowAnimation:UITableViewRowAnimationNone];
-    }
-}
-
-- (void)sensitivityChanged:(UISlider *)sender {
-    SGSetVisualizerSensitivity(sender.value);
-    [self.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:0 inSection:1]] withRowAnimation:UITableViewRowAnimationNone];
-}
-
-- (void)smoothnessChanged:(UISlider *)sender {
-    SGSetVisualizerSmoothness(sender.value);
-    [self.tableView reloadRowsAtIndexPaths:@[[NSIndexPath indexPathForRow:1 inSection:1]] withRowAnimation:UITableViewRowAnimationNone];
-}
-@end
-
-static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
-
-@interface SGTaurusVisDriver : NSObject
-+ (instancetype)shared;
-- (void)start;
-- (void)stop;
-- (void)tick:(CADisplayLink *)link;
-@end
-
-@implementation SGTaurusVisDriver {
-    CADisplayLink *_link;
-    CFTimeInterval _last;
-}
-
-+ (instancetype)shared {
-    static SGTaurusVisDriver *d;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ d = [SGTaurusVisDriver new]; });
-    return d;
-}
-
-- (instancetype)init {
-    if (!(self = [super init])) return nil;
-    _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
-    _link.preferredFrameRateRange = CAFrameRateRangeMake(12, 12, 12);
-    _link.paused = YES;
-    [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-    return self;
-}
-
-- (void)start {
-    if (!_link) return;
-    _last = 0;
-    _link.paused = NO;
-}
-
-- (void)stop {
-    _link.paused = YES;
-    _last = 0;
-}
-
-- (void)tick:(CADisplayLink *)link {
-    CFTimeInterval dt = _last > 0 ? MIN(link.timestamp - _last, 0.1) : (1.0 / 30.0);
-    _last = link.timestamp;
-    for (SGTaurusVisualizerLayer *layer in sg_activeVisLayers.allObjects) {
-        if (layer.superlayer) {
-            [layer stepFrame:dt];
-        } else {
-            [sg_activeVisLayers removeObject:layer];
-        }
-    }
-}
-@end
-
-static void sg_attachVisualizerToView(UIView *view) {
-    if (!view || view.bounds.size.width < 120 || view.bounds.size.height < 60) return;
-    [SGTaurusVisDriver shared];
-    if (!sg_activeVisLayers) {
-        sg_activeVisLayers = [NSHashTable weakObjectsHashTable];
-    }
-    SGTaurusVisualizerLayer *existing = objc_getAssociatedObject(view, &kVisualizerLayerKey);
-    if (existing && existing.superlayer == view.layer) {
-        existing.frame = view.bounds;
-        [sg_activeVisLayers addObject:existing];
-        return;
-    }
-    SGTaurusVisualizerLayer *layer = [SGTaurusVisualizerLayer layer];
-    layer.frame = view.bounds;
-    layer.contentsScale = UIScreen.mainScreen.scale;
-    [view.layer insertSublayer:layer atIndex:0];
-    objc_setAssociatedObject(view, &kVisualizerLayerKey, layer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    [sg_activeVisLayers addObject:layer];
-}
-
-#pragma mark - Taurus Settings Page (New Main UI + Visualizer)
+#pragma mark - Taurus Settings Page (Control Center)
 
 @interface SGTaurusSettingsPage : SGModPage
 - (instancetype)initWithSections:(NSArray<SGModSection *> *)sections;
@@ -533,7 +207,6 @@ static void sg_attachVisualizerToView(UIView *view) {
     for (UIView *view in @[_mastheadEyebrow, _mastheadTitle, _mastheadByline, _mastheadMeta, _mastheadRule]) {
         [_masthead addSubview:view];
     }
-    sg_attachVisualizerToView(_masthead);
     self.tableView.tableHeaderView = _masthead;
 
     _compactTitle = [UILabel new];
@@ -546,8 +219,6 @@ static void sg_attachVisualizerToView(UIView *view) {
     _compactTitle.accessibilityElementsHidden = YES;
     self.navigationItem.titleView = _compactTitle;
 
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sg_visualizerUpdated:)
-        name:SGVisDidChangeNotification object:nil];
 }
 
 - (void)sg_exitPage {
@@ -562,14 +233,8 @@ static void sg_attachVisualizerToView(UIView *view) {
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
-- (void)sg_visualizerUpdated:(NSNotification *)note {
-    SGTaurusVisualizerLayer *layer = objc_getAssociatedObject(_masthead ?: self.view, &kVisualizerLayerKey);
-    if (layer) [layer syncPreferences];
-}
-
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    [[SGTaurusVisDriver shared] start];
     _masthead.backgroundColor = SGPageBackground();
     _mastheadEyebrow.textColor = SGGreen();
     _mastheadEyebrow.attributedText = [[NSAttributedString alloc] initWithString:_mastheadEyebrow.text
@@ -577,11 +242,6 @@ static void sg_attachVisualizerToView(UIView *view) {
     _mastheadTitle.textColor = SGGreen();
     _compactTitle.textColor = SGGreen();
     self.tableView.backgroundColor = SGPageBackground();
-}
-
-- (void)viewDidDisappear:(BOOL)animated {
-    [super viewDidDisappear:animated];
-    [[SGTaurusVisDriver shared] stop];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -597,12 +257,6 @@ static void sg_attachVisualizerToView(UIView *view) {
         _mastheadByline.frame = CGRectMake(22, 94, width - 44, 20);
         _mastheadMeta.frame = CGRectMake(22, 133, width - 44, 13);
         _mastheadRule.frame = CGRectMake(20, height - 1, width - 40, 1);
-        sg_attachVisualizerToView(_masthead);
-        SGTaurusVisualizerLayer *layer = objc_getAssociatedObject(_masthead, &kVisualizerLayerKey);
-        if (layer) {
-            layer.frame = _masthead.bounds;
-            layer.opacity = 0.52;
-        }
     }
     updatePlanBadge(self.view);
     [self updateCompactTitleForScrollView:self.tableView];
@@ -671,16 +325,9 @@ static UIViewController *modSettingsPage(void) {
     ]];
     [sections addObject:SGNotedSection(@"INTERFACE", topUiRows, @"Changes apply after you restart Spotify.")];
 
-    SGModRow *visualizerStyle = coloredPageRow(@"Visualizer style", @"sparkles", teal, ^UIViewController *{
-        return [[SGVisualizerStylePickerController alloc] init];
-    });
-    visualizerStyle.value = ^NSString *{ return SGCurrentVisualizerStyle(); };
-    visualizerStyle.refreshOn = SGVisDidChangeNotification;
-
     NSMutableArray<SGModRow *> *mainPages = [NSMutableArray arrayWithArray:@[
         coloredPageRow(@"Home", @"house", orange, ^UIViewController *{ return SGHomeSettingsPage(); }),
         coloredPageRow(@"Player", @"play.circle", red, ^UIViewController *{ return SGPlayerSettingsPage(); }),
-        visualizerStyle,
         coloredPageRow(@"Lyrics", @"quote.bubble", amber, ^UIViewController *{ return SGLyricsSettingsPage(); }),
     ]];
     if (SGRedesignedUIStored()) {
