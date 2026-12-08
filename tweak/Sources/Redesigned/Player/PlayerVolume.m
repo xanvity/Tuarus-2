@@ -39,6 +39,10 @@ static UIImageView *glyph(NSString *symbol) {
 
 @interface SGRVolumeRow : UIControl
 @property (nonatomic) BOOL matchTimeSlider;
+@property (nonatomic,strong) CAGradientLayer *taurusCardGradient;
+@property (nonatomic,strong) CAGradientLayer *taurusCardGlow;
+@property (nonatomic,strong) CAShapeLayer *taurusCardOutline;
+@property (nonatomic,strong) UIView *taurusCardOrb;
 @end
 
 @implementation SGRVolumeRow {
@@ -55,6 +59,30 @@ static UIImageView *glyph(NSString *symbol) {
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
+    // A dedicated Taurus card for the volume feature; the native MPVolumeView remains
+    // the hidden system volume source and all user interaction stays on this control.
+    self.taurusCardGradient = [CAGradientLayer layer];
+    self.taurusCardGradient.startPoint = CGPointMake(0, 0);
+    self.taurusCardGradient.endPoint = CGPointMake(1, 1);
+    [self.layer insertSublayer:self.taurusCardGradient atIndex:0];
+    self.taurusCardGlow = [CAGradientLayer layer];
+    self.taurusCardGlow.type = kCAGradientLayerRadial;
+    self.taurusCardGlow.startPoint = CGPointMake(0.5, 0.5);
+    self.taurusCardGlow.endPoint = CGPointMake(1, 1);
+    [self.layer insertSublayer:self.taurusCardGlow above:self.taurusCardGradient];
+    self.taurusCardOrb = [UIView new];
+    self.taurusCardOrb.userInteractionEnabled = NO;
+    self.taurusCardOrb.layer.cornerRadius = 24;
+    self.taurusCardOrb.layer.shadowRadius = 24;
+    self.taurusCardOrb.layer.shadowOffset = CGSizeZero;
+    [self addSubview:self.taurusCardOrb];
+    self.taurusCardOutline = [CAShapeLayer layer];
+    self.taurusCardOutline.fillColor = UIColor.clearColor.CGColor;
+    self.taurusCardOutline.lineWidth = 0.8;
+    [self.layer addSublayer:self.taurusCardOutline];
+    self.layer.cornerRadius = 17;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    self.layer.masksToBounds = YES;
     // Only plumbing: the slider inside moves the system's volume, nobody sees or touches the view.
     _system = [MPVolumeView new];
 #pragma clang diagnostic push
@@ -190,6 +218,20 @@ static UIImageView *glyph(NSString *symbol) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect bounds = self.bounds;
+    UIColor *accent = SGRAccentColor() ?: SGRPrimary();
+    self.taurusCardGradient.frame = bounds;
+    self.taurusCardGradient.colors = @[(id)[UIColor colorWithRed:0.075 green:0.090 blue:0.092 alpha:1].CGColor,
+                                       (id)[UIColor colorWithRed:0.035 green:0.050 blue:0.052 alpha:1].CGColor];
+    self.taurusCardGlow.frame = bounds;
+    self.taurusCardGlow.colors = @[(id)[accent colorWithAlphaComponent:0.17].CGColor,
+                                   (id)[accent colorWithAlphaComponent:0.0].CGColor];
+    self.taurusCardOrb.frame = CGRectMake(CGRectGetWidth(bounds)-52, -18, 64, 64);
+    self.taurusCardOrb.backgroundColor = [accent colorWithAlphaComponent:0.10];
+    self.taurusCardOrb.layer.shadowColor = accent.CGColor;
+    self.taurusCardOrb.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:self.taurusCardOrb.bounds].CGPath;
+    self.taurusCardOutline.frame = bounds;
+    self.taurusCardOutline.path = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 0.5, 0.5) cornerRadius:17].CGPath;
+    self.taurusCardOutline.strokeColor = [UIColor colorWithWhite:1 alpha:0.10].CGColor;
     CGFloat side = kRowHeight, middle = CGRectGetMidY(bounds), glyphWidth = side / 2 + kGlyphSize / 2;
     BOOL match = self.matchTimeSlider;
     _system.frame = CGRectMake(0, 0, MAX(140, bounds.size.width), side);
