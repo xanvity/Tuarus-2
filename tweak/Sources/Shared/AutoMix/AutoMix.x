@@ -180,51 +180,56 @@ static NSInteger sgComputedBlendSeconds(NSInteger configured) {
     return MAX(1, MIN(12, base));
 }
 
-static id sgFilterPayload(id obj) {
-    if (!obj || !SGAutoMixAvoidRepeatsEnabled()) {
-        return obj;
+static NSString *sgPayloadTrackURI(id item) {
+    if ([item isKindOfClass:NSString.class]) return sgURIString(item);
+    if (![item isKindOfClass:NSDictionary.class]) return sgURIString(item);
+
+    NSDictionary *dict = (NSDictionary *)item;
+    id value = dict[@"uri"] ?: dict[@"URI"] ?: dict[@"trackURI"] ?: dict[@"track_uri"];
+    NSString *uri = sgURIString(value);
+    if (uri.length) return uri;
+
+    id nestedTrack = dict[@"track"];
+    if ([nestedTrack isKindOfClass:NSDictionary.class]) {
+        NSDictionary *track = (NSDictionary *)nestedTrack;
+        return sgURIString(track[@"uri"] ?: track[@"URI"]);
     }
-    sgLoadRecentHistoryIfNeeded();
+    return nil;
+}
 
-    __block NSArray<NSString *> *recentSnapshot = nil;
-    __block NSString *lastTrackedSnapshot = nil;
-
-    dispatch_sync(sgMixQueue(), ^{
-        recentSnapshot = [sgRecentURIs copy];
-        lastTrackedSnapshot = [sgLastTrackedURI copy];
-    });
-
+static id sgFilterPayloadWithHistory(id obj,
+                                     NSArray<NSString *> *recentSnapshot,
+                                     NSString *lastTrackedSnapshot,
+                                     NSMutableSet<NSString *> *seen,
+                                     BOOL *preservedSeed) {
     if ([obj isKindOfClass:NSArray.class]) {
         NSArray *arr = (NSArray *)obj;
         NSMutableArray *filtered = [NSMutableArray arrayWithCapacity:arr.count];
-        NSMutableSet<NSString *> *seen = [NSMutableSet set];
 
-        for (NSUInteger i = 0; i < arr.count; i++) {
-            id item = arr[i];
-            NSString *uri = nil;
-            if ([item isKindOfClass:NSDictionary.class]) {
-                uri = sgURIString(item[@"uri"] ?: item[@"URI"]);
-            } else {
-                uri = sgURIString(item);
-            }
+        for (id item in arr) {
+            NSString *uri = sgPayloadTrackURI(item);
+            BOOL isTrack = uri.length > 0 && [uri hasPrefix:@"spotify:track:"];
 
-            // Keep the context's first item, but never repeat it later in the same payload.
-            if (i == 0) {
+            // Preserve only the first track in the complete playback payload:
+            // it is the user's selected starting track. Every subsequent
+            // occurrence is checked against both session history and this
+            // payload, including entries in nested pages/items arrays.
+            if (isTrack && !*preservedSeed) {
+                *preservedSeed = YES;
+                [seen addObject:uri];
                 [filtered addObject:item];
-                if (uri.length) [seen addObject:uri];
                 continue;
             }
 
-            if (uri.length && ([seen containsObject:uri] ||
-                               [uri isEqualToString:lastTrackedSnapshot] ||
-                               [recentSnapshot containsObject:uri])) {
+            if (isTrack && ([seen containsObject:uri] ||
+                            [uri isEqualToString:lastTrackedSnapshot] ||
+                            [recentSnapshot containsObject:uri])) {
                 continue;
             }
 
             [filtered addObject:item];
-            if (uri.length) [seen addObject:uri];
+            if (isTrack) [seen addObject:uri];
         }
-
         return filtered.count == arr.count ? obj : filtered;
     }
 
@@ -234,19 +239,34 @@ static id sgFilterPayload(id obj) {
         BOOL changed = NO;
 
         for (NSString *key in @[@"tracks", @"items", @"pages", @"elements"]) {
-            id val = dict[key];
-            id updated = sgFilterPayload(val);
-
-            if (updated && updated != val) {
+            id value = dict[key];
+            if (!value) continue;
+            id updated = sgFilterPayloadWithHistory(value, recentSnapshot, lastTrackedSnapshot, seen, preservedSeed);
+            if (updated && updated != value) {
                 mutable[key] = updated;
                 changed = YES;
             }
         }
-
         return changed ? mutable : obj;
     }
 
     return obj;
+}
+
+static id sgFilterPayload(id obj) {
+    if (!obj || !SGAutoMixAvoidRepeatsEnabled()) return obj;
+    sgLoadRecentHistoryIfNeeded();
+
+    __block NSArray<NSString *> *recentSnapshot = nil;
+    __block NSString *lastTrackedSnapshot = nil;
+    dispatch_sync(sgMixQueue(), ^{
+        recentSnapshot = [sgRecentURIs copy] ?: @[];
+        lastTrackedSnapshot = [sgLastTrackedURI copy];
+    });
+
+    NSMutableSet<NSString *> *seen = [NSMutableSet set];
+    BOOL preservedSeed = NO;
+    return sgFilterPayloadWithHistory(obj, recentSnapshot, lastTrackedSnapshot, seen, &preservedSeed);
 }
 
 static id sgPrepareContext(id context) {
