@@ -8,6 +8,7 @@ static BOOL sg_pagesConform;
 static char kSGPageAnimatedIndexPathKey;
 static char kSGPageAnimatedHeaderKey;
 static char kSGPageAnimatedSectionHeaderKey;
+static char kSGPagePressAnimatorKey;
 
 @implementation SGPage
 
@@ -69,7 +70,32 @@ static char kSGPageAnimatedSectionHeaderKey;
 // This is visual-only: it does not intercept the control or change selection behavior.
 - (void)tableView:(UITableView *)table didHighlightRowAtIndexPath:(NSIndexPath *)indexPath {
     UITableViewCell *cell = [table cellForRowAtIndexPath:indexPath];
-    if (!cell || UIAccessibilityIsReduceMotionEnabled()) return;
+    if (!cell) return;
+
+    // UIViewPropertyAnimator adds a reversible glass-surface response while the
+    // existing Core Animation scale press remains unchanged.
+    UIView *surface = cell.backgroundView;
+    if (!UIAccessibilityIsReduceMotionEnabled() && UIView.areAnimationsEnabled && surface) {
+        surface.alpha = 1.0;
+        __weak UITableViewCell *weakCell = cell;
+        UIViewPropertyAnimator *surfaceAnimator =
+            [[UIViewPropertyAnimator alloc] initWithDuration:0.14
+                                                       curve:UIViewAnimationCurveEaseOut
+                                                  animations:^{
+            surface.alpha = 0.76;
+        }];
+        __weak UIViewPropertyAnimator *weakAnimator = surfaceAnimator;
+        [surfaceAnimator addCompletion:^(UIViewAnimatingPosition position) {
+            UITableViewCell *strongCell = weakCell;
+            if (strongCell && objc_getAssociatedObject(strongCell, &kSGPagePressAnimatorKey) == weakAnimator) {
+                objc_setAssociatedObject(strongCell, &kSGPagePressAnimatorKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+        }];
+        objc_setAssociatedObject(cell, &kSGPagePressAnimatorKey, surfaceAnimator, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [surfaceAnimator startAnimation];
+    }
+
+    if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) return;
 
     CABasicAnimation *press = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
     press.fromValue = @1.0;
@@ -86,7 +112,35 @@ static char kSGPageAnimatedSectionHeaderKey;
     if (!cell) return;
 
     [cell.contentView.layer removeAnimationForKey:@"taurus.page.rowPress"];
-    if (UIAccessibilityIsReduceMotionEnabled()) return;
+
+    UIViewPropertyAnimator *surfaceAnimator = objc_getAssociatedObject(cell, &kSGPagePressAnimatorKey);
+    if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) {
+        [surfaceAnimator stopAnimation:YES];
+        cell.backgroundView.alpha = 1.0;
+        objc_setAssociatedObject(cell, &kSGPagePressAnimatorKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else if (surfaceAnimator.state == UIViewAnimatingStateActive) {
+        // Reverse the in-flight press instead of starting a competing animation.
+        surfaceAnimator.reversed = YES;
+    } else if (cell.backgroundView) {
+        __weak UITableViewCell *weakCell = cell;
+        UIViewPropertyAnimator *releaseAnimator =
+            [[UIViewPropertyAnimator alloc] initWithDuration:0.18
+                                                       curve:UIViewAnimationCurveEaseOut
+                                                  animations:^{
+            weakCell.backgroundView.alpha = 1.0;
+        }];
+        __weak UIViewPropertyAnimator *weakAnimator = releaseAnimator;
+        [releaseAnimator addCompletion:^(UIViewAnimatingPosition position) {
+            UITableViewCell *strongCell = weakCell;
+            if (strongCell && objc_getAssociatedObject(strongCell, &kSGPagePressAnimatorKey) == weakAnimator) {
+                objc_setAssociatedObject(strongCell, &kSGPagePressAnimatorKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+        }];
+        objc_setAssociatedObject(cell, &kSGPagePressAnimatorKey, releaseAnimator, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [releaseAnimator startAnimation];
+    }
+
+    if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) return;
 
     CABasicAnimation *release = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
     release.fromValue = @0.985;
