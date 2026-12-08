@@ -58,6 +58,9 @@ static BOOL SGThemeAtmosphereOn(void) {
 @property(nonatomic) BOOL selectedTheme;
 @property(nonatomic) BOOL atmosphere;
 @property(nonatomic,strong) CAGradientLayer *gradient;
+@property(nonatomic,strong) CAGradientLayer *specular;
+@property(nonatomic,strong) CAGradientLayer *rimGradient;
+@property(nonatomic,strong) CAShapeLayer *rimMask;
 @property(nonatomic,strong) UIView *orb;
 @property(nonatomic,strong) UILabel *nameLabel;
 @property(nonatomic,strong) UILabel *detailLabel;
@@ -77,6 +80,27 @@ static BOOL SGThemeAtmosphereOn(void) {
     [self.layer insertSublayer:self.gradient atIndex:0];
     self.gradient.startPoint = CGPointMake(0, 0);
     self.gradient.endPoint = CGPointMake(1, 1);
+
+    // A restrained top reflection and theme-tinted metallic rim give each theme
+    // its own glass object without adding another expensive blur surface.
+    self.specular = [CAGradientLayer layer];
+    self.specular.startPoint = CGPointMake(0.5, 0);
+    self.specular.endPoint = CGPointMake(0.5, 1);
+    self.specular.locations = @[@0, @0.38, @1];
+    self.specular.cornerRadius = 19;
+    self.specular.masksToBounds = YES;
+    [self.layer addSublayer:self.specular];
+
+    self.rimGradient = [CAGradientLayer layer];
+    self.rimGradient.startPoint = CGPointMake(0, 0);
+    self.rimGradient.endPoint = CGPointMake(1, 1);
+    self.rimMask = [CAShapeLayer layer];
+    self.rimMask.fillColor = UIColor.clearColor.CGColor;
+    self.rimMask.strokeColor = UIColor.whiteColor.CGColor;
+    self.rimMask.lineWidth = 0.9;
+    self.rimGradient.mask = self.rimMask;
+    [self.layer addSublayer:self.rimGradient];
+
     self.orb = [UIView new];
     self.orb.userInteractionEnabled = NO;
     self.orb.layer.cornerRadius = 32;
@@ -100,6 +124,10 @@ static BOOL SGThemeAtmosphereOn(void) {
 - (void)layoutSubviews {
     [super layoutSubviews];
     self.gradient.frame = self.bounds;
+    self.specular.frame = self.bounds;
+    self.rimGradient.frame = self.bounds;
+    self.rimMask.frame = self.bounds;
+    self.rimMask.path = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(self.bounds, 0.5, 0.5) cornerRadius:18.5].CGPath;
     self.orb.frame = CGRectMake(CGRectGetWidth(self.bounds)-64, -8, 72, 72);
     self.nameLabel.frame = CGRectMake(13, CGRectGetHeight(self.bounds)-48, CGRectGetWidth(self.bounds)-26, 19);
     self.detailLabel.frame = CGRectMake(13, CGRectGetHeight(self.bounds)-28, CGRectGetWidth(self.bounds)-26, 15);
@@ -122,6 +150,16 @@ static BOOL SGThemeAtmosphereOn(void) {
         [self.gradient addAnimation:blend forKey:@"taurus.theme.cardBlend"];
     }
     self.gradient.locations = @[@0, @0.58, @1];
+    self.specular.colors = @[
+        (__bridge id)[UIColor colorWithWhite:1 alpha:self.selectedTheme ? 0.13 : 0.085].CGColor,
+        (__bridge id)[UIColor colorWithWhite:1 alpha:0.018].CGColor,
+        (__bridge id)UIColor.clearColor.CGColor
+    ];
+    self.rimGradient.colors = @[
+        (__bridge id)[accent colorWithAlphaComponent:self.selectedTheme ? 0.78 : 0.38].CGColor,
+        (__bridge id)[UIColor colorWithWhite:1 alpha:0.24].CGColor,
+        (__bridge id)[accent colorWithAlphaComponent:0.16].CGColor
+    ];
     self.orb.backgroundColor = [accent colorWithAlphaComponent:0.24];
     self.orb.layer.shadowColor = accent.CGColor;
     self.nameLabel.text = kSGThemeNames[self.themeIndex];
