@@ -385,7 +385,7 @@ static NSString *const SGAUDetails[] = {@"A drifting galaxy of light", @"Norther
     [_content addArrangedSubview:grid];
 
     UILabel *note = [UILabel new];
-    note.text = @"The 3D world runs independently from AI Concert. It uses Spotify's live audio output while this page is open and pauses rendering when you leave.";
+    note.text = @"The 3D world uses Spotify's live audio output while this page is open and pauses rendering when you leave.";
     note.textColor = [UIColor colorWithWhite:1 alpha:0.48];
     note.font = [UIFont systemFontOfSize:11];
     note.numberOfLines = 0;
