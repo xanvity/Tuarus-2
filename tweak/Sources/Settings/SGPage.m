@@ -73,7 +73,12 @@ static NSString *SGPageHeroSubtitle(NSString *title) {
 
     // Give ordinary Taurus settings pages a branded hero when they do not provide
     // a purpose-built header of their own. Subclasses can still replace this freely.
-    if (!self.tableView.tableHeaderView && self.title.length) {
+    BOOL hasSettingsRows = NO;
+    NSInteger sections = [self numberOfSectionsInTableView:self.tableView];
+    for (NSInteger section = 0; section < sections && !hasSettingsRows; section++) {
+        hasSettingsRows = [self tableView:self.tableView numberOfRowsInSection:section] > 0;
+    }
+    if (!self.tableView.tableHeaderView && self.title.length && hasSettingsRows) {
         UIView *hero = SGTaurusSettingsHero(self.title, SGPageHeroSubtitle(self.title), SGPageHeroSymbol(self.title));
         objc_setAssociatedObject(self, &kSGPageDefaultHeroKey, hero, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         self.tableView.tableHeaderView = hero;
