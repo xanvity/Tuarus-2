@@ -167,6 +167,10 @@ static BOOL SGThemeAtmosphereOn(void) {
 @end
 
 
+@interface SGTaurusThemesViewController : SGPage
+- (void)refreshSelection;
+@end
+
 @interface SGTaurusThemePickerDelegate : NSObject <UIColorPickerViewControllerDelegate>
 @property(nonatomic,copy) void (^didPick)(UIColor *color);
 @end
@@ -219,10 +223,6 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
     picker.delegate = delegate;
     [owner presentViewController:picker animated:YES completion:nil];
 }
-
-@interface SGTaurusThemesViewController : SGPage
-- (void)refreshSelection;
-@end
 
 @implementation SGTaurusThemesViewController {
     UIScrollView *_scroll;
