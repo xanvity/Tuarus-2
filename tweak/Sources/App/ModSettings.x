@@ -83,9 +83,11 @@ static void SGSetVisualizerSmoothness(float val) {
 }
 
 static char kPlanBadgeLabelKey;
+static char kPlanBadgeButtonKey;
 
 static NSString *sidebarBadgeText(void) {
-    return @"Taurus 2";
+    NSString *text = [NSUserDefaults.standardUserDefaults stringForKey:SGKeySidebarBadgeText];
+    return text.length ? text : @"Taurus 2";
 }
 
 static UIColor *planBadgeGreen(void) {
@@ -114,6 +116,7 @@ static void stylePlanBadgeButton(UIButton *button) {
     button.layer.backgroundColor = planBadgeGreen().CGColor;
     button.layer.cornerRadius = MAX(6.0, MIN(14.0, CGRectGetHeight(button.bounds) * 0.5));
     button.layer.masksToBounds = YES;
+    objc_setAssociatedObject(button, &kPlanBadgeButtonKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static void updatePlanBadge(UIView *root) {
@@ -135,7 +138,10 @@ static void updatePlanBadge(UIView *root) {
     if ([root isKindOfClass:UIButton.class]) {
         UIButton *button = (UIButton *)root;
         NSString *text = [button titleForState:UIControlStateNormal];
-        if ([text isEqualToString:@"Spotify Free"]) stylePlanBadgeButton(button);
+        if ([text isEqualToString:@"Spotify Free"] ||
+            objc_getAssociatedObject(button, &kPlanBadgeButtonKey)) {
+            stylePlanBadgeButton(button);
+        }
         return;
     }
 
@@ -1093,4 +1099,10 @@ static BOOL isSettingsRoot(UIViewController *list) {
 
 %ctor {
     %init;
+    [NSNotificationCenter.defaultCenter addObserverForName:SGSidebarBadgeTextDidChangeNotification
+        object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+            for (UIWindow *window in UIApplication.sharedApplication.windows) {
+                updatePlanBadge(window);
+            }
+        }];
 }
