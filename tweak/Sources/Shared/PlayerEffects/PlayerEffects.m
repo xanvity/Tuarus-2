@@ -132,7 +132,7 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     [scene.rootNode addChildNode:_worldNode];
 
     SCNCamera *camera = [SCNCamera camera];
-    camera.fieldOfView = 68.0;
+    camera.fieldOfView = 58.0;
     camera.zNear = 0.05;
     camera.zFar = 120.0;
     BOOL performance = [_quality isEqualToString:@"Performance"];
@@ -143,7 +143,7 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     camera.bloomBlurRadius = performance ? 0.0 : (ultra ? 10.0 : 6.0);
     _cameraNode = [SCNNode node];
     _cameraNode.camera = camera;
-    _cameraNode.position = SCNVector3Make(0, 0, 13);
+    _cameraNode.position = SCNVector3Make(0, 0, 9.5);
     [_worldNode addChildNode:_cameraNode];
 
     _stars = [NSMutableArray array];
@@ -155,11 +155,11 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
         seed = seed * 1664525u + 1013904223u;
         CGFloat y = ((CGFloat)(seed >> 8) / 8388607.5 - 1.0) * 17.0;
         seed = seed * 1664525u + 1013904223u;
-        CGFloat z = -((CGFloat)(seed >> 8) / 16777215.0) * 55.0;
+        CGFloat z = -((CGFloat)(seed >> 8) / 16777215.0) * 34.0;
         CGFloat radius = 0.012 + (CGFloat)(i % 5) * 0.006;
         SCNSphere *sphere = [SCNSphere sphereWithRadius:radius];
         sphere.segmentCount = 6;
-        sphere.firstMaterial = SGPEEmissiveMaterial([UIColor colorWithWhite:1 alpha:0.45 + (i % 5) * 0.1]);
+        sphere.firstMaterial = SGPEEmissiveMaterial([UIColor colorWithWhite:1 alpha:0.68 + (i % 5) * 0.06]);
         SCNNode *star = [SCNNode nodeWithGeometry:sphere];
         star.position = SCNVector3Make(x, y, z);
         [_worldNode addChildNode:star];
@@ -176,19 +176,19 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
         torus.pipeSegmentCount = performance ? 3 : 5;
         torus.firstMaterial = SGPEEmissiveMaterial([accent colorWithAlphaComponent:0.30 + (i % 4) * 0.1]);
         SCNNode *ring = [SCNNode nodeWithGeometry:torus];
-        ring.position = SCNVector3Make(0, 0, [_environment isEqualToString:@"Wormhole"] ? -((CGFloat)i * 1.45) : -4.0 - i * 3.2);
+        ring.position = SCNVector3Make(0, 0, [_environment isEqualToString:@"Wormhole"] ? -((CGFloat)i * 1.10) : -2.8 - i * 2.6);
         if ([_environment isEqualToString:@"Cosmic Arena"]) ring.eulerAngles = SCNVector3Make(0.85 + i * 0.09, 0.18, i * 0.24);
         else if ([_environment isEqualToString:@"Supernova"]) ring.eulerAngles = SCNVector3Make(0.28 + i * 0.04, 0.0, i * 0.22);
         [_worldNode addChildNode:ring];
         [_environmentRings addObject:ring];
     }
 
-    CGFloat coreRadius = [_environment isEqualToString:@"Supernova"] ? 1.15 : 0.72;
+    CGFloat coreRadius = [_environment isEqualToString:@"Supernova"] ? 1.35 : 0.92;
     SCNSphere *core = [SCNSphere sphereWithRadius:coreRadius];
     core.segmentCount = 24;
     core.firstMaterial = SGPEEmissiveMaterial([accent colorWithAlphaComponent:0.55]);
     _coreNode = [SCNNode nodeWithGeometry:core];
-    _coreNode.position = SCNVector3Make(0, 0, -5.5);
+    _coreNode.position = SCNVector3Make(0, 0, -3.2);
     if ([_environment isEqualToString:@"Deep Space"]) _coreNode.opacity = 0.42;
     [_worldNode addChildNode:_coreNode];
 
@@ -198,7 +198,7 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
         torus.ringSegmentCount = performance ? 24 : (ultra ? 64 : 40);
         torus.firstMaterial = SGPEEmissiveMaterial([accent colorWithAlphaComponent:0.85 - i * 0.18]);
         SCNNode *shockwave = [SCNNode nodeWithGeometry:torus];
-        shockwave.position = SCNVector3Make(0, 0, -4.2 - i * 0.08);
+        shockwave.position = SCNVector3Make(0, 0, -2.5 - i * 0.08);
         shockwave.scale = SCNVector3Make(0.01, 0.01, 0.01);
         shockwave.opacity = 0;
         [_worldNode addChildNode:shockwave];
