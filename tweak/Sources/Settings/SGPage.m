@@ -7,8 +7,6 @@
 
 static char kSGPageDefaultHeroKey;
 static char kSGIsolatedNavigationKey;
-static BOOL sg_pagesConform;
-static BOOL sg_pageRegistrationAttempted;
 
 static NSString *SGPageHeroSymbol(NSString *title) {
     NSString *name = title.lowercaseString ?: @"";
@@ -128,22 +126,10 @@ static NSString *SGPageDiagnosticName(UIViewController *page) {
 @end
 
 void SGRegisterPages(void) {
-    @synchronized (SGPage.class) {
-        if (sg_pageRegistrationAttempted) return;
-        sg_pageRegistrationAttempted = YES;
-
-        // Spotify registers this Swift protocol under its mangled runtime name.
-        // Check for an existing conformance before adding it so repeated startup
-        // paths cannot attempt to mutate the class protocol list more than once.
-        Protocol *pageProtocol = objc_getProtocol("_TtP19Tome_PageAttributes17SPTPageController_");
-        if (!pageProtocol) pageProtocol = objc_getProtocol("SPTPageController");
-        sg_pagesConform = pageProtocol &&
-            (class_conformsToProtocol(SGPage.class, pageProtocol) ||
-             class_addProtocol(SGPage.class, pageProtocol));
-        SGLog(sg_pagesConform
-            ? @"Taurus pages registered for Spotify native navigation"
-            : @"Spotify page protocol unavailable; Taurus uses UIKit navigation fallback");
-    }
+    // Taurus pages deliberately stay on their isolated UIKit navigation stack.
+    // Adding Spotify's private Swift protocol at runtime is version-sensitive
+    // and is not required for navigation within the Taurus settings controller.
+    SGLog(@"Taurus pages use the isolated UIKit navigation stack");
 }
 
 void SGShowPage(UIViewController *owner, UIViewController *page) {
@@ -184,18 +170,10 @@ void SGShowPage(UIViewController *owner, UIViewController *page) {
         BOOL isTaurusStack = navigation &&
             objc_getAssociatedObject(navigation, &kSGIsolatedNavigationKey) != nil;
 
-        // Taurus pages use Spotify's own navigation stack whenever it is
-        // available. Keep the isolated UIKit stack only as a compatibility
-        // fallback for controllers that are not hosted by Spotify navigation.
-        if (navigation && !isTaurusStack && sg_pagesConform &&
+        // Child settings pages stay inside the Taurus stack. Never attempt to
+        // push SGPage instances into Spotify's private navigation machinery.
+        if (navigation && isTaurusStack && [presenter isKindOfClass:SGPage.class] &&
             !navigation.isBeingDismissed && navigation.viewIfLoaded.window) {
-            SGDiagnosticsRecordPageEvent(pageName, @"SPOTIFY_NATIVE_PUSH_BEGIN");
-            [navigation pushViewController:page animated:YES];
-            SGDiagnosticsRecordPageEvent(pageName, @"SPOTIFY_NATIVE_PUSH_SENT");
-            return;
-        }
-
-        if (navigation && isTaurusStack && [presenter isKindOfClass:SGPage.class]) {
             SGDiagnosticsRecordPageEvent(pageName, @"TAURUS_STACK_PUSH_BEGIN");
             [navigation pushViewController:page animated:YES];
             SGDiagnosticsRecordPageEvent(pageName, @"TAURUS_STACK_PUSH_SENT");
