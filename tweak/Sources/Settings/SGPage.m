@@ -111,13 +111,42 @@ static NSString *SGPageHeroSubtitle(NSString *title) {
 @end
 
 void SGRegisterPages(void) {
-    // Swift's own name for the protocol, which is what the runtime registers it under.
-    Protocol *page = objc_getProtocol("_TtP19Tome_PageAttributes17SPTPageController_") ?: objc_getProtocol("SPTPageController");
-    sg_pagesConform = page && class_addProtocol(SGPage.class, page);
-    if (!sg_pagesConform) SGLog(@"SPTPageController not found, the mod's pages are presented instead of pushed");
+    // Keep Taurus controllers out of Spotify's private Swift page-routing system.
+    // Its page protocol is version-specific; treating every custom controller as
+    // an SPTPageController can crash during Spotify's navigation transition.
+    sg_pagesConform = NO;
+    SGLog(@"Taurus settings use an isolated UIKit navigation stack");
 }
 
 void SGShowPage(UIViewController *owner, UIViewController *page) {
-    if (owner.navigationController && sg_pagesConform) [owner.navigationController pushViewController:page animated:YES];
-    else [owner presentViewController:[[UINavigationController alloc] initWithRootViewController:page] animated:YES completion:nil];
+    if (!page) return;
+
+    void (^show)(void) = ^{
+        UIViewController *presenter = owner;
+        if (!presenter || !presenter.viewIfLoaded.window) presenter = SGTopController();
+        if (!presenter) return;
+
+        while (presenter.presentedViewController &&
+               !presenter.presentedViewController.isBeingDismissed) {
+            presenter = presenter.presentedViewController;
+        }
+        while ([presenter isKindOfClass:UIAlertController.class] && presenter.presentingViewController) {
+            presenter = presenter.presentingViewController;
+        }
+        if (!presenter || presenter.isBeingDismissed || !presenter.viewIfLoaded.window) return;
+
+        // Pages opened from an existing Taurus page stay in that Taurus stack.
+        if ([presenter isKindOfClass:SGPage.class] && presenter.navigationController) {
+            [presenter.navigationController pushViewController:page animated:YES];
+            return;
+        }
+
+        UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:page];
+        navigation.modalPresentationStyle = UIModalPresentationFullScreen;
+        navigation.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        [presenter presentViewController:navigation animated:YES completion:nil];
+    };
+
+    if (NSThread.isMainThread) show();
+    else dispatch_async(dispatch_get_main_queue(), show);
 }
