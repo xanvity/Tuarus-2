@@ -422,6 +422,6 @@ static BOOL SGThemeAtmosphereOn(void) {
 }
 @end
 
-UIViewController *SGTaurusThemesViewController(void) {
+UIViewController *SGTaurusThemesPage(void) {
     return [[SGTaurusThemesViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
 }
