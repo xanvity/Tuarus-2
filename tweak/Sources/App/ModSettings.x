@@ -35,6 +35,7 @@
 #import "Shared/AirPlay/AirPlay.h"
 #import "Shared/NOVA/NOVA.h"
 #import "Shared/PlayerEffects/PlayerEffects.h"
+#import "Shared/Ambient/SGAmbientAudio.h"
 #import "Shared/TaurusIntro/TaurusOnboarding.h"
 
 static const CGFloat kRowHeight = 56;
@@ -712,9 +713,12 @@ static UIViewController *modSettingsPage(void) {
     losslessSoulseek.value = ^NSString *{ return [[SGLosslessSoulseekManager sharedManager] menuSummaryText]; };
     losslessSoulseek.refreshOn = SGLosslessSoulseekDidUpdateNotification;
 
-    SGModRow *ambient = coloredPageRow(@"Ambient", @"sparkles.tv", purple, ^UIViewController *{
-        return [[SGModPage alloc] initWithTitle:@"Ambient" intro:nil sections:@[] footer:nil];
+    SGModRow *ambient = coloredPageRow(@"Ambient", @"cloud.moon.rain.fill", purple, ^UIViewController *{
+        return [SGAmbientMenu makePageViewController];
     });
+    ambient.value = ^NSString *{
+        return [SGAmbientAudioEngine sharedEngine].isPlaying ? @"Playing" : @"Mix your soundscape";
+    };
 
     NSMutableArray<SGModRow *> *mediaRows = [NSMutableArray arrayWithArray:@[
         downloads,
