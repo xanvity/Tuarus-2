@@ -10,7 +10,7 @@ BOOL SGAutoMixSupportedVersion(NSString *version) {
 }
 
 BOOL SGAutoMixEnabled(void) {
-    return SGFlag(SGKeyAutoMix, NO);
+    return SGFlag(SGKeyAutoMix, YES);
 }
 
 BOOL SGAutoMixAvoidRepeatsEnabled(void) {
@@ -112,9 +112,9 @@ static NSDictionary<NSString *, NSNumber *> *playbackFlags(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         flags = @{
-            @"core-automix.automix_enabled": @YES,
+            @"core-automix.automix_enabled": @NO,
             @"core-playback-setup.crossfade_enabled": @YES,
-            @"ios-feature-settings.automix_enabled": @YES,
+            @"ios-feature-settings.automix_enabled": @NO,
             @"ios-feature-settings.crossfade_enabled": @YES,
             @"ios-feature-settings.use_playback_settings_crossfade": @NO,
             @"playback-settings.use_playback_settings_crossfade": @NO,

@@ -168,23 +168,17 @@ static void apply(void) {
         return;
     }
     if (!available(sg_preferences)) { setStatus(@"Waiting for Spotify's playback preferences"); return; }
-    id track = get(sg_state, @"track");
-    BOOL planned = SGAutoMixHasTransition(metadata(track));
-    BOOL beat = SGAutoMixUsesBeatMatching();
-    BOOL fade = !beat || !planned;
-    NSInteger time = fade ? SGAutoMixBlendSeconds() * 1000 : 0;
-    NSString *signature = [NSString stringWithFormat:@"%d:%d:%ld", beat, fade, (long)time];
+    NSString *signature = [NSString stringWithFormat:@"taurus:%ld", (long)SGAutoMixBlendSeconds()];
     if (![signature isEqualToString:sg_applied]) {
         if (!snapshot()) {
             NSDictionary *saved = @{@"automix": @(readBool(sg_preferences, @"audioAutomix")),
                                     @"crossfade": @(readBool(sg_preferences, @"audioCrossfade")), @"time": @(readTime(sg_preferences))};
             [NSUserDefaults.standardUserDefaults setObject:saved forKey:kSavedPreferences];
         }
-        if (!writePreferences(beat, fade, time)) { setStatus(@"Spotify's playback preferences unavailable"); return; }
+        if (!writePreferences(NO, YES, SGAutoMixBlendSeconds() * 1000)) { setStatus(@"Spotify's playback preferences unavailable"); return; }
         sg_applied = signature;
     }
-    if (beat && planned) setStatus(@"Next transition · Spotify plan");
-    else setStatus([NSString stringWithFormat:beat ? @"Next transition · %ld s crossfade (no Spotify plan)" : @"Next transition · %ld s crossfade", (long)SGAutoMixBlendSeconds()]);
+    setStatus([NSString stringWithFormat:@"Taurus transition · %ld s crossfade · Spotify AutoMix off", (long)SGAutoMixBlendSeconds()]);
 }
 
 void SGAutoMixPlayerAvailable(id player) {
