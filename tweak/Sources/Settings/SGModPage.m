@@ -167,6 +167,7 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
     UITableViewCell *cell = SGDequeueCell(table, @"choice");
     NSUInteger index = (NSUInteger)path.row;
     SGFillCell(cell, _choices[index], index < _notes.count ? _notes[index] : nil, nil, nil);
+    SGApplySpatialCardToCell(cell, SGGreen(), path.row == SGInt(_key, _fallback));
     if ([_key isEqualToString:@"spotifyglass.theme.preset"]) {
         UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
         content.image = SGThemePresetSwatch(path.row);
