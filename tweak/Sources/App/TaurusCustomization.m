@@ -31,10 +31,13 @@ typedef UIViewController * _Nonnull (^SGCustomizationPageFactory)(void);
     _sectionNames = @[@"THEMES & CREATION", @"FEATURE LIBRARY", @"MOTION & PLAYER", @"DOWNLOADS & DEVICES"];
     _items = @[
         @[
-            @{@"title":@"Theme Marketplace", @"detail":@"Browse Taurus palettes and live theme previews", @"symbol":@"paintpalette.fill", @"accent":purple, @"factory":^UIViewController *{ return SGTaurusThemesPage(); }},
+            @{@"title":@"Theme Gallery", @"detail":@"Browse and apply the built-in Taurus collections", @"symbol":@"paintpalette.fill", @"accent":purple, @"factory":^UIViewController *{ return SGTaurusThemesPage(); }},
+            @{@"title":@"Theme Studio", @"detail":@"Create, edit, import and export custom theme packs", @"symbol":@"wand.and.stars", @"accent":green, @"factory":^UIViewController *{ return SGThemeStudioPage(); }},
+            @{@"title":@"My Downloads", @"detail":@"Manage imported Taurus theme packages", @"symbol":@"arrow.down.to.line", @"accent":cyan, @"factory":^UIViewController *{ return SGCustomizationDownloadsPage(); }},
             @{@"title":@"Appearance Studio", @"detail":@"Customize accent colors and interface appearance", @"symbol":@"slider.horizontal.3", @"accent":cyan, @"factory":^UIViewController *{ return SGAppearanceSettingsPage(); }},
         ],
         @[
+            @{@"title":@"Extension Library", @"detail":@"Open and configure Taurus feature modules", @"symbol":@"puzzlepiece.extension.fill", @"accent":purple, @"factory":^UIViewController *{ return SGExtensionLibraryPage(); }},
             @{@"title":@"NOVA AI DJ", @"detail":@"AI music discovery and playlist creation", @"symbol":@"sparkles", @"accent":purple, @"factory":^UIViewController *{ return SGNOVAPage(); }},
             @{@"title":@"Lyrics", @"detail":@"Lyrics display and source settings", @"symbol":@"quote.bubble.fill", @"accent":green, @"factory":^UIViewController *{ return SGLyricsSettingsPage(); }},
             @{@"title":@"Audio Effects", @"detail":@"Configure audio processing and sound enhancements", @"symbol":@"waveform", @"accent":cyan, @"factory":^UIViewController *{ return SGDSPSettingsPage(); }},
@@ -114,10 +117,8 @@ typedef UIViewController * _Nonnull (^SGCustomizationPageFactory)(void);
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     NSDictionary *item = self.items[indexPath.section][indexPath.row];
     SGCustomizationPageFactory factory = item[@"factory"];
-    if (![factory isKindOfClass:NSClassFromString(@"NSBlock")]) {
-        // Objective-C blocks are stored as objects; invoke only after validating the entry.
-    }
-    UIViewController *page = factory ? factory() : nil;
+    if (!factory) return;
+    UIViewController *page = factory();
     if (page) SGShowPage(self, page);
 }
 
