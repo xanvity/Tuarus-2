@@ -60,18 +60,27 @@ static NSString *SGPageHeroSubtitle(NSString *title) {
     self.tableView.separatorColor = [UIColor colorWithWhite:1 alpha:0.1];
     self.tableView.sectionHeaderTopPadding = 0;
 
-    // Give ordinary Taurus settings pages a branded hero when they do not provide
-    // a purpose-built header of their own. Subclasses can still replace this freely.
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+
+    // Do not query subclass table data sources from the base viewDidLoad:
+    // many pages finish preparing their data in their own viewDidLoad.
+    // At this point the complete subclass lifecycle has run, so the optional
+    // shared hero can be installed without calling into half-initialized pages.
+    if (self.tableView.tableHeaderView || !self.title.length) return;
+
     BOOL hasSettingsRows = NO;
     NSInteger sections = [self numberOfSectionsInTableView:self.tableView];
     for (NSInteger section = 0; section < sections && !hasSettingsRows; section++) {
         hasSettingsRows = [self tableView:self.tableView numberOfRowsInSection:section] > 0;
     }
-    if (!self.tableView.tableHeaderView && self.title.length && hasSettingsRows) {
-        UIView *hero = SGTaurusSettingsHero(self.title, SGPageHeroSubtitle(self.title), SGPageHeroSymbol(self.title));
-        objc_setAssociatedObject(self, &kSGPageDefaultHeroKey, hero, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        self.tableView.tableHeaderView = hero;
-    }
+    if (!hasSettingsRows) return;
+
+    UIView *hero = SGTaurusSettingsHero(self.title, SGPageHeroSubtitle(self.title), SGPageHeroSymbol(self.title));
+    objc_setAssociatedObject(self, &kSGPageDefaultHeroKey, hero, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    self.tableView.tableHeaderView = hero;
 }
 
 - (void)viewWillLayoutSubviews {
