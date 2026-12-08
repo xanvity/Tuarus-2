@@ -219,6 +219,18 @@ static NSDictionary<NSIndexPath *, NSValue *> *swappedFrames(UICollectionViewLay
 }
 %end
 
+static BOOL sectionContainsEpisodeRecommendations(UIView *cell) {
+    __block BOOL found = NO;
+    SGForEachView(cell, ^(UIView *view) {
+        if (found) return;
+        NSString *text = [NSString stringWithFormat:@"%@ %@", view.accessibilityLabel ?: @"",
+                          [view isKindOfClass:UILabel.class] ? ((UILabel *)view).text ?: @"" : @""];
+        NSString *lower = text.lowercaseString;
+        if ([lower containsString:@"episode"] || [lower containsString:@"podcast"]) found = YES;
+    });
+    return found;
+}
+
 %hook _TtC12Element_List18CollectionViewCell
 - (void)layoutSubviews {
     %orig;
@@ -255,6 +267,22 @@ static NSDictionary<NSIndexPath *, NSValue *> *swappedFrames(UICollectionViewLay
         }
     }
     NSInteger index = attributes.indexPath.section * 10000 + attributes.indexPath.item;
+    if (shelf && [root isKindOfClass:shelf] && sectionContainsEpisodeRecommendations((UIView *)self)) {
+        // Keep episode recommendations at Spotify's natural size so their Not Interested actions
+        // remain visible and their hit targets are not moved by the Top Picks enlargement.
+        UICollectionViewLayout *episodeLayout = ((UICollectionView *)root).collectionViewLayout;
+        if (objc_getAssociatedObject(episodeLayout, &kLargeKey)) {
+            objc_setAssociatedObject(episodeLayout, &kLargeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(episodeLayout, &kNaturalKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(episodeLayout, &kWidthKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [episodeLayout invalidateLayout];
+        }
+        if (index == sg_topIndex) {
+            sg_topIndex = NSIntegerMax;
+            sg_topPath = nil;
+        }
+        return result;
+    }
     if (!shelf || ![root isKindOfClass:shelf] || result.size.height <= kHeading) {
         // The top's place holds something else now (the feed came again): the next shelf measured takes it.
         if (index == sg_topIndex) sg_topIndex = NSIntegerMax;
