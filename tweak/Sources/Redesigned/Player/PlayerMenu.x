@@ -662,19 +662,15 @@ static void presentTaurusQueue(SGRPlayerMenuTakeover *takeover) {
     UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:queue];
     navigation.modalPresentationStyle = UIModalPresentationPageSheet;
     UIViewController *sheet = takeover.sheet;
-    UIViewController *presenter = sheet.presentingViewController ?: SGTopController();
+    UIViewController *presenter = sheet.presentingViewController;
     if (!presenter) {
-        reveal(takeover, @"the queue presenter was unavailable");
+        reveal(takeover, @"the queue presenter was unavailable; restoring Spotify's menu");
         return;
     }
     closeCard(takeover);
-    if (sheet.presentingViewController) {
-        [sheet dismissViewControllerAnimated:NO completion:^{
-            [presenter presentViewController:navigation animated:YES completion:nil];
-        }];
-    } else {
+    [sheet dismissViewControllerAnimated:NO completion:^{
         [presenter presentViewController:navigation animated:YES completion:nil];
-    }
+    }];
 }
 
 static SGRPlayerMenuItem *itemFor(SGRPlayerMenuTakeover *t, SGRPlayerMenuSpotifyRow *row, const SGRPlayerMenuKnownRow *known) {
