@@ -2,6 +2,7 @@
 #import "Core/SGUIMode.h"
 #import "Redesigned/Kit/SGRRepaint.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Kit/SGRGlass.h"
 #import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Navbar/Navbar.h"
@@ -28,6 +29,7 @@
 
 static const CGFloat kCardRadius = 24;
 static char kGlassKey, kProgressViewKey, kProgressAlphaKey, kProgressHiddenKey;
+static char kMiniToggleGlassKey;
 
 static __weak UIVisualEffectView *sg_cardGlass;
 static __weak UIView *sg_cardArtwork;
@@ -560,6 +562,8 @@ static void togglePlayback(void);
     _cover.layer.cornerCurve = kCACornerCurveContinuous;
     CGFloat toggleWidth = MIN(kToggleWidth, bounds.size.width / 3);
     _toggle.frame = CGRectMake(bounds.size.width - toggleWidth - 6, 0, toggleWidth, bounds.size.height);
+    // Give the mini-player transport its own tactile glass target in Apple Music mode.
+    if (appleMusic) SGRGlassBehind(_toggle, &kMiniToggleGlassKey, MIN(38.0, bounds.size.height - 8.0));
     CGFloat left = CGRectGetMaxX(_cover.frame) + kPillGap;
     _titleClip.frame = CGRectMake(left, 0, MAX(0, CGRectGetMinX(_toggle.frame) - kPillGap - left), bounds.size.height);
     [self layoutTitle];
@@ -623,6 +627,7 @@ static const CGFloat kMarqueeSpeed = 32, kMarqueePause = 1.4, kMarqueeFade = 18;
     UIImage *glyph = [UIImage systemImageNamed:paused ? @"play.fill" : @"pause.fill" withConfiguration:config];
     if (_toggle.currentImage != glyph) [_toggle setImage:glyph forState:UIControlStateNormal];
     _toggle.accessibilityLabel = paused ? @"Play" : @"Pause";
+    _toggle.accessibilityHint = paused ? @"Resumes playback" : @"Pauses playback";
 }
 
 - (void)showTitle:(NSString *)title cover:(UIImage *)cover paused:(BOOL)paused {
