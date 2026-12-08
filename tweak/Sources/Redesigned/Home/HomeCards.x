@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Settings/SGPageStyle.h"
 #import "Home.h"
 
 // Below this a card's picture is a glyph or a placeholder, not a cover.
@@ -39,7 +40,7 @@ static void backing(UIView *card, BOOL large) {
         back.backgroundColor = [UIColor colorWithWhite:1 alpha:0.14];
         back.layer.cornerCurve = kCACornerCurveContinuous;
         back.layer.borderWidth = 1;
-        back.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.14].CGColor;
+        back.layer.borderColor = [SGGreen() colorWithAlphaComponent:0.30].CGColor;
         objc_setAssociatedObject(card, &kBackingKey, back, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (back.superview != card) [card insertSubview:back atIndex:0];
