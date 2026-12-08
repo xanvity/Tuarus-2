@@ -1,6 +1,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Settings/SGPageStyle.h"
 #import "Shared/LockScreenArtwork/SGAppleArtwork.h"
 #import "Shared/LockScreenArtwork/SGArtworkFile.h"
 #import "Shared/LockScreenArtwork/SGCanvas.h"
@@ -77,7 +78,7 @@ static void watch(UIView *view, const void *key, void (^laidOut)(UIView *view)) 
 static char kReadyContext;
 
 @implementation SGRAlbumHero {
-    CAGradientLayer *_scrim, *_dissolve;
+    CAGradientLayer *_scrim, *_dissolve, *_themeRim;
     __weak UIImageView *_cover;
     NSString *_motionFor;
     NSURLSessionTask *_fetch;
@@ -107,6 +108,12 @@ static char kReadyContext;
     _dissolve = [CAGradientLayer layer];
     _dissolve.zPosition = 2;
     [self.layer addSublayer:_dissolve];
+
+    _themeRim = [CAGradientLayer layer];
+    _themeRim.zPosition = 3;
+    _themeRim.startPoint = CGPointMake(0, 0);
+    _themeRim.endPoint = CGPointMake(1, 0);
+    [self.layer addSublayer:_themeRim];
 
     self.fieldColor = SGRNeutralField();
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_fieldColorDidChange) name:SGRFieldColorDidChangeNotification object:nil];
@@ -169,6 +176,10 @@ static char kReadyContext;
     CGFloat fade = round(bounds.size.height * kDissolve);
     _dissolve.frame = CGRectMake(0, bounds.size.height - fade, bounds.size.width, fade);
     _motion.frame = bounds;
+    _themeRim.frame = CGRectMake(0, 0, bounds.size.width, 2.0);
+    _themeRim.colors = @[(id)[SGGreen() colorWithAlphaComponent:0.52].CGColor,
+                         (id)[UIColor colorWithWhite:1 alpha:0.12].CGColor,
+                         (id)[SGGreen() colorWithAlphaComponent:0.08].CGColor];
     [CATransaction commit];
 }
 
