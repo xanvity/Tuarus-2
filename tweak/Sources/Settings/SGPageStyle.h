@@ -31,6 +31,8 @@ extern const CGFloat SGSectionGap;   // above a section with no header, so its c
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName);
 // Applies the native iOS 26 Liquid Glass material (or accessible blur/solid fallback) to Taurus settings cells.
 void SGApplyLiquidGlassToCell(UITableViewCell *cell);
+// Joins adjacent rows into one section card, rounding only the outer corners.
+void SGApplyLiquidGlassToCellAtPosition(UITableViewCell *cell, BOOL first, BOOL last);
 UIView *SGSectionHeader(UITableView *table, NSString *title);
 UIView *SGSectionFooter(UITableView *table, NSString *text);
 CGFloat SGSectionFooterHeight(UITableView *table, NSString *text);

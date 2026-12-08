@@ -140,6 +140,9 @@ static char kTaurusSettingsCellGlassKey;
 @property(nonatomic,strong) UIColor *lastAccent;
 @property(nonatomic,strong) UIColor *lastSurface;
 @property(nonatomic) BOOL configured;
+@property(nonatomic) BOOL firstInCard;
+@property(nonatomic) BOOL lastInCard;
+- (void)setCardPositionFirst:(BOOL)first last:(BOOL)last;
 - (void)refreshAppearance;
 @end
 
@@ -186,17 +189,34 @@ static char kTaurusSettingsCellGlassKey;
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    self.surfaceView.frame = CGRectInset(self.bounds, 0, 2.5);
+    CGFloat topInset = self.firstInCard ? 2.5 : 0.0;
+    CGFloat bottomInset = self.lastInCard ? 2.5 : 0.0;
+    self.surfaceView.frame = CGRectMake(0, topInset, CGRectGetWidth(self.bounds), MAX(0, CGRectGetHeight(self.bounds) - topInset - bottomInset));
+    BOOL roundTop = self.firstInCard, roundBottom = self.lastInCard;
+    CACornerMask corners = 0;
+    if (roundTop) corners |= kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
+    if (roundBottom) corners |= kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+    self.surfaceView.layer.maskedCorners = corners;
+    self.glass.layer.maskedCorners = corners;
     CGRect bounds = self.surfaceView.bounds;
     self.gradient.frame = bounds;
     CGFloat glowSize = MIN(116, MAX(82, CGRectGetHeight(bounds) + 34));
     self.glow.frame = CGRectMake(CGRectGetWidth(bounds) - glowSize * 0.72,
                                  -glowSize * 0.46, glowSize, glowSize);
     self.outline.frame = bounds;
+    UIRectCorner rounded = (roundTop ? (UIRectCornerTopLeft | UIRectCornerTopRight) : 0) | (roundBottom ? (UIRectCornerBottomLeft | UIRectCornerBottomRight) : 0);
     self.outline.path = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 0.45, 0.45)
-                                                   cornerRadius:16.5].CGPath;
+                                             byRoundingCorners:rounded
+                                                   cornerRadii:CGSizeMake(16.5, 16.5)].CGPath;
     self.glass.frame = bounds;
     SGShapeGlass(self.glass, 17, NO);
+}
+
+- (void)setCardPositionFirst:(BOOL)first last:(BOOL)last {
+    if (_firstInCard == first && _lastInCard == last) return;
+    _firstInCard = first;
+    _lastInCard = last;
+    [self setNeedsLayout];
 }
 
 - (void)refreshAppearance {
@@ -251,7 +271,7 @@ static char kTaurusSettingsCellGlassKey;
 
 @end
 
-void SGApplyLiquidGlassToCell(UITableViewCell *cell) {
+void SGApplyLiquidGlassToCellAtPosition(UITableViewCell *cell, BOOL first, BOOL last) {
     if (!cell) return;
     SGSettingsCardBackground *background = nil;
     if ([cell.backgroundView isKindOfClass:SGSettingsCardBackground.class]) {
@@ -268,10 +288,15 @@ void SGApplyLiquidGlassToCell(UITableViewCell *cell) {
         cell.backgroundView = background;
     }
     background.frame = cell.bounds;
+    [background setCardPositionFirst:first last:last];
     [background refreshAppearance];
     cell.separatorInset = UIEdgeInsetsMake(0, CGRectGetWidth(cell.bounds), 0, 0);
     cell.backgroundColor = UIColor.clearColor;
     cell.contentView.backgroundColor = UIColor.clearColor;
+}
+
+void SGApplyLiquidGlassToCell(UITableViewCell *cell) {
+    SGApplyLiquidGlassToCellAtPosition(cell, YES, YES);
 }
 
 const CGFloat SGSectionHeaderHeight = 38;

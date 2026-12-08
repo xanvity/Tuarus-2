@@ -21,7 +21,9 @@ static char kSGPagePressAnimatorKey;
     // Theme/accent presets can change while another settings page is pushed.
     // Refresh the visible card layers when returning without reloading controls.
     for (UITableViewCell *cell in self.tableView.visibleCells) {
-        SGApplyLiquidGlassToCell(cell);
+        NSIndexPath *path = [self.tableView indexPathForCell:cell];
+        NSInteger count = path ? [self.tableView.dataSource tableView:self.tableView numberOfRowsInSection:path.section] : 1;
+        SGApplyLiquidGlassToCellAtPosition(cell, !path || path.row == 0, !path || path.row == count - 1);
     }
 }
 
@@ -38,7 +40,8 @@ static char kSGPagePressAnimatorKey;
 // Audio Effects, Lyrics settings, preset lists and other SGPage descendants inherit it.
 // The index-path marker prevents cells animating repeatedly while the user scrolls.
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
-    SGApplyLiquidGlassToCell(cell);
+    NSInteger count = [table.dataSource tableView:table numberOfRowsInSection:indexPath.section];
+    SGApplyLiquidGlassToCellAtPosition(cell, indexPath.row == 0, indexPath.row == count - 1);
 
     if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) return;
 
