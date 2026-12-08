@@ -17,6 +17,12 @@ static char kSGPagePressAnimatorKey;
     [super viewWillAppear:animated];
     self.tableView.backgroundColor = SGPageBackground();
     self.tableView.separatorColor = [UIColor colorWithWhite:1 alpha:0.1];
+
+    // Theme/accent presets can change while another settings page is pushed.
+    // Refresh the visible card layers when returning without reloading controls.
+    for (UITableViewCell *cell in self.tableView.visibleCells) {
+        SGApplyLiquidGlassToCell(cell);
+    }
 }
 
 // Inset grouped cards on Spotify's dark grey, a hairline between the rows of a card.
