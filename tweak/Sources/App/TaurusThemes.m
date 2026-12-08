@@ -148,8 +148,10 @@ static BOOL SGThemeAtmosphereOn(void) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"Taurus Themes";
-    self.tableView.hidden = YES;
     self.tableView.scrollEnabled = NO;
+    self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
+    self.tableView.backgroundColor = UIColor.clearColor;
+    self.tableView.showsVerticalScrollIndicator = NO;
     self.view.backgroundColor = SGPageBackground();
 
     _scroll = [UIScrollView new];
@@ -369,6 +371,7 @@ static BOOL SGThemeAtmosphereOn(void) {
     NSInteger selected = SGThemeSelected();
     UIColor *accent = SGThemeAccentAt(selected);
     UIColor *background = SGThemeColor(kSGThemeBackgrounds[selected]);
+    _atmosphereSwitch.onTintColor = accent;
     _heroName.text = kSGThemeNames[selected];
     _heroSubtitle.text = kSGThemeDescriptions[selected];
     _hero.backgroundColor = background;
