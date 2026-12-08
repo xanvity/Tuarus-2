@@ -739,8 +739,10 @@ static UILabel *timeLabel(void) {
         [self startRestTimerIfNeeded];
         return;
     }
+    // Tapping the stage should not immediately dismiss the artwork and controls.
+    // Leave visible controls up and restart the regular auto-hide timer; wake only when hidden.
     if (_shield.hidden) {
-        [self restControls];
+        [self startRestTimerIfNeeded];
     } else {
         [self wake];
     }
