@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
+#import "Settings/SGPageStyle.h"
 
 static char kFieldKey, kCancelKey;
 
@@ -23,6 +24,7 @@ static void capsule(UIView *shape) {
 %hook _TtC28YourLibrary_YourLibraryXImpl21YourLibrarySearchView
 - (void)layoutSubviews {
     %orig;
+    ((UIView *)self).backgroundColor = SGPageBackground();
     UIView *header = childNamed((UIView *)self, @"YourLibrarySearchHeaderView");
     if (!header) return;
     SGRLibraryClearScrim(header);

@@ -24,6 +24,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Core/SGHomeKeys.h"
+#import "Settings/SGPageStyle.h"
 #import "Home.h"
 
 // Tries at finding the tab's name before settling for the English one: a miss walks the window.
@@ -193,7 +194,10 @@ void SGRHomeProfilePhotoPreferenceChanged(void) {
 
 static void layoutHeader(UIViewController *page) {
     UIView *view = page.viewIfLoaded;
-    if (!view || !findHeader(view)) return;
+    if (!view) return;
+    // Theme the Home canvas only; Spotify shelf cards and artwork retain their own appearance.
+    view.backgroundColor = SGPageBackground();
+    if (!findHeader(view)) return;
     if ([objc_getAssociatedObject(page, &kLayoutKey) boolValue]) return;
     objc_setAssociatedObject(page, &kLayoutKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIView *header = sg_header;

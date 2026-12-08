@@ -3,6 +3,7 @@
 #import "Core/SGUIMode.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
+#import "Settings/SGPageStyle.h"
 
 NSString *const SGRLibraryListIdentifier = @"YourLibraryContent.collectionView";
 
@@ -260,6 +261,8 @@ static NSArray<UIView *> *placeFolder(UIView *header) {
 }
 
 static void layoutRoot(UIView *page) {
+    // Theme the Library canvas only; row artwork and individual cards remain unchanged.
+    page.backgroundColor = SGPageBackground();
     UIView *header = childNamed(page, @"YourLibraryHeaderView");
     if (!header) return;
     [header layoutIfNeeded];
@@ -280,6 +283,7 @@ static void layoutRoot(UIView *page) {
 }
 
 static void layoutFolder(UIView *page) {
+    page.backgroundColor = SGPageBackground();
     UIView *header = childNamed(page, @"FolderHeaderView");
     if (!header) return;
     [header layoutIfNeeded];
