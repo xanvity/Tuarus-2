@@ -28,7 +28,7 @@ typedef UIViewController * _Nonnull (^SGCustomizationPageFactory)(void);
     UIColor *cyan = [UIColor colorWithRed:0.20 green:0.72 blue:0.95 alpha:1];
     UIColor *green = SGGreen();
 
-    _sectionNames = @[@"THEME & APPEARANCE", @"EXTENSION LIBRARY", @"MOTION & PLAYBACK UI", @"LIBRARY & TOOLS"];
+    _sectionNames = @[@"THEMES & CREATION", @"FEATURE LIBRARY", @"MOTION & PLAYER", @"DOWNLOADS & DEVICES"];
     _items = @[
         @[
             @{@"title":@"Theme Marketplace", @"detail":@"Browse Taurus palettes and live theme previews", @"symbol":@"paintpalette.fill", @"accent":purple, @"factory":^UIViewController *{ return SGTaurusThemesPage(); }},
@@ -48,7 +48,7 @@ typedef UIViewController * _Nonnull (^SGCustomizationPageFactory)(void);
             @{@"title":@"Mix Studio", @"detail":@"Configure Taurus AutoMix", @"symbol":@"waveform.path", @"accent":purple, @"factory":^UIViewController *{ return SGAutoMixSettingsPage(); }},
         ],
         @[
-            @{@"title":@"Downloads Manager", @"detail":@"Manage Taurus download settings", @"symbol":@"arrow.down.circle.fill", @"accent":green, @"factory":^UIViewController *{ return SGDownloadsSettingsPage(); }},
+            @{@"title":@"Downloads Settings", @"detail":@"Configure Taurus download behavior", @"symbol":@"arrow.down.circle.fill", @"accent":green, @"factory":^UIViewController *{ return SGDownloadsSettingsPage(); }},
             @{@"title":@"TV & AirPlay", @"detail":@"Configure supported external playback routes", @"symbol":@"airplayvideo", @"accent":cyan, @"factory":^UIViewController *{ return SGAirPlaySettingsPage(); }},
             @{@"title":@"3D Album Universe", @"detail":@"Open the interactive album environment", @"symbol":@"cube.transparent", @"accent":purple, @"factory":^UIViewController *{ return SGAlbumUniversePage(); }},
         ],
