@@ -19,6 +19,7 @@ const NSTimeInterval SGRCrossfade = 0.35;
 static const NSTimeInterval kLayoutDuration = 0.45, kPressDuration = 0.32;
 static const NSTimeInterval kRespondDuration = 0.4, kExitDuration = 0.26;
 static const CGFloat kPressDamping = 0.62, kRespondDamping = 0.78, kExitDamping = 1;
+static NSMutableSet<UIViewPropertyAnimator *> *sg_runningAnimators;
 
 UIColor *SGRPrimary(void) { return UIColor.whiteColor; }
 UIColor *SGRSecondary(void) { return [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.80 : 0.65]; }
@@ -113,11 +114,15 @@ void SGRAnimate(SGRMotion motion, void (^animations)(void), void (^completion)(B
         if (completion) completion(YES);
         return;
     }
-    if (completion) {
-        [animator addCompletion:^(UIViewAnimatingPosition position) {
-            completion(position == UIViewAnimatingPositionEnd);
-        }];
-    }
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ sg_runningAnimators = [NSMutableSet set]; });
+    [sg_runningAnimators addObject:animator];
+    __weak UIViewPropertyAnimator *weakAnimator = animator;
+    [animator addCompletion:^(UIViewAnimatingPosition position) {
+        if (completion) completion(position == UIViewAnimatingPositionEnd);
+        UIViewPropertyAnimator *finished = weakAnimator;
+        if (finished) [sg_runningAnimators removeObject:finished];
+    }];
     [animator startAnimation];
 }
 
@@ -126,15 +131,5 @@ void SGRAnimateLayout(UIView *host, void (^animations)(void), void (^completion)
         if (animations) animations();
         [host layoutIfNeeded];
     };
-    UIViewPropertyAnimator *animator = SGRPropertyAnimator(SGRMotionLayout, move);
-    if (!animator) {
-        if (completion) completion(YES);
-        return;
-    }
-    if (completion) {
-        [animator addCompletion:^(UIViewAnimatingPosition position) {
-            completion(position == UIViewAnimatingPositionEnd);
-        }];
-    }
-    [animator startAnimation];
+    SGRAnimate(SGRMotionLayout, move, completion);
 }
