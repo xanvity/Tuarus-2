@@ -11,9 +11,16 @@ static BOOL isBaseGrey(CGColorRef color) {
     return c[0] > 0.01 && c[0] <= 0.10 && fabs(c[0] - c[1]) < 0.02 && fabs(c[1] - c[2]) < 0.02;
 }
 
-// Layers get set from background threads too, so no autoreleased UIColor here.
-static CGColorRef copyBlack(CGColorRef color) {
-    return CGColorCreateGenericGray(0, CGColorGetAlpha(color));
+// Theme the neutral Spotify base surfaces while preserving their original alpha.
+static CGColorRef copyThemeBackground(CGColorRef color) {
+    CGFloat alpha = CGColorGetAlpha(color);
+    if (SGFlag(SGKeyAmoled, NO)) return CGColorCreateGenericGray(0, alpha);
+    NSInteger preset = MAX(0, MIN(5, SGInt(@"spotifyglass.theme.preset", 0)));
+    static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x101010};
+    uint32_t rgb = backgrounds[preset];
+    return CGColorCreateGenericRGB(((rgb >> 16) & 0xFF) / 255.0,
+                                   ((rgb >> 8) & 0xFF) / 255.0,
+                                   (rgb & 0xFF) / 255.0, alpha);
 }
 
 %hook CALayer
@@ -22,9 +29,9 @@ static CGColorRef copyBlack(CGColorRef color) {
         %orig;
         return;
     }
-    CGColorRef black = copyBlack(color);
-    %orig(black);
-    CGColorRelease(black);
+    CGColorRef themed = copyThemeBackground(color);
+    %orig(themed);
+    CGColorRelease(themed);
 }
 %end
 
@@ -37,9 +44,9 @@ static CGColorRef copyBlack(CGColorRef color) {
             [mapped addObject:entry];
             continue;
         }
-        CGColorRef black = copyBlack(color);
-        [mapped addObject:(__bridge id)black];
-        CGColorRelease(black);
+        CGColorRef themed = copyThemeBackground(color);
+        [mapped addObject:(__bridge id)themed];
+        CGColorRelease(themed);
     }
     %orig(colors ? mapped : nil);
 }
@@ -55,7 +62,7 @@ static CGColorRef copyBlack(CGColorRef color) {
 %end
 
 %ctor {
-    if (SGNativeUI() && SGFlag(SGKeyAmoled, NO)) {
+    if (SGNativeUI()) {
         %init;
     }
 }
