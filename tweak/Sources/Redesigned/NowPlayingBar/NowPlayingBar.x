@@ -205,7 +205,7 @@ static CGFloat progressThickness(void) {
     _track = [UIView new];
     _track.backgroundColor = [UIColor colorWithWhite:1 alpha:0.24];
     _fill = [UIView new];
-    _fill.backgroundColor = SGAppearanceModeStored() == SGAppearanceModeAppleMusic ? [UIColor colorWithRed:0.98 green:0.14 blue:0.24 alpha:1] : UIColor.whiteColor;
+    _fill.backgroundColor = SGAppearanceModeStored() == SGAppearanceModeAppleMusic ? (SGRAccentColor() ?: [UIColor colorWithRed:0.98 green:0.14 blue:0.24 alpha:1]) : UIColor.whiteColor;
     [self addSubview:_track];
     [self addSubview:_fill];
     return self;
