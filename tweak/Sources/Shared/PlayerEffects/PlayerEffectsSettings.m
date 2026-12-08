@@ -28,7 +28,7 @@ NSString *SGPlayerEffectsSummary(void) {
 }
 
 UIViewController *SGPlayerEffectsSettingsPage(void) {
-    UIColor *blue = [UIColor colorWithRed:0.18 green:0.52 blue:0.98 alpha:1.0];
+    UIColor *blue = SGGreen(); // selected Taurus Themes accent
     UIColor *violet = [UIColor colorWithRed:0.55 green:0.30 blue:0.98 alpha:1.0];
     UIColor *cyan = [UIColor colorWithRed:0.12 green:0.78 blue:0.88 alpha:1.0];
 
