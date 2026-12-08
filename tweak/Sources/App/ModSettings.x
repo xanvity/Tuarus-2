@@ -455,6 +455,9 @@ static UIViewController *modSettingsPage(void) {
 
     [sections addObject:SGSection(@"Developer Tools", @[inspectElement])];
 
+    SGModRow *diagnostics = coloredPageRow(@"Crash & Bug Diagnostics", @"stethoscope", teal, ^UIViewController *{ return SGDeviceLogsPage(); });
+    [sections addObject:SGSection(@"DIAGNOSTICS", @[diagnostics])];
+
     NSMutableArray<SGModRow *> *bottomRows = [NSMutableArray array];
     SGModRow *tutorial = SGActionRow(
         @"Replay Taurus tutorial",

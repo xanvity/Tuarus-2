@@ -101,7 +101,6 @@ UIViewController *SGAboutPage(void) {
     [sections addObjectsFromArray:@[
         SGSection(nil, @[
             withSymbol(SGPageRow(@"Licenses", ^UIViewController *{ return SGLicensesPage(); }), @"doc.text"),
-            withSymbol(SGPageRow(@"Crash & bug diagnostics", ^UIViewController *{ return SGDeviceLogsPage(); }), @"stethoscope"),
             withSymbol(SGActionRow(@"Welcome tour", nil, ^{ SGShowOnboarding(); }), @"map"),
         ]),
         SGSection(nil, @[
