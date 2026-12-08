@@ -189,6 +189,12 @@ static NSInteger SGThemeRGBFromColor(UIColor *color) {
 }
 
 static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) {
+    // The redesigned accent engine keeps a live cached value; use its own picker so
+    // the cache and repaint notification are updated together.
+    if (!background && SGRedesignedUIStored()) {
+        SGRPickAccent();
+        return;
+    }
     static SGTaurusThemePickerDelegate *delegate;
     if (!delegate) delegate = [SGTaurusThemePickerDelegate new];
     __weak UIViewController *weakOwner = owner;
@@ -197,9 +203,6 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
         if (rgb < 0) return;
         if (background) {
             SGSetInt(@"spotifyglass.theme.custom.background", rgb);
-        } else if (SGRedesignedUIStored()) {
-            SGSetInt(SGRKeyAccent, rgb);
-            [NSNotificationCenter.defaultCenter postNotificationName:SGRAccentDidChangeNotification object:nil];
         } else {
             SGSetInt(SGKeyAccent, rgb);
         }
@@ -271,6 +274,11 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
     [self buildHero];
     [self buildThemeGrid];
     [self buildAtmosphereControl];
+    __weak typeof(self) weakSelf = self;
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRAccentDidChangeNotification object:nil
+                                                      queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+        [weakSelf refreshSelection];
+    }];
     UILabel *note = [UILabel new];
     note.text = kSGThemeRestartNote;
     note.textColor = [UIColor colorWithWhite:1 alpha:0.48];
