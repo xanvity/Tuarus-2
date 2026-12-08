@@ -175,6 +175,7 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
         cell.contentConfiguration = content;
     }
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    cell.accessoryView = nil;
     if (path.row == SGInt(_key, _fallback)) {
         UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
         tick.tintColor = SGGreen();
