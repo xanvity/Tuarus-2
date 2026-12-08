@@ -130,20 +130,127 @@ UIImage *SGTileImage(NSString *symbol) {
 
 static char kTaurusSettingsCellGlassKey;
 
+@interface SGSettingsCardBackground : UIView
+@property(nonatomic,strong) CAGradientLayer *gradient;
+@property(nonatomic,strong) CAGradientLayer *glow;
+@property(nonatomic,strong) CAShapeLayer *outline;
+@property(nonatomic,strong) UIVisualEffectView *glass;
+@property(nonatomic,strong) UIColor *lastAccent;
+- (void)refreshAppearance;
+@end
+
+@implementation SGSettingsCardBackground
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.userInteractionEnabled = NO;
+    self.backgroundColor = [SGCardBackground() colorWithAlphaComponent:0.58];
+    self.layer.cornerRadius = 17;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    self.layer.masksToBounds = YES;
+
+    _gradient = [CAGradientLayer layer];
+    _gradient.startPoint = CGPointMake(0, 0);
+    _gradient.endPoint = CGPointMake(1, 1);
+    [self.layer insertSublayer:_gradient atIndex:0];
+
+    _glow = [CAGradientLayer layer];
+    _glow.type = kCAGradientLayerRadial;
+    _glow.startPoint = CGPointMake(0.5, 0.5);
+    _glow.endPoint = CGPointMake(1, 1);
+    _glow.locations = @[@0, @1];
+    [self.layer addSublayer:_glow];
+
+    _outline = [CAShapeLayer layer];
+    _outline.fillColor = UIColor.clearColor.CGColor;
+    _outline.lineWidth = 0.8;
+    [self.layer addSublayer:_outline];
+
+    _glass = (UIVisualEffectView *)SGGlassFor(self, &kTaurusSettingsCellGlassKey);
+    _glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    _glass.alpha = 0.82;
+    SGShapeGlass(_glass, 17, NO);
+    [self refreshAppearance];
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    self.gradient.frame = self.bounds;
+    CGFloat glowSize = MIN(116, MAX(82, CGRectGetHeight(self.bounds) + 34));
+    self.glow.frame = CGRectMake(CGRectGetWidth(self.bounds) - glowSize * 0.72,
+                                 -glowSize * 0.46, glowSize, glowSize);
+    self.outline.frame = self.bounds;
+    self.outline.path = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(self.bounds, 0.45, 0.45)
+                                                   cornerRadius:16.5].CGPath;
+    self.glass.frame = self.bounds;
+    SGShapeGlass(self.glass, 17, NO);
+}
+
+- (void)refreshAppearance {
+    UIColor *accent = SGGreen() ?: [UIColor colorWithRed:0.12 green:0.84 blue:0.38 alpha:1];
+    UIColor *surface = SGCardBackground() ?: [UIColor colorWithWhite:0.12 alpha:1];
+    NSArray *colors = @[
+        (__bridge id)[surface colorWithAlphaComponent:0.88].CGColor,
+        (__bridge id)[accent colorWithAlphaComponent:0.16].CGColor,
+        (__bridge id)[surface colorWithAlphaComponent:0.72].CGColor
+    ];
+    NSArray *oldColors = self.gradient.colors;
+    self.gradient.colors = colors;
+    self.gradient.locations = @[@0, @0.56, @1];
+    if (self.lastAccent && ![self.lastAccent isEqual:accent] &&
+        oldColors.count == colors.count && !UIAccessibilityIsReduceMotionEnabled() && UIView.areAnimationsEnabled) {
+        CABasicAnimation *blend = [CABasicAnimation animationWithKeyPath:@"colors"];
+        blend.fromValue = oldColors;
+        blend.toValue = colors;
+        blend.duration = 0.42;
+        blend.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        [self.gradient addAnimation:blend forKey:@"taurus.settings.cardThemeBlend"];
+    }
+
+    self.backgroundColor = [surface colorWithAlphaComponent:0.56];
+    self.glow.colors = @[
+        (__bridge id)[accent colorWithAlphaComponent:0.30].CGColor,
+        (__bridge id)[accent colorWithAlphaComponent:0.0].CGColor
+    ];
+    self.outline.strokeColor = [accent colorWithAlphaComponent:0.24].CGColor;
+
+    [self.glow removeAnimationForKey:@"taurus.settings.cardGlow"];
+    if (!UIAccessibilityIsReduceMotionEnabled() && UIView.areAnimationsEnabled) {
+        CABasicAnimation *pulse = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        pulse.fromValue = @0.34;
+        pulse.toValue = @0.78;
+        pulse.duration = 3.1;
+        pulse.autoreverses = YES;
+        pulse.repeatCount = HUGE_VALF;
+        pulse.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        [self.glow addAnimation:pulse forKey:@"taurus.settings.cardGlow"];
+    } else {
+        self.glow.opacity = 0.48;
+    }
+    self.lastAccent = accent;
+}
+
+@end
+
 void SGApplyLiquidGlassToCell(UITableViewCell *cell) {
     if (!cell) return;
-    UIView *background = cell.backgroundView;
-    if (!background) {
-        background = [[UIView alloc] initWithFrame:cell.bounds];
+    SGSettingsCardBackground *background = nil;
+    if ([cell.backgroundView isKindOfClass:SGSettingsCardBackground.class]) {
+        background = (SGSettingsCardBackground *)cell.backgroundView;
+    } else {
+        UIView *previous = cell.backgroundView;
+        background = [[SGSettingsCardBackground alloc] initWithFrame:cell.bounds];
         background.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        background.userInteractionEnabled = NO;
+        if (previous) {
+            previous.frame = background.bounds;
+            previous.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            [background addSubview:previous];
+        }
         cell.backgroundView = background;
     }
-    background.backgroundColor = UIColor.clearColor;
-    UIVisualEffectView *glass = (UIVisualEffectView *)SGGlassFor(background, &kTaurusSettingsCellGlassKey);
-    glass.frame = background.bounds;
-    glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    SGShapeGlass(glass, 16, NO);
+    background.frame = cell.bounds;
+    [background refreshAppearance];
     cell.backgroundColor = UIColor.clearColor;
     cell.contentView.backgroundColor = UIColor.clearColor;
 }
