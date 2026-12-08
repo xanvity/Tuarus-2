@@ -7,6 +7,8 @@
 
 static char kSGPageDefaultHeroKey;
 static char kSGIsolatedNavigationKey;
+static BOOL sg_pagesConform;
+static BOOL sg_pageRegistrationAttempted;
 
 static NSString *SGPageHeroSymbol(NSString *title) {
     NSString *name = title.lowercaseString ?: @"";
@@ -126,7 +128,22 @@ static NSString *SGPageDiagnosticName(UIViewController *page) {
 @end
 
 void SGRegisterPages(void) {
-    SGLog(@"Taurus settings use an isolated UIKit navigation stack");
+    @synchronized (SGPage.class) {
+        if (sg_pageRegistrationAttempted) return;
+        sg_pageRegistrationAttempted = YES;
+
+        // Spotify registers this Swift protocol under its mangled runtime name.
+        // Check for an existing conformance before adding it so repeated startup
+        // paths cannot attempt to mutate the class protocol list more than once.
+        Protocol *pageProtocol = objc_getProtocol("_TtP19Tome_PageAttributes17SPTPageController_");
+        if (!pageProtocol) pageProtocol = objc_getProtocol("SPTPageController");
+        sg_pagesConform = pageProtocol &&
+            (class_conformsToProtocol(SGPage.class, pageProtocol) ||
+             class_addProtocol(SGPage.class, pageProtocol));
+        SGLog(sg_pagesConform
+            ? @"Taurus pages registered for Spotify native navigation"
+            : @"Spotify page protocol unavailable; Taurus uses UIKit navigation fallback");
+    }
 }
 
 void SGShowPage(UIViewController *owner, UIViewController *page) {
@@ -134,6 +151,10 @@ void SGShowPage(UIViewController *owner, UIViewController *page) {
         SGDiagnosticsRecordPageEvent(@"nil page passed to SGShowPage", @"PRESENTATION_REJECTED");
         return;
     }
+
+    // Register lazily as well as from the startup hook. This guarantees the
+    // conformance is in place before the first Taurus page is pushed.
+    SGRegisterPages();
 
     NSString *pageName = SGPageDiagnosticName(page);
     NSString *ownerName = owner ? SGPageDiagnosticName(owner) : @"no owner";
@@ -159,21 +180,34 @@ void SGShowPage(UIViewController *owner, UIViewController *page) {
             return;
         }
 
-        UINavigationController *existingNavigation = presenter.navigationController;
-        if ([presenter isKindOfClass:SGPage.class] && existingNavigation &&
-            objc_getAssociatedObject(existingNavigation, &kSGIsolatedNavigationKey)) {
-            SGDiagnosticsRecordPageEvent(pageName, @"PUSH_BEGIN");
-            [existingNavigation pushViewController:page animated:YES];
-            SGDiagnosticsRecordPageEvent(pageName, @"PUSH_SENT");
+        UINavigationController *navigation = presenter.navigationController;
+        BOOL isTaurusStack = navigation &&
+            objc_getAssociatedObject(navigation, &kSGIsolatedNavigationKey) != nil;
+
+        // Taurus pages use Spotify's own navigation stack whenever it is
+        // available. Keep the isolated UIKit stack only as a compatibility
+        // fallback for controllers that are not hosted by Spotify navigation.
+        if (navigation && !isTaurusStack && sg_pagesConform &&
+            !navigation.isBeingDismissed && navigation.viewIfLoaded.window) {
+            SGDiagnosticsRecordPageEvent(pageName, @"SPOTIFY_NATIVE_PUSH_BEGIN");
+            [navigation pushViewController:page animated:YES];
+            SGDiagnosticsRecordPageEvent(pageName, @"SPOTIFY_NATIVE_PUSH_SENT");
+            return;
+        }
+
+        if (navigation && isTaurusStack && [presenter isKindOfClass:SGPage.class]) {
+            SGDiagnosticsRecordPageEvent(pageName, @"TAURUS_STACK_PUSH_BEGIN");
+            [navigation pushViewController:page animated:YES];
+            SGDiagnosticsRecordPageEvent(pageName, @"TAURUS_STACK_PUSH_SENT");
             return;
         }
 
         SGDiagnosticsRecordPageEvent(pageName, @"PRESENT_BEGIN");
-        UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:page];
-        objc_setAssociatedObject(navigation, &kSGIsolatedNavigationKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        navigation.modalPresentationStyle = UIModalPresentationFullScreen;
-        navigation.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-        [presenter presentViewController:navigation animated:YES completion:^{
+        UINavigationController *fallback = [[UINavigationController alloc] initWithRootViewController:page];
+        objc_setAssociatedObject(fallback, &kSGIsolatedNavigationKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        fallback.modalPresentationStyle = UIModalPresentationFullScreen;
+        fallback.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        [presenter presentViewController:fallback animated:YES completion:^{
             SGDiagnosticsRecordPageEvent(pageName, @"PRESENTATION_COMPLETED");
         }];
         SGDiagnosticsRecordPageEvent(pageName, @"PRESENTATION_SENT");
