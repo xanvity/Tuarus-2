@@ -437,6 +437,18 @@ static UIViewPropertyAnimator *setBlurIntensity(UIVisualEffectView *view, UIView
     return fractional;
 }
 
+static UIColor *SGRVisualizerThemeColor(CGFloat hue, CGFloat saturation, CGFloat brightness, CGFloat alpha) {
+    UIColor *base = [UIColor colorWithHue:hue saturation:saturation brightness:brightness alpha:1];
+    CGFloat r = 0, g = 0, b = 0, a = 1, tr = 0, tg = 0, tb = 0, ta = 1;
+    [base getRed:&r green:&g blue:&b alpha:&a];
+    [SGGreen() getRed:&tr green:&tg blue:&tb alpha:&ta];
+    const CGFloat themeMix = 0.14;
+    return [UIColor colorWithRed:r * (1.0 - themeMix) + tr * themeMix
+                           green:g * (1.0 - themeMix) + tg * themeMix
+                            blue:b * (1.0 - themeMix) + tb * themeMix
+                           alpha:alpha];
+}
+
 static CAGradientLayer *fill(CAShapeLayer *shape) {
     CAGradientLayer *layer = [CAGradientLayer layer];
     layer.actions = noActions();
@@ -2083,7 +2095,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
     if (active) {
         _laserRotation = 0;
         _laserHue = 0;
-        _laserShape.strokeColor = [UIColor colorWithHue:0.52 saturation:0.96 brightness:1 alpha:1].CGColor;
+        _laserShape.strokeColor = SGRVisualizerThemeColor(0.52, 0.96, 1, 1).CGColor;
     } else {
         _laserShape.transform = CATransform3DIdentity;
     }
@@ -2207,7 +2219,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         _laserGlowShape.transform = transform;
         _laserTransitionShape.transform = transform;
         _laserBeamShape.transform = transform;
-        UIColor *laserColor = [UIColor colorWithHue:_laserHue saturation:0.96 brightness:1 alpha:1];
+        UIColor *laserColor = SGRVisualizerThemeColor(_laserHue, 0.96, 1, 1);
         _laserShape.strokeColor = laserColor.CGColor;
         _laserShape.lineWidth = 1.8 + kick * (aiConcert ? 2.0 : 1.5);
         _laserGlowShape.strokeColor = laserColor.CGColor;
@@ -2233,7 +2245,7 @@ static void shapeNebula(CAShapeLayer *layer, const float *bands, CGFloat width, 
         }
         _laserBeamShape.path = fanPath;
         CGPathRelease(fanPath);
-        _laserBeamShape.strokeColor = [UIColor colorWithHue:fmod(_laserHue + 0.08, 1.0) saturation:0.72 brightness:1 alpha:1].CGColor;
+        _laserBeamShape.strokeColor = SGRVisualizerThemeColor(fmod(_laserHue + 0.08, 1.0), 0.72, 1, 1).CGColor;
         _laserBeamShape.lineWidth = aiConcert ? (1.45 + _laserSnarePulse * 1.35 + kick * 0.45) : (0.8 + _laserSnarePulse * 1.1);
         // Keep a clearly visible live laser canopy on screen while NOVA is generating
         // or retrying custom drawings. The fan is audio-reactive illumination, not a
