@@ -220,9 +220,6 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
 }
 
 - (void)stepFrame:(CFTimeInterval)dt {
-    _styleName = SGCurrentVisualizerStyle();
-    _sensitivity = SGCurrentVisualizerSensitivity();
-    _smoothness = SGCurrentVisualizerSmoothness();
     _phase += dt * (1.45 + _sensitivity * 0.7);
     if (_phase > 10000.0) _phase = fmod(_phase, 2.0 * M_PI);
 
@@ -428,7 +425,7 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
 - (instancetype)init {
     if (!(self = [super init])) return nil;
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
-    _link.preferredFrameRateRange = CAFrameRateRangeMake(24, 30, 30);
+    _link.preferredFrameRateRange = CAFrameRateRangeMake(12, 12, 12);
     _link.paused = YES;
     [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     return self;
