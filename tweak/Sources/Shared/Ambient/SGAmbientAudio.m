@@ -1,5 +1,6 @@
 #import "SGAmbientAudio.h"
 #import <AVFoundation/AVFoundation.h>
+#import <QuartzCore/QuartzCore.h>
 
 static NSString *const kSGAmbientPlayingKey = @"com.spotifyglass.taurus.ambient.playing";
 static NSString *const kSGAmbientSceneIDKey = @"com.spotifyglass.taurus.ambient.sceneID";
