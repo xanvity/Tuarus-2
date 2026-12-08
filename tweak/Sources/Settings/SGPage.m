@@ -56,6 +56,37 @@ static char kSGPageAnimatedIndexPathKey;
     [cell.layer addAnimation:reveal forKey:@"taurus.page.rowReveal"];
 }
 
+// A short tactile-scale response shared by every interactive row on Taurus pages.
+// This is visual-only: it does not intercept the control or change selection behavior.
+- (void)tableView:(UITableView *)table didHighlightRowAtIndexPath:(NSIndexPath *)indexPath {
+    UITableViewCell *cell = [table cellForRowAtIndexPath:indexPath];
+    if (!cell || UIAccessibilityIsReduceMotionEnabled()) return;
+
+    CABasicAnimation *press = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
+    press.fromValue = @1.0;
+    press.toValue = @0.985;
+    press.duration = 0.11;
+    press.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    press.fillMode = kCAFillModeForwards;
+    press.removedOnCompletion = NO;
+    [cell.contentView.layer addAnimation:press forKey:@"taurus.page.rowPress"];
+}
+
+- (void)tableView:(UITableView *)table didUnhighlightRowAtIndexPath:(NSIndexPath *)indexPath {
+    UITableViewCell *cell = [table cellForRowAtIndexPath:indexPath];
+    if (!cell) return;
+
+    [cell.contentView.layer removeAnimationForKey:@"taurus.page.rowPress"];
+    if (UIAccessibilityIsReduceMotionEnabled()) return;
+
+    CABasicAnimation *release = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
+    release.fromValue = @0.985;
+    release.toValue = @1.0;
+    release.duration = 0.20;
+    release.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.20 :0.75 :0.25 :1.0];
+    [cell.contentView.layer addAnimation:release forKey:@"taurus.page.rowRelease"];
+}
+
 - (NSString *)spt_pageIdentifier {
     return @"spotifyglass";
 }
