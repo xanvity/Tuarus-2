@@ -25,8 +25,23 @@ static NSString *configLines(void) {
 }
 
 UIViewController *SGAutoMixSettingsPage(void) {
-    SGModRow *enabled = SGOptionRow(@"Smart Mix", @"Coordinate Spotify's transitions with a Taurus crossfade fallback", SGKeyAutoMix);
-    enabled.changed = ^(BOOL on) { SGAutoMixSettingsChanged(); };
+    SGModRow *enabled = SGSwitchRow(@"Taurus AutoMix", @"Use Taurus-managed transitions; Spotify's native AutoMix stays off", SGKeyAutoMix);
+    enabled.changed = ^(BOOL on) {
+        SGAutoMixSettingsChanged();
+        if (!on) return;
+
+        UIViewController *top = SGTopController();
+        if (!top || top.presentedViewController) return;
+
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Taurus AutoMix is enabled"
+                                                                       message:@"A Spotify restart is required to load the AutoMix hooks and disable Spotify's normal Mix engine. Your Taurus settings are saved."
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Later" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Restart Spotify" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            SGRestartSpotify();
+        }]];
+        [top presentViewController:alert animated:YES completion:nil];
+    };
 
     SGModRow *style = SGChoiceRow(@"Transition engine", nil, SGKeyAutoMixStyle, @[@"Smart blend", @"Clean crossfade"], 0);
     style.choiceNotes = @[
