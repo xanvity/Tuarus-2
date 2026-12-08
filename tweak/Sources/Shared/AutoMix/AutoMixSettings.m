@@ -65,12 +65,14 @@ static void storeMixPreset(NSString *name) {
 
 @implementation SGAutoMixPillPage {
     UIView *_mixHeader;
+    UIView *_engineCard;
+    UIView *_durationCard;
     UILabel *_engineLabel;
     UILabel *_durationLabel;
 }
 - (UISegmentedControl *)pillControl:(NSArray<NSString *> *)items {
     UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:items];
-    control.apportionsSegmentWidthsByContent = YES;
+    control.apportionsSegmentWidthsByContent = NO;
     control.backgroundColor = [UIColor colorWithWhite:1 alpha:0.07];
     control.selectedSegmentTintColor = SGGreen();
     control.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
@@ -91,10 +93,20 @@ static void storeMixPreset(NSString *name) {
     _durationLabel.text = @"QUICK DURATION";
     _durationLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
     _durationLabel.textColor = SGGrey();
-    [_mixHeader addSubview:_engineLabel];
-    [_mixHeader addSubview:_durationLabel];
-    [_mixHeader addSubview:self.enginePills];
-    [_mixHeader addSubview:self.durationPills];
+    _engineCard = [UIView new];
+    _durationCard = [UIView new];
+    for (UIView *card in @[_engineCard, _durationCard]) {
+        card.backgroundColor = [UIColor colorWithWhite:1 alpha:0.045];
+        card.layer.cornerRadius = 15;
+        card.layer.borderWidth = 1;
+        card.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.07].CGColor;
+        card.clipsToBounds = YES;
+        [_mixHeader addSubview:card];
+    }
+    [_engineCard addSubview:_engineLabel];
+    [_durationCard addSubview:_durationLabel];
+    [_engineCard addSubview:self.enginePills];
+    [_durationCard addSubview:self.durationPills];
     self.tableView.tableHeaderView = _mixHeader;
 }
 - (void)viewWillAppear:(BOOL)animated {
@@ -108,17 +120,41 @@ static void storeMixPreset(NSString *name) {
 }
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
-    CGFloat width=self.tableView.bounds.size.width, inset=self.tableView.layoutMargins.left, content=MAX(0,width-inset*2), y=14;
-    _engineLabel.frame=CGRectMake(inset+2,y,content,15); y+=22;
-    self.enginePills.frame=CGRectMake(inset,y,content,34); y+=48;
-    _durationLabel.frame=CGRectMake(inset+2,y,content,15); y+=22;
-    self.durationPills.frame=CGRectMake(inset,y,content,34); y+=48;
-    CGSize size=CGSizeMake(width,y+8);
-    if (!CGSizeEqualToSize(_mixHeader.bounds.size,size)) {
-        _mixHeader.frame=(CGRect){CGPointZero,size};
-        self.tableView.tableHeaderView=_mixHeader;
+    CGFloat width = self.tableView.bounds.size.width;
+    CGFloat inset = self.tableView.layoutMargins.left;
+    CGFloat content = MAX(0, width - inset * 2);
+    BOOL wide = self.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassRegular && content >= 620;
+    CGFloat gap = 12;
+    CGFloat cardWidth = wide ? (content - gap) / 2.0 : content;
+    CGFloat cardHeight = 112;
+    CGFloat y = 12;
+
+    _engineCard.frame = CGRectMake(inset, y, cardWidth, cardHeight);
+    _durationCard.frame = CGRectMake(wide ? inset + cardWidth + gap : inset,
+                                     wide ? y : y + cardHeight + gap,
+                                     cardWidth, cardHeight);
+
+    CGFloat labelX = 14, controlX = 12;
+    CGFloat innerWidth = MAX(0, cardWidth - controlX * 2);
+    _engineLabel.frame = CGRectMake(labelX, 13, innerWidth, 15);
+    self.enginePills.frame = CGRectMake(controlX, 43, innerWidth, 36);
+    _durationLabel.frame = CGRectMake(labelX, 13, innerWidth, 15);
+    self.durationPills.frame = CGRectMake(controlX, 43, innerWidth, 36);
+
+    CGFloat height = wide ? cardHeight + 2 * y : (cardHeight * 2) + gap + 2 * y;
+    CGSize size = CGSizeMake(width, height);
+    if (!CGSizeEqualToSize(_mixHeader.bounds.size, size)) {
+        _mixHeader.frame = (CGRect){CGPointZero, size};
+        self.tableView.tableHeaderView = _mixHeader;
     }
 }
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    [self.view setNeedsLayout];
+    [self.tableView setNeedsLayout];
+}
+
 - (void)engineChanged {
     SGSetInt(SGKeyAutoMixStyle,self.enginePills.selectedSegmentIndex==0?0:1);
     SGAutoMixSettingsChanged();
