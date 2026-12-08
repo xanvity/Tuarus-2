@@ -4,8 +4,6 @@
 
 static const uint32_t kGreens[] = {0x1ED760, 0x1DB954};
 
-static NSInteger sg_accent = -1;   // 0xRRGGBB once chosen, read at launch
-
 static NSInteger chosen(void) {
     NSInteger preset = MAX(0, MIN(7, SGInt(@"spotifyglass.theme.preset", 0)));
     static const NSInteger themeAccents[] = {0x1ED760, 0x8B7CFF, 0x25C7E8, 0xF0525F, 0xFF9B55, 0x1ED760, 0xD65CFF, 0x658CFF};
@@ -66,8 +64,10 @@ static BOOL swap(CGFloat *r, CGFloat *g, CGFloat *b) {
         CGFloat gr, gg, gb;
         unpack(kGreens[i], &gr, &gg, &gb);
         if (fabs(*r - gr) > 0.01 || fabs(*g - gg) > 0.01 || fabs(*b - gb) > 0.01) continue;
+        NSInteger accent = chosen();
+        if (accent < 0 || accent > 0xFFFFFF) return NO;
         CGFloat ar, ag, ab;
-        unpack((uint32_t)sg_accent, &ar, &ag, &ab);
+        unpack((uint32_t)accent, &ar, &ag, &ab);
         CGFloat factor = MAX(gr, MAX(gg, gb)) / (0xD7 / 255.0);
         *r = MIN(1, ar * factor);
         *g = MIN(1, ag * factor);
@@ -155,6 +155,5 @@ static id swappedValue(id value) {
 
 %ctor {
     if (!SGNativeUI()) return;
-    sg_accent = chosen();
-    if (sg_accent >= 0) %init;
+    if (chosen() >= 0) %init;
 }
