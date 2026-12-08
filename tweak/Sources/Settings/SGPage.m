@@ -4,7 +4,6 @@
 #import "SGPageStyle.h"
 #import "Core/SGCore.h"
 
-static BOOL sg_pagesConform;
 static char kSGPageDefaultHeroKey;
 
 static NSString *SGPageHeroSymbol(NSString *title) {
@@ -114,7 +113,6 @@ void SGRegisterPages(void) {
     // Keep Taurus controllers out of Spotify's private Swift page-routing system.
     // Its page protocol is version-specific; treating every custom controller as
     // an SPTPageController can crash during Spotify's navigation transition.
-    sg_pagesConform = NO;
     SGLog(@"Taurus settings use an isolated UIKit navigation stack");
 }
 
