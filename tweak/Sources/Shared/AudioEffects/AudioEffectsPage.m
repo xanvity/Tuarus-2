@@ -502,6 +502,16 @@ static UIView *valueAndChevron(NSString *text) {
     return box;
 }
 
+static void SGDSPAnimateSwitchFeedback(UIControl *control) {
+    if (!control || UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) return;
+    CAKeyframeAnimation *settle = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
+    settle.values = @[@1.0, @1.075, @1.0];
+    settle.keyTimes = @[@0.0, @0.42, @1.0];
+    settle.duration = 0.24;
+    settle.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    [control.layer addAnimation:settle forKey:@"taurus.audioEffects.switchFeedback"];
+}
+
 @interface SGDSPPage : SGPage
 @end
 
@@ -787,16 +797,6 @@ static UIView *valueAndChevron(NSString *text) {
     if (path.section == (NSInteger)_effects.count + 1) return YES;
     SGDSPRow *row = [self rowAt:path];
     return row && (row.kind == SGDSPRowChoice || row.kind == SGDSPRowPage);
-}
-
-static void SGDSPAnimateSwitchFeedback(UIControl *control) {
-    if (!control || UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) return;
-    CAKeyframeAnimation *settle = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
-    settle.values = @[@1.0, @1.075, @1.0];
-    settle.keyTimes = @[@0.0, @0.42, @1.0];
-    settle.duration = 0.24;
-    settle.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
-    [control.layer addAnimation:settle forKey:@"taurus.audioEffects.switchFeedback"];
 }
 
 #pragma mark - changes
