@@ -100,10 +100,10 @@ static NSString *const SGAUDetails[] = {@"A drifting galaxy of light", @"Norther
 }
 @end
 
-@interface SGAlbumUniversePage : SGPage <SCNSceneRendererDelegate>
+@interface SGAlbumUniverseViewController : SGPage <SCNSceneRendererDelegate>
 @end
 
-@implementation SGAlbumUniversePage {
+@implementation SGAlbumUniverseViewController {
     UIScrollView *_scroll;
     UIStackView *_content;
     UIView *_previewShell;
@@ -518,5 +518,5 @@ static NSString *const SGAUDetails[] = {@"A drifting galaxy of light", @"Norther
 @end
 
 UIViewController *SGAlbumUniversePage(void) {
-    return [[SGAlbumUniversePage alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    return [[SGAlbumUniverseViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
 }
