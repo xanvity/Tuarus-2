@@ -1,7 +1,9 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRRepaint.h"
+#import "Settings/SGPageStyle.h"
 
 static char kPageGlassKey;
+static char kLyricsThemeRimKey;
 static char kSavedColorsKey; // Key to store original colors
 
 static UIView *clearAncestors(UIView *view, NSMutableArray *savedColors) {
@@ -62,6 +64,18 @@ static UIView *clearAncestors(UIView *view, NSMutableArray *savedColors) {
     glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     // Full bleed, so the shape is spelled out: a fresh pane does not promise square corners.
     SGShapeGlass(glass, 0, NO);
+    CAGradientLayer *themeRim = objc_getAssociatedObject(glass, &kLyricsThemeRimKey);
+    if (!themeRim) {
+        themeRim = [CAGradientLayer layer];
+        themeRim.startPoint = CGPointMake(0, 0);
+        themeRim.endPoint = CGPointMake(1, 0);
+        [glass.layer addSublayer:themeRim];
+        objc_setAssociatedObject(glass, &kLyricsThemeRimKey, themeRim, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    themeRim.frame = CGRectMake(0, 0, page.bounds.size.width, 2.0);
+    themeRim.colors = @[(id)[SGGreen() colorWithAlphaComponent:0.56].CGColor,
+                        (id)[UIColor colorWithWhite:1 alpha:0.12].CGColor,
+                        (id)[SGGreen() colorWithAlphaComponent:0.08].CGColor];
 }
 
 // NEW: Cleanup when the view is removed from the screen to fix ghosting
