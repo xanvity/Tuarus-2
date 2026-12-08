@@ -1,6 +1,7 @@
 #import "Core/SGLog.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
+#import "Diagnostics/Diagnostics.h"
 #import "About.h"
 
 @interface SGDeviceLogsPageController : SGPage
@@ -11,8 +12,8 @@
 
 - (instancetype)init {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
-    self.title = @"Device Logs";
-    _contents = SGLogContents();
+    self.title = @"Crash & Bug Diagnostics";
+    _contents = [self combinedDiagnostics];
     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Copy"
                                                                               style:UIBarButtonItemStylePlain
                                                                              target:self action:@selector(copyLogs)];
@@ -24,9 +25,15 @@
     return self;
 }
 
+- (NSString *)combinedDiagnostics {
+    return [NSString stringWithFormat:
+        @"== LAST CRASH REPORT ==\n%@\n\n== RECENT TAURUS LOGS ==\n%@",
+        SGDiagnosticsLastCrash(), SGLogContents()];
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
-    UIView *note = SGNote(@"Logs are stored locally. They may contain diagnostic details; nothing is shared unless you choose Copy or Share.");
+    UIView *note = SGNote(@"Taurus records uncaught Objective-C exceptions and the last settings page. Copy or share this report when reporting a bug. Watchdog kills and some native crashes may not produce an exception report. Logs stay on this device unless you choose Copy or Share.");
     self.tableView.tableHeaderView = note;
     SGFitNote(self.tableView, note, 12, 8);
 }
@@ -36,17 +43,9 @@
     SGInsetForBars(self.tableView);
 }
 
-- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    return 1;
-}
-
-- (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
-    return CGFLOAT_MIN;
-}
-
-- (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
-    return CGFLOAT_MIN;
-}
+- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section { return 1; }
+- (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section { return CGFLOAT_MIN; }
+- (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section { return CGFLOAT_MIN; }
 
 - (CGFloat)tableView:(UITableView *)table heightForRowAtIndexPath:(NSIndexPath *)path {
     return MAX(280, table.bounds.size.height - table.adjustedContentInset.top - table.adjustedContentInset.bottom - 48);
@@ -61,7 +60,7 @@
         text.translatesAutoresizingMaskIntoConstraints = NO;
         text.backgroundColor = UIColor.clearColor;
         text.textColor = UIColor.whiteColor;
-        text.font = [UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular];
+        text.font = [UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightRegular];
         text.textContainerInset = UIEdgeInsetsZero;
         text.textContainer.lineFragmentPadding = 0;
         text.editable = NO;
@@ -82,14 +81,14 @@
 }
 
 - (void)refreshLogs {
-    self.contents = SGLogContents();
+    self.contents = [self combinedDiagnostics];
     [self.tableView reloadData];
 }
 
 - (void)copyLogs {
     UIPasteboard.generalPasteboard.string = self.contents ?: @"";
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Logs copied"
-                                                                   message:@"The recent diagnostics are on the clipboard."
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Diagnostics copied"
+                                                                   message:@"The crash report and recent Taurus logs are on the clipboard."
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];

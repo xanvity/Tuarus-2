@@ -3,6 +3,7 @@
 #import "SGPage.h"
 #import "SGPageStyle.h"
 #import "Core/SGCore.h"
+#import "Diagnostics/Diagnostics.h"
 
 static char kSGPageDefaultHeroKey;
 static char kSGIsolatedNavigationKey;
@@ -65,6 +66,7 @@ static NSString *SGPageHeroSubtitle(NSString *title) {
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    SGDiagnosticsRecordPage(self.title ?: NSStringFromClass(self.class));
 
     // Do not query subclass table data sources from the base viewDidLoad:
     // many pages finish preparing their data in their own viewDidLoad.
