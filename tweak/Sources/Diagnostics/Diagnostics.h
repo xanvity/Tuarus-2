@@ -7,7 +7,8 @@ void SGDumpScreen(NSString *reason);
 void SGInspectElementPresent(void);
 NSString *SGRPlayerVisualiserDiagnostics(void);
 
-// Crash reports capture uncaught Objective-C exceptions and the last Taurus settings page.
+// Persisted settings navigation and lifecycle breadcrumbs plus uncaught Objective-C exception capture.
 void SGDiagnosticsRecordPage(NSString *page);
+void SGDiagnosticsRecordPageEvent(NSString *page, NSString *event);
 NSString *SGDiagnosticsLastCrash(void);
 void SGDiagnosticsClearCrash(void);
