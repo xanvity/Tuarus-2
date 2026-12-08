@@ -849,7 +849,8 @@ static UIViewController *modSettingsPage(void) {
     _icon = SGSymbolView(@"slider.horizontal.3", 20, UIImageSymbolWeightRegular, 24);
     _title = [UILabel new];
     _title.text = @"taurus settings";
-    _title.textColor = UIColor.whiteColor;
+    _title.textColor = SGGreen();
+    _icon.tintColor = SGGreen();
     _chevron = SGSymbolView(@"chevron.right", 11, UIImageSymbolWeightSemibold, 12);
     for (UIView *v in @[_icon, _title, _chevron]) [self addSubview:v];
     [self addTarget:self action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
@@ -865,6 +866,8 @@ static UIViewController *modSettingsPage(void) {
         if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     }
     _title.font = SGTitleFont();
+    _title.textColor = SGGreen();
+    _icon.tintColor = SGGreen();
     CGFloat width = self.bounds.size.width, height = self.bounds.size.height, lead = self.drawer ? 4 : 0;
     _icon.frame = CGRectMake(12 + lead, (height - 24) / 2, 24, 24);
     _title.frame = CGRectMake(48 + lead, 0, width - 96, height);
