@@ -35,7 +35,6 @@
 #import "Shared/AirPlay/AirPlay.h"
 #import "Shared/NOVA/NOVA.h"
 #import "Shared/PlayerEffects/PlayerEffects.h"
-#import "Shared/Themes3D/SGThemes3DPage.h"
 #import "Shared/TaurusIntro/TaurusOnboarding.h"
 
 static const CGFloat kRowHeight = 56;
@@ -636,7 +635,6 @@ static UIViewController *modSettingsPage(void) {
     }
     [topUiRows addObjectsFromArray:@[
         coloredPageRow(@"Appearance", @"paintpalette", purple, ^UIViewController *{ return SGAppearanceSettingsPage(); }),
-        coloredPageRow(@"Taurus Themes", @"sparkles", [UIColor colorWithRed:0.20 green:0.68 blue:0.58 alpha:1], ^UIViewController *{ return [SGThemes3DMenu makePageViewController]; }),
         coloredPageRow(@"Tab bar", @"dock.rectangle", blue, ^UIViewController *{ return SGNavbarPage(); }),
     ]];
     [sections addObject:SGNotedSection(@"INTERFACE", topUiRows, @"Changes apply after you restart Spotify.")];
