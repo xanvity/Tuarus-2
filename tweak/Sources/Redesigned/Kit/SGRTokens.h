@@ -22,12 +22,10 @@ extern NSString *const SGRPlainCheckIdentifier;
 UIColor *SGRNeutralField(void); // #121212, the field before a colour arrives; SGRAmoled.x turns it black
 // Where glass cannot be (Reduce Transparency), the shape it would have had: white 16% over the field.
 UIColor *SGRSolidGlassFill(void);
-// A content surface on the field (a card), a step lighter than the field it sits on.
 UIColor *SGRElevated(UIColor *field);
 UIColor *SGRHairline(void);
 
 UIFont *SGRFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest);
-// The same font with digits of one width, so a time or a count does not twitch as it changes.
 UIFont *SGRMonospacedDigitsFont(UIFont *font);
 
 BOOL SGRReduceMotion(void);
@@ -41,6 +39,13 @@ typedef NS_ENUM(NSInteger, SGRMotion) {
     SGRMotionRespond,  // a spring with a touch of bounce, for a tap bringing something back
     SGRMotionExit,     // a quick ease out, for something leaving the screen
 };
+
+// Creates an unstarted, interruptible animator using the shared motion curve.
+// The caller may start, pause, reverse or scrub it. Under Reduce Motion (except Fade),
+// or when UIKit animations are disabled, the changes are applied immediately and nil is returned.
+UIViewPropertyAnimator *SGRPropertyAnimator(SGRMotion motion, void (^animations)(void));
+
+// Runs a shared motion and reports whether it reached its end state.
 void SGRAnimate(SGRMotion motion, void (^animations)(void), void (^completion)(BOOL finished));
-// A layout spring: runs `animations`, then lays `host` out within it. Under Reduce Motion both are instant.
+// A layout spring: runs animations, then lays host out within it. Under Reduce Motion both are instant.
 void SGRAnimateLayout(UIView *host, void (^animations)(void), void (^completion)(BOOL finished));
