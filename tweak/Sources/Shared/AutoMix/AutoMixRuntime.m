@@ -95,26 +95,34 @@ static BOOL isRecentlyPlayedURI(NSString *uri, NSString *currentURI) {
     return NO;
 }
 
+static BOOL upcomingTrackAllowed(id item, NSString *currentURI, BOOL useFresh) {
+    NSString *itemURI = SGURIString(get(item, @"URI"));
+    if (![itemURI hasPrefix:@"spotify:track:"]) return NO;
+    if (!SGAutoMixTrackAllowed(itemURI, get(item, @"provider"))) return NO;
+    if (useFresh && isRecentlyPlayedURI(itemURI, currentURI)) return NO;
+    return YES;
+}
+
 static id pickUpcomingTrack(NSArray *tracks, NSString *currentURI, NSString *namedURI, BOOL preferFresh) {
     if (![tracks isKindOfClass:NSArray.class] || !tracks.count) return nil;
 
     BOOL useFresh = preferFresh && SGAutoMixAvoidRepeatsEnabled();
 
-    for (id item in tracks) {
-        NSString *itemURI = SGURIString(get(item, @"URI"));
-
-        if (![itemURI hasPrefix:@"spotify:track:"]) continue;
-        if (!SGAutoMixTrackAllowed(itemURI, get(item, @"provider"))) continue;
-
-        if (useFresh && isRecentlyPlayedURI(itemURI, currentURI)) continue;
-
-        if (namedURI.length && [itemURI isEqualToString:namedURI]) {
-            return item;
+    // Spotify's transition URI identifies the intended next track. Search the
+    // complete queue before falling back to the first eligible item.
+    if (namedURI.length) {
+        for (id item in tracks) {
+            NSString *itemURI = SGURIString(get(item, @"URI"));
+            if ([itemURI isEqualToString:namedURI] &&
+                upcomingTrackAllowed(item, currentURI, useFresh)) {
+                return item;
+            }
         }
-
-        return item;
     }
 
+    for (id item in tracks) {
+        if (upcomingTrackAllowed(item, currentURI, useFresh)) return item;
+    }
     return nil;
 }
 
