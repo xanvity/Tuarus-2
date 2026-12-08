@@ -504,7 +504,7 @@ static void sg_attachVisualizerToView(UIView *view) {
     _mastheadTitle = [UILabel new];
     _mastheadTitle.text = @"taurus";
     _mastheadTitle.font = [UIFont systemFontOfSize:39 weight:UIFontWeightBold];
-    _mastheadTitle.textColor = UIColor.whiteColor;
+    _mastheadTitle.textColor = SGGreen();
 
     _mastheadByline = [UILabel new];
     _mastheadByline.text = @"Make Spotify feel like yours.";
@@ -529,7 +529,7 @@ static void sg_attachVisualizerToView(UIView *view) {
     _compactTitle.text = @"taurus";
     _compactTitle.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
     [_compactTitle sizeToFit];
-    _compactTitle.textColor = UIColor.whiteColor;
+    _compactTitle.textColor = SGGreen();
     _compactTitle.alpha = 0;
     _compactTitle.isAccessibilityElement = YES;
     _compactTitle.accessibilityElementsHidden = YES;
