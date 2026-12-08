@@ -475,6 +475,8 @@ static void sg_attachVisualizerToView(UIView *view) {
     UIView *_mastheadRule;
     UILabel *_mastheadEyebrow, *_mastheadTitle, *_mastheadByline, *_mastheadMeta, *_compactTitle;
     CAGradientLayer *_mastheadSheen;
+    CAGradientLayer *_mastheadGradient;
+    UIView *_mastheadOrb;
     CATextLayer *_mastheadSheenMask;
     BOOL _compactTitleVisible;
 }
@@ -491,10 +493,23 @@ static void sg_attachVisualizerToView(UIView *view) {
     backBtn.tintColor = UIColor.whiteColor;
     self.navigationItem.leftBarButtonItem = backBtn;
 
-    _masthead = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, 166)];
+    _masthead = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, 190)];
     _masthead.backgroundColor = SGPageBackground();
     _masthead.clipsToBounds = YES;
     _masthead.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+
+    _mastheadGradient = [CAGradientLayer layer];
+    _mastheadGradient.startPoint = CGPointMake(0, 0);
+    _mastheadGradient.endPoint = CGPointMake(1, 1);
+    _mastheadGradient.locations = @[@0, @0.56, @1];
+    [_masthead.layer insertSublayer:_mastheadGradient atIndex:0];
+
+    _mastheadOrb = [UIView new];
+    _mastheadOrb.userInteractionEnabled = NO;
+    _mastheadOrb.layer.cornerRadius = 78;
+    _mastheadOrb.layer.shadowRadius = 48;
+    _mastheadOrb.layer.shadowOffset = CGSizeZero;
+    [_masthead addSubview:_mastheadOrb];
 
     _mastheadEyebrow = [UILabel new];
     _mastheadEyebrow.text = @"TAURUS 2   /   CONTROL CENTER";
@@ -557,6 +572,33 @@ static void sg_attachVisualizerToView(UIView *view) {
         name:SGVisDidChangeNotification object:nil];
 }
 
+
+- (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
+    [super tableView:table willDisplayCell:cell forRowAtIndexPath:path];
+
+    NSInteger rows = [self tableView:table numberOfRowsInSection:path.section];
+    UIRectCorner corners = 0;
+    if (path.row == 0) corners |= UIRectCornerTopLeft | UIRectCornerTopRight;
+    if (path.row == rows - 1) corners |= UIRectCornerBottomLeft | UIRectCornerBottomRight;
+
+    UIView *surface = [[UIView alloc] initWithFrame:cell.bounds];
+    surface.backgroundColor = SGCardBackground();
+    surface.layer.cornerRadius = 15.0;
+    surface.layer.cornerCurve = kCACornerCurveContinuous;
+    surface.layer.maskedCorners =
+        ((corners & UIRectCornerTopLeft) ? kCALayerMinXMinYCorner : 0) |
+        ((corners & UIRectCornerTopRight) ? kCALayerMaxXMinYCorner : 0) |
+        ((corners & UIRectCornerBottomLeft) ? kCALayerMinXMaxYCorner : 0) |
+        ((corners & UIRectCornerBottomRight) ? kCALayerMaxXMaxYCorner : 0);
+    surface.layer.borderWidth = 0.65;
+    surface.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.075].CGColor;
+    surface.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    cell.backgroundView = surface;
+    cell.backgroundColor = UIColor.clearColor;
+    cell.contentView.backgroundColor = UIColor.clearColor;
+    cell.separatorInset = UIEdgeInsetsMake(0, CGRectGetWidth(cell.bounds), 0, 0);
+}
+
 - (void)sg_exitPage {
     if (self.navigationController && self.navigationController.viewControllers.firstObject != self) {
         [self.navigationController popViewControllerAnimated:YES];
@@ -581,6 +623,13 @@ static void sg_attachVisualizerToView(UIView *view) {
     _mastheadEyebrow.attributedText = [[NSAttributedString alloc] initWithString:_mastheadEyebrow.text
         attributes:@{NSKernAttributeName:@1.15, NSForegroundColorAttributeName:SGGreen()}];
     _mastheadTitle.layer.shadowColor = SGGreen().CGColor;
+    _mastheadOrb.backgroundColor = [SGGreen() colorWithAlphaComponent:0.12];
+    _mastheadOrb.layer.shadowColor = SGGreen().CGColor;
+    _mastheadGradient.colors = @[
+        (__bridge id)[SGPageBackground() colorWithAlphaComponent:1].CGColor,
+        (__bridge id)[SGGreen() colorWithAlphaComponent:0.13].CGColor,
+        (__bridge id)SGPageBackground().CGColor
+    ];
     _compactTitle.textColor = SGGreen();
     [self refreshMastheadSheen];
     self.tableView.backgroundColor = SGPageBackground();
@@ -590,16 +639,19 @@ static void sg_attachVisualizerToView(UIView *view) {
     [super viewDidLayoutSubviews];
     CGFloat width = self.tableView.bounds.size.width;
     if (width > 0) {
-        CGFloat height = 166;
+        CGFloat height = 190;
         BOOL sizeChanged = _masthead.bounds.size.width != width || _masthead.bounds.size.height != height;
         _masthead.frame = CGRectMake(0, 0, width, height);
         if (sizeChanged || self.tableView.tableHeaderView != _masthead) self.tableView.tableHeaderView = _masthead;
+        _mastheadGradient.frame = _masthead.bounds;
+        _mastheadOrb.frame = CGRectMake(width - 142, -38, 164, 164);
+        _mastheadOrb.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_mastheadOrb.bounds].CGPath;
         _mastheadEyebrow.frame = CGRectMake(22, 22, width - 44, 15);
         _mastheadTitle.frame = CGRectMake(20, 43, width - 40, 48);
         _mastheadSheen.frame = _mastheadTitle.bounds;
         _mastheadSheenMask.frame = _mastheadTitle.bounds;
         _mastheadByline.frame = CGRectMake(22, 94, width - 44, 20);
-        _mastheadMeta.frame = CGRectMake(22, 133, width - 44, 13);
+        _mastheadMeta.frame = CGRectMake(22, 145, width - 44, 13);
         _mastheadRule.frame = CGRectMake(20, height - 1, width - 40, 1);
         sg_attachVisualizerToView(_masthead);
         SGTaurusVisualizerLayer *layer = objc_getAssociatedObject(_masthead, &kVisualizerLayerKey);
