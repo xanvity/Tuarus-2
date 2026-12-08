@@ -27,7 +27,7 @@
 @end
 
 static const CGFloat kCardRadius = 24;
-static char kGlassKey, kProgressViewKey, kProgressAlphaKey, kProgressHiddenKey;
+static char kGlassKey, kProgressViewKey, kProgressAlphaKey, kProgressHiddenKey, kArtworkLayoutKey;
 
 static __weak UIVisualEffectView *sg_cardGlass;
 static __weak UIView *sg_cardArtwork;
@@ -39,6 +39,8 @@ static BOOL sg_docked;
 static CGRect sg_dockRow;
 static __weak UIView *sg_dockHost;
 static NSTimer *sg_progressTimer;
+static UIImage *sg_lastMiniCover;
+static NSString *sg_lastMiniCoverURI;
 
 static id sg_safePlayerState(void) {
     if (![NSThread isMainThread]) return nil;
@@ -205,7 +207,7 @@ static CGFloat progressThickness(void) {
     _track = [UIView new];
     _track.backgroundColor = [UIColor colorWithWhite:1 alpha:0.24];
     _fill = [UIView new];
-    _fill.backgroundColor = SGAppearanceModeStored() == SGAppearanceModeAppleMusic ? [UIColor colorWithRed:0.98 green:0.14 blue:0.24 alpha:1] : UIColor.whiteColor;
+    _fill.backgroundColor = SGAppearanceModeStored() == SGAppearanceModeAppleMusic ? (SGRAccentColor() ?: [UIColor colorWithRed:0.98 green:0.14 blue:0.24 alpha:1]) : UIColor.whiteColor;
     [self addSubview:_track];
     [self addSubview:_fill];
     return self;
@@ -462,28 +464,35 @@ static void restyleCardContent(UIView *card) {
     }
     if (customCover) {
         SGForEachView(card, ^(UIView *v) {
-            if ([v isKindOfClass:UIImageView.class]) {
-                UIImageView *image = (UIImageView *)v;
-                if (CGRectGetWidth(image.bounds) >= 36 && CGRectGetWidth(image.bounds) <= 500) {
-                    image.image = customCover;
-                    image.contentMode = UIViewContentModeScaleAspectFill;
-                    image.clipsToBounds = YES;
-                }
-            }
-        });
-    }
-    SGForEachView(card, ^(UIView *v) {
+        if (![v isKindOfClass:UIImageView.class]) return;
+        UIImage *image = ((UIImageView *)v).image;
         CGSize size = v.bounds.size;
-        BOOL square = size.width >= 36 && size.width <= 48 && fabs(size.width - size.height) < 1;
-        if (!square || v.layer.cornerRadius <= 0) return;
+        BOOL squareArtwork = image && !image.isSymbolImage &&
+                             size.width >= 20 && size.width <= 120 &&
+                             fabs(size.width - size.height) < 1;
+        if (!squareArtwork) return;
         CGFloat radius = SGFlag(SGRKeyNowPlayingRoundedArtwork, NO) ? MIN(9, size.width * 0.22) : size.width / 2;
         UIView *outer = v;
-        for (UIView *u = v; u && u != card && CGSizeEqualToSize(u.bounds.size, size); u = u.superview) {
+        for (UIView *u = v; u && u != card && fabs(u.bounds.size.width - size.width) < 1 &&
+             fabs(u.bounds.size.height - size.height) < 1; u = u.superview) {
             roundView(u, radius);
             u.clipsToBounds = YES;
             outer = u;
         }
         sg_cardArtwork = outer;
+        if (!objc_getAssociatedObject(outer, &kArtworkLayoutKey)) {
+            objc_setAssociatedObject(outer, &kArtworkLayoutKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            __weak UIView *weakArtwork = outer;
+            SGRObserveLayout(outer, ^(UIView *laidOut) {
+                UIView *artwork = weakArtwork ?: laidOut;
+                CGSize current = artwork.bounds.size;
+                CGFloat side = MIN(current.width, current.height);
+                if (side < 20 || fabs(current.width - current.height) >= 1) return;
+                CGFloat currentRadius = SGFlag(SGRKeyNowPlayingRoundedArtwork, NO) ? MIN(9, side * 0.22) : side / 2;
+                roundView(artwork, currentRadius);
+                artwork.clipsToBounds = YES;
+            });
+        }
     });
     ensureMiniProgress(card);
 }
@@ -669,11 +678,27 @@ static UIImage *currentCover(void) {
     id track = sg_safeTrack(state);
     NSString *uri = sg_safeTrackURI(track);
     UIImage *custom = customCardCover();
-    if (custom) return custom;
+    if (custom) {
+        sg_lastMiniCover = custom;
+        sg_lastMiniCoverURI = [uri copy];
+        return custom;
+    }
     NSString *artworkTrack = nil;
     UIImage *artwork = SGRNowPlayingArtwork(&artworkTrack, NULL);
-    if (artwork && uri.length && [artworkTrack isEqualToString:uri]) return artwork;
-    return cardCover();
+    if (artwork && uri.length && [artworkTrack isEqualToString:uri]) {
+        sg_lastMiniCover = artwork;
+        sg_lastMiniCoverURI = [uri copy];
+        return artwork;
+    }
+    UIImage *visible = cardCover();
+    if (visible) {
+        sg_lastMiniCover = visible;
+        sg_lastMiniCoverURI = [uri copy];
+        return visible;
+    }
+    // Spotify temporarily detaches/clears the artwork view during the bar's collapse animation.
+    // Keep the last real cover for this same track rather than flashing an empty grey tile.
+    return uri.length && [uri isEqualToString:sg_lastMiniCoverURI] ? sg_lastMiniCover : nil;
 }
 
 static BOOL hasTrack(void) {

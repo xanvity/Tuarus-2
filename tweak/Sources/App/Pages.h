@@ -1,8 +1,5 @@
 #import <UIKit/UIKit.h>
 
-#define SGKeySidebarBadgeText @"spotifyglass.sidebarBadgeText"
-extern NSNotificationName const SGSidebarBadgeTextDidChangeNotification;
-
 // Redesigned UI, the one switch between the two looks, and what its ⓘ reads out.
 void SGSetRedesignedUI(BOOL on);
 extern NSString *const SGRedesignedUIInfo;

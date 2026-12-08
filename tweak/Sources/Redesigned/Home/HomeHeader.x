@@ -31,6 +31,7 @@
 static const NSUInteger kTitleTries = 8;
 
 static char kTitleKey, kTabKey, kStackWatchedKey, kLayoutKey;
+static char kHomeStackSpacingKey;
 static __weak UILabel *sg_title;
 static __weak UIView *sg_face;
 static UIVisualEffectView *sg_bar;
@@ -238,6 +239,14 @@ static void layoutHeader(UIViewController *page) {
         vanish(part);
     }
     SGRNavbarSetProfilePhotoVisible(face);
+    NSNumber *savedSpacing = objc_getAssociatedObject(stack, &kHomeStackSpacingKey);
+    if (!savedSpacing) {
+        savedSpacing = @(stack.spacing);
+        objc_setAssociatedObject(stack, &kHomeStackSpacingKey, savedSpacing, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    // Keep the filter pills tucked closer to the visible avatar instead of leaving a wide empty slot.
+    CGFloat desiredSpacing = face && SGFlag(SGRKeyNavbarProfilePhoto, YES) ? 6.0 : savedSpacing.doubleValue;
+    if (fabs(stack.spacing - desiredSpacing) > 0.5) stack.spacing = desiredSpacing;
     if (stack.semanticContentAttribute != UISemanticContentAttributeForceLeftToRight) {
         stack.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
         [stack setNeedsLayout];

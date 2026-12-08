@@ -645,7 +645,8 @@ static void presentTaurusQueue(SGRPlayerMenuTakeover *takeover) {
     SPTPlayerState *state = SGPlayerState();
     id player = SGLandscapeRegisteredPlayer ? SGLandscapeRegisteredPlayer() : nil;
     if (!state || !player) {
-        SGLog(@"player queue: state or registered player unavailable");
+        SGLog(@"player queue: state or registered player unavailable; restoring Spotify's queue menu");
+        reveal(takeover, @"the custom queue controller could not get the active player");
         return;
     }
     NSMutableArray<SPTPlayerTrack *> *upcoming = [NSMutableArray array];
@@ -662,7 +663,10 @@ static void presentTaurusQueue(SGRPlayerMenuTakeover *takeover) {
     navigation.modalPresentationStyle = UIModalPresentationPageSheet;
     UIViewController *sheet = takeover.sheet;
     UIViewController *presenter = sheet.presentingViewController;
-    if (!presenter) return;
+    if (!presenter) {
+        reveal(takeover, @"the queue presenter was unavailable; restoring Spotify's menu");
+        return;
+    }
     closeCard(takeover);
     [sheet dismissViewControllerAnimated:NO completion:^{
         [presenter presentViewController:navigation animated:YES completion:nil];
@@ -978,13 +982,16 @@ static NSArray<SGRPlayerMenuSection *> *sectionsFor(SGRPlayerMenuTakeover *t, NS
 #pragma mark firing a row
 
 static void fire(SGRPlayerMenuTakeover *t, SGRPlayerMenuSpotifyRow *row) {
+    // Restore Spotify's real sheet before invoking its private row action. Firing an action
+    // against a masked presentation can leave the player on a black screen when it presents
+    // another controller (for example Save to Your Library).
+    reveal(t, @"handing the selected action back to Spotify");
     UITableView *table = tableIn(t.menu.viewIfLoaded, 0);
     __block BOOL fired = NO;
     if (table) {
         withEveryCell(table, ^{
             UITableViewCell *cell = row.indexPath ? [table cellForRowAtIndexPath:row.indexPath] : nil;
             UIControl *control = cell ? listRowIn(cell) : nil;
-            // The rows may have moved since they were read: the number is what the row is.
             if (![control.accessibilityIdentifier isEqualToString:row.identifier]) {
                 control = nil;
                 for (UITableViewCell *visible in table.visibleCells) {
@@ -998,10 +1005,7 @@ static void fire(SGRPlayerMenuTakeover *t, SGRPlayerMenuSpotifyRow *row) {
             fired = YES;
         });
     }
-    if (!fired) {
-        SGLog(@"redesign player menu: \"%@\" (%@) is not in the sheet any more", row.title, row.identifier);
-        reveal(t, @"a row could not be fired");
-    }
+    if (!fired) SGLog(@"redesign player menu: \"%@\" (%@) remains available in Spotify's sheet", row.title, row.identifier);
 }
 
 #pragma mark the pass
@@ -1146,7 +1150,7 @@ static SGRPlayerMenuTakeover *takeoverFor(UIViewController *menu) {
             reveal(strong, [NSString stringWithFormat:@"the table has %ld rows and none could be read", (long)rowCount(table)]);
             return;
         }
-        SGLog(@"redesign player menu: no rows of Spotify's %.0f s after the tap, still waiting with %@", kRowsWait, strong.provisional ? @"the last menu's rows" : @"a spinner");
+        reveal(strong, @"Spotify's menu rows did not load before the timeout");
     });
     SGLog(@"redesign player menu: the ⋯'s sheet taken over");
     return t;

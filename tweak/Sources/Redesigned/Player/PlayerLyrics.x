@@ -589,7 +589,12 @@ static void setOpen(BOOL open, BOOL animated) {
     SGLog(@"redesign player: no artwork read yet, the lyrics stay down");
     return;
   }
-  if (!open) setAlone(NO, NO);
+  if (!open) {
+    setAlone(NO, NO);
+    // Restore Spotify's full-size artwork immediately; never leave the transition thumbnail
+    // visible as a shrunken duplicate while the lyrics overlay is closing.
+    SGRPlayerCoverList().alpha = 1;
+  }
   sg_open = open;
   SGRPlayerLyricsChanged();
   SGRPlayerLyricsOverlay *overlay = overlayIn(host);
@@ -622,7 +627,7 @@ static void setOpen(BOOL open, BOOL animated) {
     placeTitleRow(l);
   };
   void (^fade)(void) = ^{
-    overlay.thumb.alpha = !open && fades ? 0 : 1;
+    overlay.thumb.alpha = open ? (fades ? 0 : 1) : 0;
     sg_floating.viewIfLoaded.alpha = open ? 0 : 1;
   };
   void (^show)(void) = ^{

@@ -27,6 +27,9 @@
     if (!self.pillView) {
         UIBlurEffect *blur = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
         UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:blur];
+        // Do not flash the global feedback pill while Spotify is still presenting its launch UI.
+        glass.hidden = YES;
+        glass.alpha = 0.0;
         glass.layer.cornerRadius = 15.0;
         glass.layer.cornerCurve = kCACornerCurveContinuous;
         glass.clipsToBounds = YES;
@@ -57,6 +60,8 @@
     }
 
     if (self.pillView.superview != window) {
+        self.pillView.hidden = YES;
+        self.pillView.alpha = 0.0;
         [self.pillView removeFromSuperview];
         [window addSubview:self.pillView];
         self.topConstraint = [self.pillView.topAnchor constraintEqualToAnchor:window.topAnchor constant:44.0];

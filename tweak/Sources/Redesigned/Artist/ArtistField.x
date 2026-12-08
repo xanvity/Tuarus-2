@@ -84,6 +84,27 @@ static SGRArtworkField *fieldIn(UIView *page) {
 }
 %end
 
+#pragma mark - black section bands
+
+static BOOL artistBandIsBlack(CGColorRef color) {
+    if (!color || CFGetTypeID(color) != CGColorGetTypeID()) return NO;
+    size_t count = CGColorGetNumberOfComponents(color);
+    const CGFloat *c = CGColorGetComponents(color);
+    if (!c || count < 2 || CGColorGetAlpha(color) < 0.05) return NO;
+    CGFloat r = c[0], g = count == 2 ? c[0] : c[1], b = count == 2 ? c[0] : c[2];
+    return r < 0.055 && g < 0.055 && b < 0.055;
+}
+
+static void clearArtistSectionBands(UIView *view, CGFloat minimumWidth, NSUInteger depth) {
+    if (!view || depth > 8) return;
+    if (view.bounds.size.width >= minimumWidth &&
+        view.bounds.size.height > 0 && view.bounds.size.height <= 112 &&
+        artistBandIsBlack(view.layer.backgroundColor)) {
+        view.backgroundColor = UIColor.clearColor;
+    }
+    for (UIView *sub in view.subviews) clearArtistSectionBands(sub, minimumWidth, depth + 1);
+}
+
 #pragma mark - the tab strip
 
 static void hideStrip(UIView *strip) {
@@ -121,7 +142,11 @@ static void hideStrip(UIView *strip) {
 - (void)layoutSubviews {
     %orig;
     UIView *cell = (UIView *)self;
-    if (isArtistPageCell(cell)) SGRClearCellPaint(cell);
+    if (isArtistPageCell(cell)) {
+        SGRClearCellPaint(cell);
+        // Some artist shelves paint pure-black, full-width heading bands instead of the usual base surface.
+        clearArtistSectionBands(cell, cell.bounds.size.width * 0.75, 0);
+    }
 }
 %end
 

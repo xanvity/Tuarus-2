@@ -35,9 +35,11 @@ UIColor *SGRAccentColor(void) {
 }
 
 NSString *SGRAccentLabel(void) {
-    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) return @"Apple Music red";
     NSInteger rgb = chosen();
-    return rgb < 0 ? @"Spotify green" : [NSString stringWithFormat:@"#%06lX", (long)rgb];
+    if (rgb < 0) return @"Spotify green";
+    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic &&
+        ![NSUserDefaults.standardUserDefaults objectForKey:SGRKeyAccent]) return @"Apple Music red";
+    return [NSString stringWithFormat:@"#%06lX", (long)rgb];
 }
 
 #pragma mark - picker
@@ -81,6 +83,7 @@ void SGRPickAccent(void) {
 }
 
 static BOOL swap(CGFloat *r, CGFloat *g, CGFloat *b) {
+    if (sg_accent < 0) return NO;
     for (size_t i = 0; i < sizeof(kGreens) / sizeof(kGreens[0]); i++) {
         CGFloat gr, gg, gb;
         unpack(kGreens[i], &gr, &gg, &gb);
@@ -175,5 +178,13 @@ static id swappedValue(id value) {
 %ctor {
     if (!SGRedesignedUI()) return;
     sg_accent = chosen();
-    if (sg_accent >= 0) %init;
+    // Install the hooks even when Spotify green is selected so a custom colour can be chosen later.
+    %init;
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRAccentDidChangeNotification
+                                                      object:nil
+                                                       queue:NSOperationQueue.mainQueue
+                                                  usingBlock:^(NSNotification *note) {
+        #pragma unused(note)
+        sg_accent = chosen();
+    }];
 }

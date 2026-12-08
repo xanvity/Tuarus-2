@@ -82,103 +82,6 @@ static void SGSetVisualizerSmoothness(float val) {
     [NSNotificationCenter.defaultCenter postNotificationName:SGVisDidChangeNotification object:nil];
 }
 
-static char kPlanBadgeLabelKey;
-static char kPlanBadgeButtonKey;
-
-static NSString *sidebarBadgeText(void) {
-    NSString *text = [NSUserDefaults.standardUserDefaults stringForKey:SGKeySidebarBadgeText];
-    return text.length ? text : @"Taurus 2";
-}
-
-static UIColor *planBadgeGreen(void) {
-    return [UIColor colorWithRed:0.12 green:0.72 blue:0.34 alpha:1.0];
-}
-
-// Keep the pill on the exact text view. Guessing at and recoloring its
-// ancestors can accidentally style a whole sidebar cell or navigation row.
-static void stylePlanBadgeLabel(UILabel *label) {
-    if (!label) return;
-    label.attributedText = nil;
-    label.text = sidebarBadgeText();
-    label.textColor = UIColor.whiteColor;
-    label.backgroundColor = planBadgeGreen();
-    label.layer.backgroundColor = planBadgeGreen().CGColor;
-    label.layer.cornerRadius = MAX(6.0, MIN(14.0, CGRectGetHeight(label.bounds) * 0.5));
-    label.layer.masksToBounds = YES;
-    objc_setAssociatedObject(label, &kPlanBadgeLabelKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-}
-
-static void stylePlanBadgeButton(UIButton *button) {
-    if (!button) return;
-    [button setTitle:sidebarBadgeText() forState:UIControlStateNormal];
-    [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-    button.backgroundColor = planBadgeGreen();
-    button.layer.backgroundColor = planBadgeGreen().CGColor;
-    button.layer.cornerRadius = MAX(6.0, MIN(14.0, CGRectGetHeight(button.bounds) * 0.5));
-    button.layer.masksToBounds = YES;
-    objc_setAssociatedObject(button, &kPlanBadgeButtonKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-}
-
-static void updatePlanBadge(UIView *root) {
-    if (!root) return;
-
-    if ([root isKindOfClass:UILabel.class]) {
-        UILabel *label = (UILabel *)root;
-
-        NSString *text = label.attributedText
-            ? label.attributedText.string
-            : label.text;
-
-        if ([text isEqualToString:@"Spotify Free"] ||
-            objc_getAssociatedObject(label, &kPlanBadgeLabelKey)) {
-            stylePlanBadgeLabel(label);
-        }
-    }
-
-    if ([root isKindOfClass:UIButton.class]) {
-        UIButton *button = (UIButton *)root;
-        NSString *text = [button titleForState:UIControlStateNormal];
-        if ([text isEqualToString:@"Spotify Free"] ||
-            objc_getAssociatedObject(button, &kPlanBadgeButtonKey)) {
-            stylePlanBadgeButton(button);
-        }
-        return;
-    }
-
-    for (UIView *child in root.subviews) updatePlanBadge(child);
-}
-
-%hook UILabel
-
-- (void)setText:(NSString *)text {
-    %orig;
-
-    if ([text isEqualToString:@"Spotify Free"]) {
-        stylePlanBadgeLabel(self);
-    }
-}
-
-- (void)setAttributedText:(NSAttributedString *)text {
-    %orig;
-
-    if ([text.string isEqualToString:@"Spotify Free"]) {
-        stylePlanBadgeLabel(self);
-    }
-}
-
-%end
-
-%hook UIButton
-
-- (void)setTitle:(NSString *)title forState:(UIControlState)state {
-    %orig;
-    if (state == UIControlStateNormal && [title isEqualToString:@"Spotify Free"]) {
-        stylePlanBadgeButton(self);
-    }
-}
-
-%end
-
 static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badgeColor, UIViewController *(^page)(void)) {
     SGModRow *row = SGWithSymbol(SGPageRow(title, page), symbol);
     if (badgeColor) {
@@ -660,7 +563,7 @@ static void sg_attachVisualizerToView(UIView *view) {
             layer.opacity = 0.52;
         }
     }
-    updatePlanBadge(self.view);
+
     [self updateCompactTitleForScrollView:self.tableView];
 }
 
@@ -1143,7 +1046,7 @@ static BOOL isSettingsRoot(UIViewController *list) {
     SGFindSettingsCollections(controller.view, collections);
 
     for (UICollectionView *list in collections) {
-        updatePlanBadge(list);
+
 
         SGModSettingsRow *row =
             objc_getAssociatedObject(list, &kRowKey);
@@ -1193,7 +1096,7 @@ static BOOL isSettingsRoot(UIViewController *list) {
 - (void)viewDidLayoutSubviews {
     %orig;
     sg_drawerRoot = ((UIViewController *)self).view;
-    updatePlanBadge(sg_drawerRoot);
+
     SGForEachView(sg_drawerRoot, ^(UIView *view) {
         if (![view isKindOfClass:UICollectionView.class]) return;
         if (![NSStringFromClass(view.class)
@@ -1214,7 +1117,7 @@ static BOOL isSettingsRoot(UIViewController *list) {
         [NSStringFromClass(self.class)
          containsString:@"SideDrawerListCollectionView"];
     if (drawerList) {
-        updatePlanBadge(self);
+
     }
     if (!row && drawerList) {
         row = ensureDrawerRow(self);
@@ -1230,14 +1133,4 @@ static BOOL isSettingsRoot(UIViewController *list) {
 
 %ctor {
     %init;
-    [NSNotificationCenter.defaultCenter addObserverForName:SGSidebarBadgeTextDidChangeNotification
-        object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-            for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-                if (![scene isKindOfClass:UIWindowScene.class]) continue;
-                UIWindowScene *windowScene = (UIWindowScene *)scene;
-                for (UIWindow *window in windowScene.windows) {
-                    updatePlanBadge(window);
-                }
-            }
-        }];
 }
