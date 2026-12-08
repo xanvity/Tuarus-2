@@ -12,8 +12,8 @@ static BOOL isBaseGrey(CGColorRef color) {
 
 static UIColor *themeSurfaceColor(void) {
     if (SGFlag(@"spotifyglass.amoled", NO)) return UIColor.blackColor;
-    NSInteger preset = MAX(0, MIN(5, SGInt(@"spotifyglass.theme.preset", 0)));
-    static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x101010};
+    NSInteger preset = MAX(0, MIN(7, SGInt(@"spotifyglass.theme.preset", 0)));
+    static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x101010, 0x12091B, 0x080D1A};
     uint32_t rgb = backgrounds[preset];
     return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0
                            green:((rgb >> 8) & 0xFF) / 255.0
@@ -24,8 +24,8 @@ static UIColor *themeSurfaceColor(void) {
 static CGColorRef copyThemeBackground(CGColorRef color) {
     CGFloat alpha = CGColorGetAlpha(color);
     if (SGFlag(@"spotifyglass.amoled", NO)) return CGColorCreateGenericGray(0, alpha);
-    NSInteger preset = MAX(0, MIN(5, SGInt(@"spotifyglass.theme.preset", 0)));
-    static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x101010};
+    NSInteger preset = MAX(0, MIN(7, SGInt(@"spotifyglass.theme.preset", 0)));
+    static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x101010, 0x12091B, 0x080D1A};
     uint32_t rgb = backgrounds[preset];
     return CGColorCreateGenericRGB(((rgb >> 16) & 0xFF) / 255.0,
                                    ((rgb >> 8) & 0xFF) / 255.0,

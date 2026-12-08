@@ -122,15 +122,6 @@ static SGModRow *unavailableRow(void) {
 
 UIViewController *SGAppearanceSettingsPage(void) {
     NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
-    NSArray<NSString *> *themes = @[@"Taurus", @"Midnight", @"Ocean", @"Christmas", @"Sunset", @"Custom"];
-    SGModRow *theme = SGChoiceRow(@"Theme preset", @"Apply a coordinated Taurus accent and dark interface palette", @"spotifyglass.theme.preset", themes, 0);
-    theme.choiceNotes = @[@"Signature Taurus green with deep graphite surfaces",
-                          @"Violet accents over an inky midnight palette",
-                          @"Bright ocean cyan with deep blue-green surfaces",
-                          @"Festive red accents with evergreen surfaces",
-                          @"Warm amber accents with toasted dark surfaces",
-                          @"Use your manually selected accent colour"];
-    [rows addObject:SGWithSymbol(theme, @"paintpalette")];
     NSArray<NSString *> *choices = SGRedesignAvailable() ? @[@"Classic Spotify", @"Apple Music"] : @[@"Classic Spotify"];
     SGModRow *mode = SGMenuRow(@"Spotify appearance", choices, ^NSString *{
         NSInteger selected = SGAppearanceModeStored();
@@ -145,11 +136,10 @@ UIViewController *SGAppearanceSettingsPage(void) {
     });
     mode.info = @"Classic keeps Spotify's original interface. Apple Music uses Taurus's redesigned interface. MP3 Player is temporarily unavailable while its interface is being completed. Changes apply after restarting Spotify.";
     [rows addObject:SGWithSymbol(mode, @"paintbrush.pointed")];
-    if (!SGRedesignAvailable()) {
-        [rows addObject:unavailableRow()];
-        if (SGInt(@"spotifyglass.theme.preset", 0) == 5) [rows addObjectsFromArray:SGNativeAppearanceRows()];
-    } else if (SGAppearanceModeStored() == SGAppearanceModeClassic) {
-        if (SGInt(@"spotifyglass.theme.preset", 0) == 5) [rows addObjectsFromArray:SGNativeAppearanceRows()];
+
+    if (!SGRedesignAvailable() || SGAppearanceModeStored() == SGAppearanceModeClassic) {
+        if (!SGRedesignAvailable()) [rows addObject:unavailableRow()];
+        [rows addObjectsFromArray:SGNativeAppearanceRows()];
     } else {
         [rows addObjectsFromArray:SGRAppearanceRows()];
         [rows addObject:SGRHomeStyleRow()];
@@ -158,8 +148,8 @@ UIViewController *SGAppearanceSettingsPage(void) {
     }
     if (SGRedesignAvailable()) [rows addObjectsFromArray:SGAppFontRows()];
     [rows addObject:sidebarBadgeTextRow()];
-    SGModSection *section = SGNotedSection(nil, rows, @"Appearance changes require a Spotify restart.");
-    return [[SGModPage alloc] initWithTitle:@"Taurus Themes" intro:nil sections:@[section] footer:nil];
+    SGModSection *section = SGNotedSection(nil, rows, @"Appearance controls are separate from Taurus theme presets.");
+    return [[SGModPage alloc] initWithTitle:@"Appearance" intro:nil sections:@[section] footer:nil];
 }
 
 UIViewController *SGNavbarPage(void) {

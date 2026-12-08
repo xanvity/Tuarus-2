@@ -74,11 +74,11 @@ static UIColor *rgbColor(uint32_t rgb) {
 }
 
 static NSInteger themePreset(void) {
-    return MAX(0, MIN(5, SGInt(@"spotifyglass.theme.preset", 0)));
+    return MAX(0, MIN(7, SGInt(@"spotifyglass.theme.preset", 0)));
 }
 
 static UIColor *themeAccent(void) {
-    static const uint32_t accents[] = {0x1ED760, 0x8B7CFF, 0x25C7E8, 0xF0525F, 0xFF9B55, 0x1ED760};
+    static const uint32_t accents[] = {0x1ED760, 0x8B7CFF, 0x25C7E8, 0xF0525F, 0xFF9B55, 0x1ED760, 0xD65CFF, 0x658CFF};
     return rgbColor(accents[themePreset()]);
 }
 
@@ -105,13 +105,13 @@ UIColor *SGRed(void) { return [UIColor colorWithRed:0xF1 / 255.0 green:0x5E / 25
 UIColor *SGDiscordColor(void) { return [UIColor colorWithRed:0x58 / 255.0 green:0x65 / 255.0 blue:0xF2 / 255.0 alpha:1]; }
 UIColor *SGPageBackground(void) {
     if (lookBlack()) return UIColor.blackColor;
-    static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x101010};
+    static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x101010, 0x12091B, 0x080D1A};
     return rgbColor(backgrounds[themePreset()]);
 }
 // A slightly raised surface derived from the selected theme, rather than a generic grey.
 UIColor *SGCardBackground(void) {
     if (lookBlack()) return [UIColor colorWithWhite:0x1C / 255.0 alpha:1];
-    static const uint32_t cards[] = {0x1B241C, 0x1A1729, 0x102630, 0x2A171B, 0x2B1D12, 0x242424};
+    static const uint32_t cards[] = {0x1B241C, 0x1A1729, 0x102630, 0x2A171B, 0x2B1D12, 0x242424, 0x241332, 0x121D34};
     return rgbColor(cards[themePreset()]);
 }
 
