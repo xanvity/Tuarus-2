@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Settings/SGPageStyle.h"
 #import "Home.h"
 
 // How far the cover sits in from the tile's top, bottom and leading edges, and its corners there.
@@ -64,7 +65,7 @@ static UIView *surfaceIn(UIView *tile, UIView *fill) {
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     layer.masksToBounds = YES;
     layer.borderWidth = 1;
-    layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+    layer.borderColor = [SGGreen() colorWithAlphaComponent:0.34].CGColor;
     CAGradientLayer *sheen = nil;
     for (CALayer *sub in layer.sublayers) if ([sub isKindOfClass:CAGradientLayer.class]) sheen = (CAGradientLayer *)sub;
     if (!sheen) {
