@@ -48,6 +48,24 @@ static UIColor *SGThemeAccentAt(NSInteger index) {
     }
     return SGThemeColor(kSGThemeAccents[MAX(0, MIN(7, index))]);
 }
+static NSString *SGThemeNameAt(NSInteger index) {
+    if (index == 5) {
+        NSString *name = [NSUserDefaults.standardUserDefaults stringForKey:@"spotifyglass.theme.custom.name"];
+        return name.length ? name : @"Custom";
+    }
+    return kSGThemeNames[MAX(0, MIN(7, index))];
+}
+static NSString *SGThemeDescriptionAt(NSInteger index) {
+    return index == 5 ? @"Your custom Taurus color system" : kSGThemeDescriptions[MAX(0, MIN(7, index))];
+}
+static UIColor *SGThemeBackgroundAt(NSInteger index) {
+    if (index == 5) {
+        NSInteger hex = SGInt(@"spotifyglass.theme.custom.background", 0x101010);
+        if (hex < 0 || hex > 0xFFFFFF) hex = 0x101010;
+        return SGThemeColor((uint32_t)hex);
+    }
+    return SGThemeColor(kSGThemeBackgrounds[MAX(0, MIN(7, index))]);
+}
 static BOOL SGThemeAtmosphereOn(void) {
     id value = [NSUserDefaults.standardUserDefaults objectForKey:kSGThemeAtmosphereKey];
     return value ? [value boolValue] : YES;
@@ -108,7 +126,7 @@ static BOOL SGThemeAtmosphereOn(void) {
 }
 - (void)refresh {
     UIColor *accent = SGThemeAccentAt(self.themeIndex);
-    UIColor *background = SGThemeColor(kSGThemeBackgrounds[self.themeIndex]);
+    UIColor *background = SGThemeBackgroundAt(self.themeIndex);
     NSArray *nextColors = @[
         (__bridge id)[background colorWithAlphaComponent:1].CGColor,
         (__bridge id)[accent colorWithAlphaComponent:0.25].CGColor,
@@ -124,12 +142,12 @@ static BOOL SGThemeAtmosphereOn(void) {
     self.gradient.locations = @[@0, @0.58, @1];
     self.orb.backgroundColor = [accent colorWithAlphaComponent:0.24];
     self.orb.layer.shadowColor = accent.CGColor;
-    self.nameLabel.text = kSGThemeNames[self.themeIndex];
-    self.detailLabel.text = kSGThemeDescriptions[self.themeIndex];
+    self.nameLabel.text = SGThemeNameAt(self.themeIndex);
+    self.detailLabel.text = SGThemeDescriptionAt(self.themeIndex);
     self.check.hidden = !self.selectedTheme;
     self.layer.borderWidth = self.selectedTheme ? 1.7 : 0.8;
     self.layer.borderColor = (self.selectedTheme ? accent : [UIColor colorWithWhite:1 alpha:0.10]).CGColor;
-    self.accessibilityLabel = [NSString stringWithFormat:@"%@ theme%@", kSGThemeNames[self.themeIndex], self.selectedTheme ? @", selected" : @""];
+    self.accessibilityLabel = [NSString stringWithFormat:@"%@ theme%@", SGThemeNameAt(self.themeIndex), self.selectedTheme ? @", selected" : @""];
     self.accessibilityTraits = self.selectedTheme ? UIAccessibilityTraitButton | UIAccessibilityTraitSelected : UIAccessibilityTraitButton;
     [self.orb.layer removeAnimationForKey:@"taurus.theme.orbPulse"];
     if (self.atmosphere && !UIAccessibilityIsReduceMotionEnabled() && UIView.areAnimationsEnabled) {
@@ -382,10 +400,10 @@ static BOOL SGThemeAtmosphereOn(void) {
 - (void)refreshSelection {
     NSInteger selected = SGThemeSelected();
     UIColor *accent = SGThemeAccentAt(selected);
-    UIColor *background = SGThemeColor(kSGThemeBackgrounds[selected]);
+    UIColor *background = SGThemeBackgroundAt(selected);
     _atmosphereSwitch.onTintColor = accent;
-    _heroName.text = kSGThemeNames[selected];
-    _heroSubtitle.text = kSGThemeDescriptions[selected];
+    _heroName.text = SGThemeNameAt(selected);
+    _heroSubtitle.text = SGThemeDescriptionAt(selected);
     _hero.backgroundColor = background;
     NSArray *nextHeroColors = @[
         (__bridge id)[background colorWithAlphaComponent:1].CGColor,
