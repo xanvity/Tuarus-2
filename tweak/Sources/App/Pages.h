@@ -8,7 +8,7 @@ void SGSetRedesignedUI(BOOL on);
 extern NSString *const SGRedesignedUIInfo;
 
 UIViewController *SGAppearanceSettingsPage(void);   // Appearance controls, separate from theme presets
-UIViewController *SGTaurusThemesPage(void);
+UIViewController *SGTaurusThemesPage(void);\nUIViewController *SGTaurusCustomizationCenterPage(void);
 UIViewController *SGAlbumUniversePage(void);
 UIViewController *SGPlayerSettingsPage(void);
 UIViewController *SGLyricsSettingsPage(void);  // its sources in either look, and the redesign's display
