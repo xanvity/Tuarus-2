@@ -336,8 +336,29 @@ static void refreshAppleMusicToggleState(UIView *host) {
     UIView *repeat = SGRFindByIdentifier(host, @"Nowplaying-RepeatButton", &kRepeatKey);
     SGRGlyphView *shuffleGlyph = shuffle ? objc_getAssociatedObject(shuffle, &kGlyphKey) : nil;
     SGRGlyphView *repeatGlyph = repeat ? objc_getAssociatedObject(repeat, &kGlyphKey) : nil;
-    if (shuffleGlyph) shuffleGlyph.tintColor = appleMusicToggleTint(appleMusicShuffleActive(state));
-    if (repeatGlyph) repeatGlyph.tintColor = appleMusicToggleTint(appleMusicRepeatMode(state) != 0);
+    BOOL shuffleOn = appleMusicShuffleActive(state);
+    NSInteger repeatMode = appleMusicRepeatMode(state);
+    if (shuffleGlyph) {
+        shuffleGlyph.tintColor = appleMusicToggleTint(shuffleOn);
+        [shuffleGlyph setSymbol:@"shuffle" animated:NO force:NO];
+    }
+    if (repeatGlyph) {
+        repeatGlyph.tintColor = appleMusicToggleTint(repeatMode != 0);
+        [repeatGlyph setSymbol:(repeatMode == 2 ? @"repeat.1" : @"repeat") animated:YES force:NO];
+    }
+    // Expose the real playback state to VoiceOver instead of announcing only a generic button.
+    if ([shuffle isKindOfClass:UIControl.class]) {
+        UIControl *control = (UIControl *)shuffle;
+        control.accessibilityLabel = @"Shuffle";
+        control.accessibilityValue = shuffleOn ? @"On" : @"Off";
+        control.accessibilityTraits = UIAccessibilityTraitButton | (shuffleOn ? UIAccessibilityTraitSelected : 0);
+    }
+    if ([repeat isKindOfClass:UIControl.class]) {
+        UIControl *control = (UIControl *)repeat;
+        control.accessibilityLabel = @"Repeat";
+        control.accessibilityValue = repeatMode == 2 ? @"One" : (repeatMode == 1 ? @"All" : @"Off");
+        control.accessibilityTraits = UIAccessibilityTraitButton | (repeatMode ? UIAccessibilityTraitSelected : 0);
+    }
 }
 
 static void scheduleAppleMusicControlLayout(UIView *host) {
