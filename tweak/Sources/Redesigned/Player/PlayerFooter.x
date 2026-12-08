@@ -7,9 +7,8 @@
 // transform survives the stack view laying them out again, and moving the holder keeps its touches
 // inside its own bounds. The device name goes transparent, since the glyph alone sits in the middle, and
 // Connect's holder takes touches only in a square over the glyph (coverConnect).
-// Spotify has no lyrics control down here, so that one is the Kit's glyph button, and it turns the
-// lyrics in the player on and off (PlayerLyrics.x): filled while they are up, dimmed and dead for a
-// track that has none.
+// The player has a dedicated Karaoke shortcut in this row. It opens the redesigned timed-lyrics view,
+// where Sing's vocal control lives; it stays dimmed and unavailable when the track has no lyrics.
 //
 // The row sits lower than Spotify puts it, just over the home indicator (or above any bottom peek card
 // like "Play more from...") the way the Music app's does (issue #54): the footer unit's view is
@@ -24,7 +23,7 @@
 
 static const CGFloat kLyricsGlyphSize = 20;
 // Filled and at full strength while the lyrics are up, the way the Music app marks the control that is on.
-static NSString *const kLyricsSymbol = @"quote.bubble", *const kLyricsSymbolOpen = @"quote.bubble.fill";
+static NSString *const kLyricsSymbol = @"music.mic", *const kLyricsSymbolOpen = @"music.mic.circle.fill";
 // Where the three glyphs sit, as parts of the footer's width.
 static const CGFloat kLeading = 0.18, kMiddle = 0.5, kTrailing = 0.82;
 static const CGFloat kGlyphMaxWidth = 30;
@@ -142,7 +141,7 @@ void SGRPlayerLyricsChanged(void) {
 static SGRGlyphButton *lyricsGlyphIn(UIView *host) {
     SGRGlyphButton *glyph = objc_getAssociatedObject(host, &kLyricsGlyphKey);
     if (!glyph) {
-        glyph = [SGRGlyphButton buttonWithSymbol:kLyricsSymbol pointSize:kLyricsGlyphSize title:@"Lyrics"];
+        glyph = [SGRGlyphButton buttonWithSymbol:kLyricsSymbol pointSize:kLyricsGlyphSize title:@"Karaoke"];
         glyph.glyph.tintColor = SGRSecondary();
         glyph.onTap = ^{ SGRPlayerToggleLyrics(); };
         objc_setAssociatedObject(host, &kLyricsGlyphKey, glyph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -396,7 +395,7 @@ static void lowerRow(UIView *row) {
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        SGLog(@"redesign player: footer lyrics at %.0f, connect %.0f (%@) to %.0f, queue %.0f to %.0f, share %@", lyrics.center.x,
+        SGLog(@"redesign player: Karaoke at %.0f, connect %.0f (%@) to %.0f, queue %.0f to %.0f, share %@", lyrics.center.x,
               connectFrom, glyph ? @"glyph" : @"button", round(width * kMiddle), queueFrom, round(width * (rtl ? kLeading : kTrailing)), share ? @"gone" : @"not found");
     });
 }
