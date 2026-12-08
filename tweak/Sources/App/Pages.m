@@ -146,7 +146,7 @@ UIViewController *SGAppearanceSettingsPage(void) {
         [rows addObject:SGRHomeTopPicksRow()];
         [rows addObjectsFromArray:SGRHomeGradientRows()];
     }
-    if (SGRedesignAvailable()) [rows addObjectsFromArray:SGAppFontRows()];
+    [rows addObjectsFromArray:SGAppFontRows()];
     [rows addObject:sidebarBadgeTextRow()];
     SGModSection *section = SGNotedSection(nil, rows, @"Appearance controls are separate from Taurus theme presets.");
     return [[SGModPage alloc] initWithTitle:@"Appearance" intro:nil sections:@[section] footer:nil];
