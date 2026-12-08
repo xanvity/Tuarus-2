@@ -22,6 +22,7 @@ FLEX_DEB="$ROOT/vendor/com.hopeless.autoflex_0.0.1_iphoneos-arm.deb"
 # exist and nothing opens. Set BUNDLE_ID only if you know it matches your App ID; scripts/install.sh
 # reads that App ID out of the profile and can do it safely.
 BUNDLE_ID="${BUNDLE_ID:-}"
+export BUNDLE_ID
 mkdir -p "$ROOT/out"
 
 IN="" OUT="" WITH_FLEX=1 WITH_SAFARI=1 WITH_DOWNLOADS=1 INSTALL=0 NAME="" ICON=""
@@ -194,6 +195,13 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
         raise SystemExit("Live Activity packaging failed: NSSupportsLiveActivities is not true in Spotify's Info.plist.")
     if extension.get("NSExtension", {}).get("NSExtensionPointIdentifier") != "com.apple.widgetkit-extension":
         raise SystemExit("Live Activity packaging failed: widget extension has an invalid extension point.")
+    expected_extension_id = host.get("CFBundleIdentifier", "") + ".liveactivity"
+    if extension.get("CFBundleIdentifier") != expected_extension_id:
+        raise SystemExit(
+            "Live Activity packaging failed: extension bundle ID "
+            f"{extension.get('CFBundleIdentifier')!r} does not match host prefix "
+            f"{expected_extension_id!r}. Set BUNDLE_ID before building."
+        )
 print("Live Activity verified: host permission and widget extension are both embedded.")
 PYVERIFY
 

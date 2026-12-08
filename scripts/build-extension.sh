@@ -50,7 +50,10 @@ xcrun --sdk iphoneos swiftc -O -wmo -parse-as-library -target arm64-apple-ios17.
   -Xlinker -e -Xlinker _NSExtensionMain -o "$APPEX/$NAME" "$SHARED" "$WIDGET"
 metadata "$NAME" 17.0 "$APPEX" "$SHARED" "$WIDGET"
 
-sed -e "s/HOST_BUNDLE_ID/$(plutil -extract CFBundleIdentifier raw -o - "$HOST_PLIST")/" \
+# Match the host ID that cyan will actually write. Without this, a custom BUNDLE_ID
+# (including a LiveContainer ID) leaves the extension under the original Spotify prefix.
+HOST_BUNDLE_ID="${BUNDLE_ID:-$(plutil -extract CFBundleIdentifier raw -o - "$HOST_PLIST")}"
+sed -e "s/HOST_BUNDLE_ID/$HOST_BUNDLE_ID/" \
     -e "s/HOST_SHORT_VERSION/$(plutil -extract CFBundleShortVersionString raw -o - "$HOST_PLIST")/" \
     -e "s/HOST_VERSION/$(plutil -extract CFBundleVersion raw -o - "$HOST_PLIST")/" \
     "$ROOT/extension/LiveActivity/Info.plist" > "$APPEX/Info.plist"
