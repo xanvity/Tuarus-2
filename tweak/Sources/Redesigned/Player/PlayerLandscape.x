@@ -251,23 +251,6 @@ static void SGLandscapeSkipNext(void) {
     }
 }
 
-static BOOL SGLandscapeCurrentShuffle(SPTPlayerState *state) {
-    id options = [state respondsToSelector:@selector(options)] ? [state valueForKey:@"options"] : nil;
-    if (options && [options respondsToSelector:@selector(shufflingContext)]) {
-        return [[options valueForKey:@"shufflingContext"] boolValue];
-    }
-    return NO;
-}
-
-static void SGLandscapeSetShuffle(BOOL enabled) {
-    for (id player in SGLandscapePlayerCandidates(SGPlayerState())) {
-        if (SGLandscapeInvokeBool(player, @"setShufflingContext:", enabled) ||
-            SGLandscapeInvokeBool(player, @"setShuffle:", enabled)) {
-            return;
-        }
-    }
-}
-
 void SGRPlayerShowLandscape(BOOL show) {
     if (show) {
         if (!SGEnabled(SGRKeyLandscapeLyrics)) return;
@@ -345,7 +328,6 @@ void SGRPlayerLyricsOrientationChanged(void) {
     NSTimer *_rest;
     UITapGestureRecognizer *_hide;
     UIView *_shield;
-    BOOL _localShuffleFallback;
 }
 
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations {
