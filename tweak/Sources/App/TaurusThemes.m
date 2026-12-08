@@ -141,10 +141,10 @@ static BOOL SGThemeAtmosphereOn(void) {
 }
 @end
 
-@interface SGTaurusThemesPage : SGPage
+@interface SGTaurusThemesViewController : SGPage
 @end
 
-@implementation SGTaurusThemesPage {
+@implementation SGTaurusThemesViewController {
     UIScrollView *_scroll;
     UIStackView *_content;
     UIView *_hero;
@@ -423,5 +423,5 @@ static BOOL SGThemeAtmosphereOn(void) {
 @end
 
 UIViewController *SGTaurusThemesPage(void) {
-    return [[SGTaurusThemesPage alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    return [[SGTaurusThemesViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
 }
