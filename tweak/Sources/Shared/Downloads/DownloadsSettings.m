@@ -102,11 +102,17 @@ static char kCardGlassKey;
     UIVisualEffectView *glass = SGGlassFor(self, &kCardGlassKey);
     glass.frame = card;
     SGShapeGlass(glass, 30, NO);
+    // Keep the live status card in the same spatial language as the settings rows:
+    // a fine theme-colored rim and a soft top reflection, without another blur view.
+    glass.layer.borderWidth = 0.85;
+    glass.layer.borderColor = [SGGreen() colorWithAlphaComponent:0.34].CGColor;
 
     CGFloat pad = 18, orb = 52;
     UIVisualEffectView *orbGlass = SGGlassAt(self, 1);
     orbGlass.frame = CGRectMake(CGRectGetMinX(card) + pad, CGRectGetMinY(card) + pad, orb, orb);
     SGShapeGlass(orbGlass, orb / 2, YES);
+    orbGlass.layer.borderWidth = 0.75;
+    orbGlass.layer.borderColor = [SGGreen() colorWithAlphaComponent:0.28].CGColor;
     _icon.frame = orbGlass.frame;
 
     CGFloat textX = CGRectGetMaxX(orbGlass.frame) + 14, textW = MAX(0, CGRectGetMaxX(card) - pad - textX);
@@ -119,6 +125,8 @@ static char kCardGlassKey;
     UIVisualEffectView *pill = SGGlassAt(self, 2);
     pill.frame = CGRectMake(CGRectGetMinX(card) + pad, CGRectGetMaxY(card) - pad - pillH, pillW, pillH);
     SGShapeGlass(pill, pillH / 2, YES);
+    pill.layer.borderWidth = 0.65;
+    pill.layer.borderColor = [SGGreen() colorWithAlphaComponent:0.22].CGColor;
     _dot.frame = CGRectMake(CGRectGetMinX(pill.frame) + 12, CGRectGetMidY(pill.frame) - 4, 8, 8);
     _state.frame = CGRectMake(CGRectGetMaxX(_dot.frame) + 8, CGRectGetMinY(pill.frame), ceil(state.width), pillH);
 }
