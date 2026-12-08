@@ -43,3 +43,6 @@ extern NSString *const SGDiscordURL;
 UIViewController *SGTopController(void);
 
 void SGPresentDark(UIViewController *vc);
+
+void SGApplyTaurusFeatureCard(UITableViewCell *cell, UIColor *accent);
+UIView *SGTaurusSettingsHero(NSString *title, NSString *subtitle, NSString *symbol);

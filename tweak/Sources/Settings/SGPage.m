@@ -21,7 +21,7 @@ static char kSGPagePressAnimatorKey;
     // Theme/accent presets can change while another settings page is pushed.
     // Refresh the visible card layers when returning without reloading controls.
     for (UITableViewCell *cell in self.tableView.visibleCells) {
-        SGApplyLiquidGlassToCell(cell);
+        SGApplyTaurusFeatureCard(cell, nil);
     }
 }
 
@@ -38,7 +38,7 @@ static char kSGPagePressAnimatorKey;
 // Audio Effects, Lyrics settings, preset lists and other SGPage descendants inherit it.
 // The index-path marker prevents cells animating repeatedly while the user scrolls.
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
-    SGApplyLiquidGlassToCell(cell);
+    SGApplyTaurusFeatureCard(cell, nil);
 
     if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) return;
 
