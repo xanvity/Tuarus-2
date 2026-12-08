@@ -4,6 +4,7 @@
 
 UIColor *SGRAccentColor(void);   // nil while Spotify's own green is kept
 NSString *SGRAccentLabel(void);  // "#RRGGBB", or the name of Spotify's own
+extern NSNotificationName const SGRAccentDidChangeNotification;
 void SGRPickAccent(void);        // the system colour picker over the top of the app, stored on the way out
 
 @class SGModRow;

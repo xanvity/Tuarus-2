@@ -32,6 +32,6 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
     return @[
         profile,
         gradient,
-        SGWithSymbol(SGStatActionRow(@"Accent colour", nil, ^NSString *{ return SGRAccentLabel(); }, ^{ chooseAccent(); }), @"paintpalette"),
+        ({ SGModRow *accent = SGWithSymbol(SGStatActionRow(@"Accent colour", nil, ^NSString *{ return SGRAccentLabel(); }, ^{ chooseAccent(); }), @"paintpalette"); accent.refreshOn = SGRAccentDidChangeNotification; accent; }),
     ];
 }
