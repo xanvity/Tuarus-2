@@ -716,7 +716,7 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
     if (path.row == 0) {
         UITableViewCell *cell = SGDequeueCell(table, @"effect");
         [self fillHead:cell title:e.title subtitle:e.subtitle symbol:e.symbol tintColor:e.tintColor];
-        SGApplySpatialCardToCell(cell, e.tintColor, YES);
+        SGApplySpatialCardToCell(cell, e.tintColor, !e.key || SGDSPSwitch(e.key));
         if (e.key) cell.accessoryView = [self switchOn:SGDSPSwitch(e.key) action:@selector(effectToggled:) tag:path.section];
         return cell;
     }
