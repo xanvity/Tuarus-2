@@ -178,6 +178,7 @@ static BOOL SGInstallThemePackage(NSData *data, NSString **errorMessage) {
 - (void)colorPickerViewControllerDidSelectColor:(UIColorPickerViewController *)viewController {
     if(!self.activeColorKey)return;
     SGSetInt(self.activeColorKey,(int)SGHexFromColor(viewController.selectedColor));
+    if (![NSUserDefaults.standardUserDefaults stringForKey:kSGThemeName].length) [NSUserDefaults.standardUserDefaults setObject:@"My Taurus Theme" forKey:kSGThemeName];
     SGApplyCustomTheme();
     [self.tableView reloadData];
 }
