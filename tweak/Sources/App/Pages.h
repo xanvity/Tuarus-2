@@ -9,10 +9,6 @@ extern NSString *const SGRedesignedUIInfo;
 
 UIViewController *SGAppearanceSettingsPage(void);   // Appearance controls, separate from theme presets
 UIViewController *SGTaurusThemesPage(void);
-UIViewController *SGTaurusCustomizationCenterPage(void);
-UIViewController *SGThemeStudioPage(void);
-UIViewController *SGExtensionLibraryPage(void);
-UIViewController *SGCustomizationDownloadsPage(void);
 UIViewController *SGAlbumUniversePage(void);
 UIViewController *SGPlayerSettingsPage(void);
 UIViewController *SGLyricsSettingsPage(void);  // its sources in either look, and the redesign's display
