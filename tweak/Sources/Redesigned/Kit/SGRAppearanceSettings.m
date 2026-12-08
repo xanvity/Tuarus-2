@@ -29,9 +29,10 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
     SGModRow *gradient = SGSwitchRow(@"Bottom navbar gradient", @"Show the black fade behind the bottom of the glass tab bar",
                                      SGRKeyNavbarBottomGradient);
     gradient.changed = ^(BOOL on) { SGRSetTabBarGradientVisible(on); };
-    return @[
-        profile,
-        gradient,
-        ({ SGModRow *accent = SGWithSymbol(SGStatActionRow(@"Accent colour", nil, ^NSString *{ return SGRAccentLabel(); }, ^{ chooseAccent(); }), @"paintpalette"); accent.refreshOn = SGRAccentDidChangeNotification; accent; }),
-    ];
+    SGModRow *accent = SGWithSymbol(
+        SGStatActionRow(@"Accent colour", nil, ^NSString *{ return SGRAccentLabel(); }, ^{ chooseAccent(); }),
+        @"paintpalette"
+    );
+    accent.refreshOn = SGRAccentDidChangeNotification;
+    return @[profile, gradient, accent];
 }
