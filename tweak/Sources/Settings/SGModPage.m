@@ -674,7 +674,7 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
         SGModSliderCell *cell = [table dequeueReusableCellWithIdentifier:@"slider"] ?: [[SGModSliderCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"slider"];
         cell.backgroundColor = UIColor.clearColor;
         cell.contentView.backgroundColor = UIColor.clearColor;
-        SGApplyLiquidGlassToCell(cell);
+        SGApplySpatialCardToCell(cell, row.color ?: SGGreen(), NO);
         [cell showRow:row];
         cell.userInteractionEnabled = !waiting;
         cell.alpha = waiting ? 0.4 : 1.0;
@@ -683,6 +683,7 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
     UITableViewCell *cell = SGDequeueCell(table, @"row");
     UIColor *titleColor = [row.color isEqual:SGRed()] ? row.color : nil;
     SGFillCell(cell, row.title, row.subtitle, titleColor, nil);
+    SGApplySpatialCardToCell(cell, row.color ?: SGGreen(), row.glows);
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     if (row.image) {
         content.image = [row.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
