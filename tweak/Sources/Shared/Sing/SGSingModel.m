@@ -135,8 +135,21 @@ static dispatch_queue_t disk(void) {
 }
 
 // The folder stays out of the iCloud backup, with what is in it: the model is large and can be had again.
+// Create each level explicitly. Background URLSession can deliver its temporary file after a relaunch,
+// so the destination must exist independently of which part of the download is being resumed.
+static BOOL ensureDirectory(NSURL *url, NSError **error) {
+    BOOL isDirectory = NO;
+    if ([NSFileManager.defaultManager fileExistsAtPath:url.path isDirectory:&isDirectory] && isDirectory) return YES;
+    return [NSFileManager.defaultManager createDirectoryAtURL:url
+                                  withIntermediateDirectories:YES
+                                                   attributes:nil
+                                                        error:error];
+}
+
 static BOOL makeFolders(NSError **error) {
-    if (![NSFileManager.defaultManager createDirectoryAtURL:stagedModel() withIntermediateDirectories:YES attributes:nil error:error]) return NO;
+    if (!ensureDirectory(singFolder(), error)) return NO;
+    if (!ensureDirectory(staging(), error)) return NO;
+    if (!ensureDirectory(stagedModel(), error)) return NO;
     NSURL *folder = singFolder();
     [folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
     return YES;
@@ -366,10 +379,22 @@ static int indexOf(NSURLSessionTask *task) {
     }
     NSFileManager *files = NSFileManager.defaultManager;
     NSError *error = nil;
+    if (!ensureDirectory(staging(), &error)) {
+        sg_rejected[i] = [NSString stringWithFormat:@"The download folder could not be created: %@", error.localizedDescription ?: @"unknown file-system error"];
+        return;
+    }
     [files removeItemAtURL:arrivedFile(i) error:nil];
     if (![files moveItemAtURL:location toURL:arrivedFile(i) error:&error]) {
-        sg_rejected[i] = [NSString stringWithFormat:@"The downloaded file could not be kept: %@", error.localizedDescription];
-        return;
+        // A background-session temporary file can live on a different filesystem volume.
+        // Fall back to copying it into the app's persistent model folder before it is cleaned up.
+        NSError *copyError = nil;
+        if (![files copyItemAtURL:location toURL:arrivedFile(i) error:&copyError]) {
+            NSError *reported = copyError ?: error;
+            sg_rejected[i] = [NSString stringWithFormat:@"The downloaded file could not be saved: %@", reported.localizedDescription ?: @"unknown file-system error"];
+            SGLog(@"Sing voice model: saving %@ failed (move: %@; copy: %@)",
+                  repoPathOf(i), error.localizedDescription, copyError.localizedDescription);
+            return;
+        }
     }
     check(i);
     // A launch may have started this file again while the task that finished was still reporting in.
