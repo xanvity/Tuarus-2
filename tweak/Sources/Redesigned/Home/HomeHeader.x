@@ -194,9 +194,10 @@ void SGRHomeProfilePhotoPreferenceChanged(void) {
 
 static void layoutHeader(UIViewController *page) {
     UIView *view = page.viewIfLoaded;
-    if (!view || !findHeader(view)) return;
+    if (!view) return;
     // Theme the Home canvas only; Spotify shelf cards and artwork retain their own appearance.
     view.backgroundColor = SGPageBackground();
+    if (!findHeader(view)) return;
     if ([objc_getAssociatedObject(page, &kLayoutKey) boolValue]) return;
     objc_setAssociatedObject(page, &kLayoutKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIView *header = sg_header;
