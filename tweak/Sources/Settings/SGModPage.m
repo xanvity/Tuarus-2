@@ -1,4 +1,3 @@
-#import <objc/runtime.h>
 #import <CoreText/SFNTLayoutTypes.h>
 #import <QuartzCore/QuartzCore.h>
 #import "SGModPage.h"
@@ -153,7 +152,7 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    return section == 0 ? (NSInteger)_choices.count : 0;
+    return (NSInteger)_choices.count;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
@@ -164,24 +163,8 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
     return CGFLOAT_MIN;
 }
 
-- (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
-    SGApplyTaurusFeatureCard(cell, SGGreen());
-    if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) return;
-    CAKeyframeAnimation *reveal = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
-    reveal.values = @[@0.975, @1.012, @1.0];
-    reveal.keyTimes = @[@0, @0.72, @1];
-    reveal.duration = 0.34;
-    [cell.layer addAnimation:reveal forKey:@"taurus.choicepage.cardReveal"];
-}
-
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     UITableViewCell *cell = SGDequeueCell(table, @"choice");
-    if (!path || path.section != 0 || path.row < 0 || (NSUInteger)path.row >= _choices.count) {
-        SGFillCell(cell, @"", nil, nil, nil);
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        cell.accessoryView = nil;
-        return cell;
-    }
     NSUInteger index = (NSUInteger)path.row;
     SGFillCell(cell, _choices[index], index < _notes.count ? _notes[index] : nil, nil, nil);
     if ([_key isEqualToString:@"spotifyglass.theme.preset"]) {
@@ -203,7 +186,6 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:NO];
-    if (!path || path.section != 0 || path.row < 0 || (NSUInteger)path.row >= _choices.count) return;
     SGSetInt(_key, path.row);
     if (_chosen) _chosen(path.row);
     [table reloadData];
@@ -531,7 +513,7 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
     self.title = title;
     _sections = sections;
     _shown = [self rowsToShow];
-    _intro = SGTaurusSettingsHero(title, intro ?: @"Your Taurus features, tuned your way.", @"sparkles");
+    _intro = intro ? SGNote(intro) : nil;
     _footer = footer ? SGNote(footer) : nil;
     NSMutableSet<NSNotificationName> *refreshOn = [NSMutableSet set];
     for (SGModSection *s in sections) for (SGModRow *row in s.rows) {
@@ -597,19 +579,7 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
 
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
-
-    // Subclasses may install their own purpose-built table header (the Taurus
-    // control-center masthead is one). Never replace that header with _intro.
-    // Also avoid reassigning the same tableHeaderView on every layout pass:
-    // UITableView treats header replacement as a layout/content-size change.
-    if (_intro && (!self.tableView.tableHeaderView || self.tableView.tableHeaderView == _intro)) {
-        CGFloat width = MAX(0, self.tableView.bounds.size.width - 36);
-        CGRect frame = CGRectMake(18, 0, width, 158);
-        if (!CGRectEqualToRect(_intro.frame, frame)) {
-            _intro.frame = frame;
-            self.tableView.tableHeaderView = _intro;
-        }
-    }
+    if (_intro) SGFitNote(self.tableView, _intro, 24, 0);
     if (_footer) SGFitNote(self.tableView, _footer, 16, 24);
 }
 
@@ -645,7 +615,6 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
         NSIndexPath *path = [self.tableView indexPathForCell:cell];
         if (!path) continue;   // on its way out
         SGModRow *row = [self rowAt:path];
-        if (!row) continue;
         if (row.progress) showProgress(cell, row, YES);
         UILabel *label = (UILabel *)cell.accessoryView;
         if (!row.value || row.page || ![label isKindOfClass:UILabel.class]) continue;
@@ -661,62 +630,44 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
 }
 
 - (SGModRow *)rowAt:(NSIndexPath *)path {
-    // UITableView can briefly ask about an old index path while a reload or
-    // visibility batch update is settling. Never index beyond the current rows.
-    if (!path || path.section < 0 || path.row < 0) return nil;
-    NSUInteger section = (NSUInteger)path.section, row = (NSUInteger)path.row;
-    if (section >= _shown.count) return nil;
-    NSArray<SGModRow *> *rows = _shown[section];
-    return row < rows.count ? rows[row] : nil;
+    return _shown[(NSUInteger)path.section][(NSUInteger)path.row];
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table {
-    return (NSInteger)_shown.count;
+    return (NSInteger)_sections.count;
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    if (section < 0 || (NSUInteger)section >= _shown.count) return 0;
     return (NSInteger)_shown[(NSUInteger)section].count;
 }
 
 // A slider row is laid out by hand; every other row sizes itself.
 - (CGFloat)tableView:(UITableView *)table heightForRowAtIndexPath:(NSIndexPath *)path {
     SGModRow *row = [self rowAt:path];
-    return row && row.number ? [SGModSliderCell heightFor:row] : UITableViewAutomaticDimension;
-}
-
-- (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
-    SGModRow *row = [self rowAt:path];
-    if (!row) return;
-    SGApplyTaurusFeatureCard(cell, row.color ?: SGGreen());
+    return row.number ? [SGModSliderCell heightFor:row] : UITableViewAutomaticDimension;
 }
 
 - (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
-    if (section < 0 || (NSUInteger)section >= _sections.count) return nil;
     NSString *title = _sections[(NSUInteger)section].title;
     return title ? SGSectionHeader(table, title) : nil;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
-    if (section < 0 || (NSUInteger)section >= _sections.count) return CGFLOAT_MIN;
     return _sections[(NSUInteger)section].title ? SGSectionHeaderHeight : SGSectionGap;
 }
 
 - (UIView *)tableView:(UITableView *)table viewForFooterInSection:(NSInteger)section {
-    if (section < 0 || (NSUInteger)section >= _sections.count) return nil;
     NSString *footer = _sections[(NSUInteger)section].footer;
     return footer ? SGSectionFooter(table, footer) : nil;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
-    if (section < 0 || (NSUInteger)section >= _sections.count) return CGFLOAT_MIN;
     NSString *footer = _sections[(NSUInteger)section].footer;
     return footer ? SGSectionFooterHeight(table, footer) : CGFLOAT_MIN;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     SGModRow *row = [self rowAt:path];
-    if (!row) return [UITableViewCell new];
     // A row waiting on a switch that is off is dimmed and cannot be used until it is on.
     BOOL waiting = row.waitsOn && !SGFlag(row.waitsOn, NO);
     if (row.number) {
@@ -794,16 +745,12 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     SGModRow *row = [self rowAt:path];
-    if (!row) { [table deselectRowAtIndexPath:path animated:YES]; return; }
     if (flagRowLocked(row)) {
         [table deselectRowAtIndexPath:path animated:YES];
         [self explainLock];
         return;
     }
-    if (row.page) {
-        UIViewController *destination = row.page();
-        if (destination) SGShowPage(self, destination);
-    }
+    if (row.page) [self.navigationController pushViewController:row.page() animated:YES];
     if (!row.action) return;
     row.action();
     [table deselectRowAtIndexPath:path animated:YES];
@@ -832,7 +779,6 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
     NSIndexPath *path = [self pathOf:button];
     if (!path) return;
     SGModRow *row = [self rowAt:path];
-    if (!row) return;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:row.title message:row.info preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
@@ -845,7 +791,6 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
     NSIndexPath *path = [self pathOf:toggle];
     if (!path) return;
     SGModRow *row = [self rowAt:path];
-    if (!row) return;
     if (row.flag) SGSetFlagOverride(row.key, on ? @(!row.forceOff) : nil);
     else SGSetEnabled(row.key, on);
     if (row.changed) row.changed(on);

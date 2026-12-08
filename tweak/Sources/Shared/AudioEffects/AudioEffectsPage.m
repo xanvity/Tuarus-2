@@ -536,7 +536,7 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    _intro = SGTaurusSettingsHero(@"Audio effects", @"Studio-grade sound shaping. Changes apply straight away.", @"waveform");
+    _intro = SGNote(@"Changes apply straight away.");
     self.tableView.tableHeaderView = _intro;
     [self buildCredits];
     self.tableView.tableFooterView = _credits;
@@ -569,12 +569,7 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
 
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
-    CGFloat heroWidth = MAX(0, self.tableView.bounds.size.width - 36);
-    CGRect heroFrame = CGRectMake(18, 0, heroWidth, 158);
-    if (_intro && (self.tableView.tableHeaderView != _intro || !CGRectEqualToRect(_intro.frame, heroFrame))) {
-        _intro.frame = heroFrame;
-        self.tableView.tableHeaderView = _intro;
-    }
+    SGFitNote(self.tableView, _intro, 24, 0);
     // SGFitNote's way, for a text view rather than a label.
     UITableView *table = self.tableView;
     CGFloat inset = table.layoutMargins.left, width = table.bounds.size.width - 2 * inset;
@@ -784,7 +779,7 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
     if (path.section == 0 && path.row == 1) {
-        SGShowPage(self, SGDSPPresetsPage());
+        [self.navigationController pushViewController:SGDSPPresetsPage() animated:YES];
         return;
     }
     if (path.section == (NSInteger)_effects.count + 1) {
@@ -793,8 +788,8 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
     }
     SGDSPRow *row = [self rowAt:path];
     if (!row) return;
-    if (row.kind == SGDSPRowChoice) SGShowPage(self, [[SGDSPChoicePage alloc] initWithRow:row]);
-    else if (row.kind == SGDSPRowPage) SGShowPage(self, row.page());
+    if (row.kind == SGDSPRowChoice) [self.navigationController pushViewController:[[SGDSPChoicePage alloc] initWithRow:row] animated:YES];
+    else if (row.kind == SGDSPRowPage) [self.navigationController pushViewController:row.page() animated:YES];
 }
 
 - (BOOL)tableView:(UITableView *)table shouldHighlightRowAtIndexPath:(NSIndexPath *)path {
