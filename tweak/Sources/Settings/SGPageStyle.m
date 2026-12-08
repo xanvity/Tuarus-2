@@ -261,7 +261,6 @@ static char kTaurusSettingsCellGlassKey;
 @property(nonatomic,strong) CAGradientLayer *gradient;
 @property(nonatomic,strong) CAGradientLayer *orb;
 @property(nonatomic,strong) CAShapeLayer *edge;
-@property(nonatomic,strong) UIVisualEffectView *glass;
 @property(nonatomic,strong) UIColor *accent;
 - (void)refresh;
 @end
@@ -272,21 +271,19 @@ static char kTaurusSettingsCellGlassKey;
  self.layer.cornerRadius = 21; self.layer.cornerCurve = kCACornerCurveContinuous; self.layer.masksToBounds = YES;
  _gradient = [CAGradientLayer layer]; _gradient.startPoint = CGPointMake(0.02,0); _gradient.endPoint = CGPointMake(0.98,1); [self.layer addSublayer:_gradient];
  _orb = [CAGradientLayer layer]; _orb.type = kCAGradientLayerRadial; _orb.startPoint = CGPointMake(0.5,0.5); _orb.endPoint = CGPointMake(1,1); [self.layer addSublayer:_orb];
- _glass = (UIVisualEffectView *)SGGlassFor(self, &kTaurusSettingsCellGlassKey); _glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; _glass.alpha = 0.48; SGShapeGlass(_glass,21,NO);
  _edge = [CAShapeLayer layer]; _edge.fillColor = UIColor.clearColor.CGColor; _edge.lineWidth = 1; [self.layer addSublayer:_edge]; [self refresh]; return self;
 }
 - (void)layoutSubviews {
  [super layoutSubviews]; _gradient.frame=self.bounds;
  CGFloat d=MIN(180,MAX(112,CGRectGetHeight(self.bounds)+48)); _orb.frame=CGRectMake(CGRectGetWidth(self.bounds)-d*0.76,-d*0.42,d,d);
- _glass.frame=self.bounds; SGShapeGlass(_glass,21,NO); _edge.frame=self.bounds;
+ _edge.frame=self.bounds;
  _edge.path=[UIBezierPath bezierPathWithRoundedRect:CGRectInset(self.bounds,0.6,0.6) cornerRadius:20.4].CGPath;
 }
 - (void)refresh {
  UIColor *a=self.accent ?: SGGreen(); UIColor *surface=SGCardBackground();
  _gradient.colors=@[(__bridge id)[surface colorWithAlphaComponent:0.98].CGColor,(__bridge id)[a colorWithAlphaComponent:0.25].CGColor,(__bridge id)[surface colorWithAlphaComponent:0.90].CGColor]; _gradient.locations=@[@0,@0.48,@1];
  _orb.colors=@[(__bridge id)[a colorWithAlphaComponent:0.52].CGColor,(__bridge id)[a colorWithAlphaComponent:0].CGColor]; _edge.strokeColor=[a colorWithAlphaComponent:0.38].CGColor;
- if(UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled){[_orb removeAnimationForKey:@"taurus.featureCard.orb"];_orb.opacity=0.68;}
- else if(![_orb animationForKey:@"taurus.featureCard.orb"]){CABasicAnimation *p=[CABasicAnimation animationWithKeyPath:@"opacity"];p.fromValue=@0.42;p.toValue=@0.88;p.duration=3;p.autoreverses=YES;p.repeatCount=HUGE_VALF;p.timingFunction=[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];[_orb addAnimation:p forKey:@"taurus.featureCard.orb"];}
+ [_orb removeAnimationForKey:@"taurus.featureCard.orb"]; _orb.opacity = 0.68;
 }
 @end
 void SGApplyTaurusFeatureCard(UITableViewCell *cell, UIColor *accent) {
