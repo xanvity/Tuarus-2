@@ -75,7 +75,6 @@ static void styleFilterPillView(UIView *pill) {
     BOOL selected = isFilterPillSelected(pill);
     BOOL appleMusic = SGAppearanceModeStored() == SGAppearanceModeAppleMusic;
     UIColor *activeFill = sgrActiveGreenColor();
-    UIColor *inactiveFill = appleMusic ? UIColor.clearColor : [UIColor colorWithWhite:1.0 alpha:0.12];
     // Give each filter a real material pane; a thin white outline alone is not Liquid Glass.
     UIVisualEffectView *glass = objc_getAssociatedObject(pill, &kPillGlassKey);
     if (!glass) {
