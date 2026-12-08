@@ -1,5 +1,6 @@
 #import "SGAmbientAudio.h"
 #import <AVFoundation/AVFoundation.h>
+#import <QuartzCore/QuartzCore.h>
 
 static NSString *const kSGAmbientPlayingKey = @"com.spotifyglass.taurus.ambient.playing";
 static NSString *const kSGAmbientSceneIDKey = @"com.spotifyglass.taurus.ambient.sceneID";
@@ -724,11 +725,12 @@ typedef NS_ENUM(NSInteger, SGAmbientSection) {
     NSUInteger idx = arc4random_uniform((uint32_t)self.scenes.count);
     SGAmbientScenePreset *preset = self.scenes[idx];
     [[SGAmbientAudioEngine sharedEngine] applyScenePreset:preset autoPlay:YES];
-    CAKeyframeAnimation *select = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
-    select.values = @[@1.0, @0.94, @1.035, @1.0];
-    select.duration = 0.34;
-    select.calculationMode = kCAAnimationCubic;
-    [sender.layer addAnimation:select forKey:@"taurus.ambient.preset.select"];
+    if (!UIAccessibilityIsReduceMotionEnabled()) {
+        CATransition *presetChange = [CATransition animation];
+        presetChange.type = kCATransitionFade;
+        presetChange.duration = 0.22;
+        [self.tableView.layer addAnimation:presetChange forKey:@"taurus.ambient.preset.select"];
+    }
     [self.tableView reloadData];
     [self startWaveAnimationIfNeeded];
 }
