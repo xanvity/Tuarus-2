@@ -395,6 +395,10 @@ void SGRHomeGradientRefresh(void) {
     sg_songAuraRequest++;
     NSInteger mode = gradientMode();
     if (!sg_homeList) return;
+    if (homeSunsetThemeActive()) {
+        clearHomeAura(sg_homeList);
+        return;
+    }
     if (mode == kGradientCustom) {
         UIColor *custom = gradientColorFromRGB(SGInt(SGRKeyHomeGradientColor, -1));
         if (custom) paintAura(sg_homeList, custom);
@@ -518,9 +522,22 @@ static UIImage *coverOf(UIView *card) {
 // Keep those neutral surfaces on the selected Taurus canvas instead of leaving
  // isolated black banners between themed sections. Artwork and non-neutral cards
  // are deliberately untouched.
+static BOOL homeSunsetThemeActive(void) {
+    return !SGFlag(@"spotifyglass.amoled", NO) && SGInt(@"spotifyglass.theme.preset", 0) == 4;
+}
+
+static void clearHomeAura(UICollectionView *list) {
+    if (!list) return;
+    CAGradientLayer *gradient = objc_getAssociatedObject(list, &kAuraKey);
+    [gradient removeFromSuperlayer];
+    objc_setAssociatedObject(list, &kAuraKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    list.backgroundColor = UIColor.clearColor;
+}
+
 static UIColor *homeThemeCanvasColor(void) {
     if (SGFlag(@"spotifyglass.amoled", NO)) return UIColor.blackColor;
     NSInteger preset = MAX(0, MIN(7, SGInt(@"spotifyglass.theme.preset", 0)));
+    if (preset == 4) return UIColor.clearColor;
     uint32_t rgb = 0x101010;
     if (preset == 5) {
         NSInteger custom = SGInt(@"spotifyglass.theme.custom.background", 0x101010);
@@ -561,6 +578,10 @@ static void stripBase(UIView *cell, NSUInteger depth) {
 }
 
 static void paintAura(UICollectionView *list, UIColor *color) {
+    if (homeSunsetThemeActive()) {
+        clearHomeAura(list);
+        return;
+    }
     CAGradientLayer *gradient = objc_getAssociatedObject(list, &kAuraKey);
     if (!gradient) {
         gradient = [CAGradientLayer layer];
