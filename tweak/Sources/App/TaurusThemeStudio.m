@@ -233,14 +233,16 @@ static BOOL SGInstallThemePackage(NSData *data, NSString **errorMessage) {
     self.tableView.tableHeaderView=hero;
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 1; }
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return [NSUserDefaults.standardUserDefaults stringForKey:kSGThemeName].length?2:1; }
+- (BOOL)hasCustomTheme { return [NSUserDefaults.standardUserDefaults stringForKey:kSGThemeName].length > 0; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return [self hasCustomTheme] ? 2 : 1; }
 - (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section { return SGSectionHeader(tableView,@"LOCAL PACKAGES"); }
 - (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section { return SGSectionHeaderHeight; }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     static NSString *identifier=@"SGThemeDownloadCard";
     UITableViewCell *cell=[tableView dequeueReusableCellWithIdentifier:identifier];
     if(!cell)cell=[[UITableViewCell alloc]initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:identifier];
-    if(indexPath.row==0)SGFillCell(cell,SGCustomThemeName(),@"Custom theme · saved locally on this iPhone",UIColor.whiteColor,@"paintpalette.fill");
+    if(![self hasCustomTheme]) SGFillCell(cell,@"No custom theme packs",@"Create one in Theme Studio or import a Taurus theme JSON file",UIColor.whiteColor,@"square.and.arrow.down");
+    else if(indexPath.row==0) SGFillCell(cell,SGCustomThemeName(),@"Custom theme · saved locally on this iPhone",UIColor.whiteColor,@"paintpalette.fill");
     else SGFillCell(cell,@"Remove custom theme",@"Delete its saved name and colors",SGRed(),@"trash");
     cell.accessoryType=indexPath.row==0?UITableViewCellAccessoryNone:UITableViewCellAccessoryDisclosureIndicator;
     SGApplyTaurusFeatureCard(cell,indexPath.row==0?SGGreen():SGRed());
@@ -248,7 +250,7 @@ static BOOL SGInstallThemePackage(NSData *data, NSString **errorMessage) {
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if(indexPath.row==0){SGSetInt(kSGThemePreset,5);[self showNotice:@"The custom theme is active." title:@"Theme applied"];return;}
+    if(indexPath.row==0){ if(![self hasCustomTheme]) { [self showNotice:@"There are no imported or saved custom themes yet. Open Theme Studio to create one or import a package." title:@"Theme library is empty"]; return; } SGSetInt(kSGThemePreset,5);[self showNotice:@"The custom theme is active." title:@"Theme applied"];return; }
     UIAlertController *confirm=[UIAlertController alertControllerWithTitle:@"Remove custom theme?" message:@"This removes the saved custom colors and name. Built-in Taurus themes are not affected." preferredStyle:UIAlertControllerStyleAlert];
     [confirm addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     [confirm addAction:[UIAlertAction actionWithTitle:@"Remove" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action){
