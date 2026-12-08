@@ -46,6 +46,10 @@ def main():
             "Find nearby speakers and devices for Spotify Connect and Cast."
         )
 
+    # ActivityKit requires this host-app declaration before Activity.request can succeed.
+    # Preserve all other Spotify Info.plist values while enabling Taurus Live Activities.
+    overlay["NSSupportsLiveActivities"] = True
+
     # Flashlight Sync microphone permission.
     if not original.get("NSMicrophoneUsageDescription"):
         overlay["NSMicrophoneUsageDescription"] = (

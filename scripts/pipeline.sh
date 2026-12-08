@@ -111,16 +111,22 @@ FILES=("$TWEAK_DEB")
 [ -n "$DOWNLOADS_DYLIB" ] && FILES+=("$DOWNLOADS_DYLIB")
 [ "$WITH_FLEX" = 1 ] && FILES+=("$FLEX_DEB")
 
-# The Live Activity (Shared/LiveActivity) draws in a widget extension of its own.
-if xcrun --sdk iphoneos --find swiftc >/dev/null 2>&1; then
-  EXT_DIR="$ROOT/out/extension"
-  unzip -p "$IN" "${APP_DIR}Info.plist" > "$ROOT/out/.info.plist"
-  bash "$ROOT/scripts/build-extension.sh" "$ROOT/out/.info.plist" "$EXT_DIR"
-  rm -f "$ROOT/out/.info.plist"
-  FILES+=("$EXT_DIR/SpotifyGlassLiveActivity.appex")
-else
-  echo "==> no Xcode selected: building without the Live Activity extension"
+# Live Activities are a Taurus feature, not an optional build artifact. Never ship an IPA
+# that contains the settings/tweak but silently omits the widget extension.
+if ! xcrun --sdk iphoneos --find swiftc >/dev/null 2>&1; then
+  echo "Live Activity build requires Xcode's iOS Swift toolchain; select Xcode 26.5 or newer." >&2
+  exit 1
 fi
+if ! xcrun --find appintentsmetadataprocessor >/dev/null 2>&1; then
+  echo "Live Activity build requires appintentsmetadataprocessor from full Xcode." >&2
+  exit 1
+fi
+EXT_DIR="$ROOT/out/extension"
+unzip -p "$IN" "${APP_DIR}Info.plist" > "$ROOT/out/.info.plist"
+bash "$ROOT/scripts/build-extension.sh" "$ROOT/out/.info.plist" "$EXT_DIR"
+rm -f "$ROOT/out/.info.plist"
+test -s "$EXT_DIR/SpotifyGlassLiveActivity.appex/Info.plist"
+FILES+=("$EXT_DIR/SpotifyGlassLiveActivity.appex")
 
 # Package the Safari link opener beside the Live Activity; it uses Spotify's normal URI scheme.
 if [ "$WITH_SAFARI" = 1 ]; then
@@ -170,10 +176,26 @@ echo "==> adding the alternate app icons"
 # A failure leaves the IPA as it was, without them; Mod > App icon then does not show.
 bash "$ROOT/scripts/app-icons.sh" "$OUT" || echo "    the app icons failed: building without them"
 
-if [ -n "${EXT_DIR:-}" ]; then
-  echo "==> adding the Live Activity intents to Spotify's App Intents metadata"
-  python3 "$ROOT/scripts/merge-appintents.py" "$OUT" "$APP_DIR" "$EXT_DIR/app/Metadata.appintents"
-fi
+echo "==> adding the Live Activity intents to Spotify's App Intents metadata"
+python3 "$ROOT/scripts/merge-appintents.py" "$OUT" "$APP_DIR" "$EXT_DIR/app/Metadata.appintents"
+
+echo "==> verifying Live Activity support in the finished IPA"
+python3 - "$OUT" <<'PYVERIFY'
+import plistlib, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    names = archive.namelist()
+    host_info = next((n for n in names if n.startswith("Payload/") and n.endswith(".app/Info.plist") and "/PlugIns/" not in n), None)
+    extension_info = next((n for n in names if n.endswith("/SpotifyGlassLiveActivity.appex/Info.plist")), None)
+    if not host_info or not extension_info:
+        raise SystemExit("Live Activity packaging failed: host app or SpotifyGlassLiveActivity.appex is missing.")
+    host = plistlib.loads(archive.read(host_info))
+    extension = plistlib.loads(archive.read(extension_info))
+    if host.get("NSSupportsLiveActivities") is not True:
+        raise SystemExit("Live Activity packaging failed: NSSupportsLiveActivities is not true in Spotify's Info.plist.")
+    if extension.get("NSExtension", {}).get("NSExtensionPointIdentifier") != "com.apple.widgetkit-extension":
+        raise SystemExit("Live Activity packaging failed: widget extension has an invalid extension point.")
+print("Live Activity verified: host permission and widget extension are both embedded.")
+PYVERIFY
 
 [ "$IN" != "$SPOTIFY_IN" ] && rm -f "$IN" "$ROOT/out/.downloads.json"
 
