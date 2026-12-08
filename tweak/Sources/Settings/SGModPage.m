@@ -590,7 +590,19 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
 
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
-    if (_intro) { CGFloat width = self.tableView.bounds.size.width - 36; _intro.frame = CGRectMake(18, 0, width, 158); self.tableView.tableHeaderView = _intro; }
+
+    // Subclasses may install their own purpose-built table header (the Taurus
+    // control-center masthead is one). Never replace that header with _intro.
+    // Also avoid reassigning the same tableHeaderView on every layout pass:
+    // UITableView treats header replacement as a layout/content-size change.
+    if (_intro && (!self.tableView.tableHeaderView || self.tableView.tableHeaderView == _intro)) {
+        CGFloat width = MAX(0, self.tableView.bounds.size.width - 36);
+        CGRect frame = CGRectMake(18, 0, width, 158);
+        if (!CGRectEqualToRect(_intro.frame, frame)) {
+            _intro.frame = frame;
+            self.tableView.tableHeaderView = _intro;
+        }
+    }
     if (_footer) SGFitNote(self.tableView, _footer, 16, 24);
 }
 
