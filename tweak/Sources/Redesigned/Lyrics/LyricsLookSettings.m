@@ -2,6 +2,7 @@
 // the page sets, the presets under it as a row of glass buttons, and the sliders behind the button after them
 // in a sheet that rests at half height without dimming the page, so the preview shows every change as
 // it is made. The rest of the page is App/Pages.m's sections, under them.
+#import <QuartzCore/QuartzCore.h>
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
@@ -187,10 +188,12 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
     UILabel *_note;
     UISelectionFeedbackGenerator *_feedback;
     BOOL _stripPlaced, _showChosen;
+    NSInteger _lastLookPreset;
 }
 
 - (instancetype)initWithTitle:(NSString *)title note:(NSString *)note sections:(NSArray<SGModSection *> *)sections {
     if (!(self = [super initWithTitle:title intro:nil sections:sections footer:nil])) return nil;
+    _lastLookPreset = NSIntegerMin;
     _note = [UILabel new];
     _note.text = note;
     _note.font = SGSubtitleFont();
@@ -256,7 +259,24 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
         BOOL lit = chip.tag == chosen;
         chip.configuration = chipConfiguration(names[(NSUInteger)chip.tag], nil, lit);
         chip.accessibilityTraits = UIAccessibilityTraitButton | (lit ? UIAccessibilityTraitSelected : 0);
+        if (lit && _lastLookPreset != NSIntegerMin && _lastLookPreset != chosen &&
+            !UIAccessibilityIsReduceMotionEnabled()) {
+            CAKeyframeAnimation *settle = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
+            settle.values = @[@0.94, @1.035, @1.0];
+            settle.keyTimes = @[@0.0, @0.68, @1.0];
+            settle.duration = 0.30;
+            settle.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+            [chip.layer addAnimation:settle forKey:@"taurus.lyrics.presetSelected"];
+        }
     }
+    if (_lastLookPreset != NSIntegerMin && _lastLookPreset != chosen &&
+        !UIAccessibilityIsReduceMotionEnabled()) {
+        CATransition *previewChange = [CATransition animation];
+        previewChange.type = kCATransitionFade;
+        previewChange.duration = 0.22;
+        [ _preview.layer addAnimation:previewChange forKey:@"taurus.lyrics.previewChange"];
+    }
+    _lastLookPreset = chosen;
     UIButtonConfiguration *adjust = chipConfiguration(@"", @"slider.horizontal.3", chosen < 0);
     adjust.attributedTitle = nil;
     adjust.contentInsets = NSDirectionalEdgeInsetsZero;
