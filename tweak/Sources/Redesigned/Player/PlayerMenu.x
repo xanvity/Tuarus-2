@@ -565,6 +565,110 @@ static void hold(SGRPlayerMenuTakeover *t, SGRPlayerMenuSpotifyRow *row) {
 
 #pragma mark building the card
 
+FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_import));
+
+@interface SGRPlayerQueueController : UIViewController <UITableViewDataSource, UITableViewDelegate>
+@property (nonatomic, strong) UITableView *table;
+@property (nonatomic, strong) NSArray<SPTPlayerTrack *> *tracks;
+@property (nonatomic, strong) SPTPlayerTrack *currentTrack;
+@property (nonatomic, weak) id player;
+@end
+
+@implementation SGRPlayerQueueController
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = [UIColor colorWithWhite:0.035 alpha:1];
+    self.title = @"Queue";
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(done)];
+    self.navigationController.navigationBar.prefersLargeTitles = YES;
+    self.navigationController.navigationBar.tintColor = [UIColor colorWithRed:0.30 green:0.86 blue:0.56 alpha:1];
+    self.navigationController.navigationBar.titleTextAttributes = @{NSForegroundColorAttributeName: UIColor.whiteColor};
+    self.navigationController.navigationBar.largeTitleTextAttributes = @{NSForegroundColorAttributeName: UIColor.whiteColor};
+    _table = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
+    _table.translatesAutoresizingMaskIntoConstraints = NO;
+    _table.backgroundColor = UIColor.clearColor;
+    _table.dataSource = self;
+    _table.delegate = self;
+    _table.separatorColor = [UIColor colorWithWhite:1 alpha:0.08];
+    _table.rowHeight = 66;
+    if (@available(iOS 15.0, *)) _table.sectionHeaderTopPadding = 8;
+    [_table registerClass:UITableViewCell.class forCellReuseIdentifier:@"queueTrack"];
+    [self.view addSubview:_table];
+    [NSLayoutConstraint activateConstraints:@[
+        [_table.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [_table.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_table.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_table.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
+    ]];
+}
+- (void)done { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
+    #pragma unused(tableView)
+    return 2;
+}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    #pragma unused(tableView)
+    return section == 0 ? (self.currentTrack ? 1 : 0) : self.tracks.count;
+}
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    #pragma unused(tableView)
+    return section == 0 ? @"NOW PLAYING" : @"UP NEXT";
+}
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"queueTrack" forIndexPath:indexPath];
+    SPTPlayerTrack *track = indexPath.section == 0 ? self.currentTrack : self.tracks[indexPath.row];
+    cell.backgroundColor = [UIColor colorWithWhite:1 alpha:0.045];
+    cell.textLabel.textColor = UIColor.whiteColor;
+    cell.textLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    cell.textLabel.text = track.trackTitle.length ? track.trackTitle : @"Unknown track";
+    cell.imageView.image = [UIImage systemImageNamed:indexPath.section == 0 ? @"waveform" : @"music.note"];
+    cell.imageView.tintColor = [UIColor colorWithRed:0.30 green:0.86 blue:0.56 alpha:1];
+    cell.selectionStyle = indexPath.section == 1 ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
+    return cell;
+}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (indexPath.section != 1 || indexPath.row >= self.tracks.count) return;
+    SPTPlayerTrack *track = self.tracks[indexPath.row];
+    SEL selector = NSSelectorFromString(@"skipToNextTrackWithOptions:track:");
+    if (![self.player respondsToSelector:selector]) {
+        SGLog(@"player queue: Spotify player cannot jump to a queued track");
+        return;
+    }
+    ((id (*)(id, SEL, id, id))objc_msgSend)(self.player, selector, nil, track);
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+@end
+
+static void presentTaurusQueue(SGRPlayerMenuTakeover *takeover) {
+    SPTPlayerState *state = SGPlayerState();
+    id player = SGLandscapeRegisteredPlayer ? SGLandscapeRegisteredPlayer() : nil;
+    if (!state || !player) {
+        SGLog(@"player queue: state or registered player unavailable");
+        return;
+    }
+    NSMutableArray<SPTPlayerTrack *> *upcoming = [NSMutableArray array];
+    id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
+    Class trackClass = objc_getClass("SPTPlayerTrack");
+    for (id value in [future isKindOfClass:NSArray.class] ? future : @[]) {
+        if (trackClass && [value isKindOfClass:trackClass] && ((SPTPlayerTrack *)value).trackTitle.length) [upcoming addObject:value];
+    }
+    SGRPlayerQueueController *queue = [SGRPlayerQueueController new];
+    queue.currentTrack = state.track;
+    queue.tracks = upcoming;
+    queue.player = player;
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:queue];
+    navigation.modalPresentationStyle = UIModalPresentationPageSheet;
+    UIViewController *sheet = takeover.sheet;
+    UIViewController *presenter = sheet.presentingViewController;
+    if (!presenter) return;
+    closeCard(takeover);
+    [sheet dismissViewControllerAnimated:NO completion:^{
+        [presenter presentViewController:navigation animated:YES completion:nil];
+    }];
+}
+
 static SGRPlayerMenuItem *itemFor(SGRPlayerMenuTakeover *t, SGRPlayerMenuSpotifyRow *row, const SGRPlayerMenuKnownRow *known) {
     __weak SGRPlayerMenuTakeover *weak = t;
     UIImage *image = (known ? symbol(@(known->symbol)) : nil) ?: row.image;
@@ -574,6 +678,10 @@ static SGRPlayerMenuItem *itemFor(SGRPlayerMenuTakeover *t, SGRPlayerMenuSpotify
         if (!strong) return;
         if (strong.provisional) {
             hold(strong, row);
+            return;
+        }
+        if ([identifier isEqualToString:@"34"]) {
+            presentTaurusQueue(strong);
             return;
         }
         fire(strong, strong.rowsByIdentifier[identifier] ?: row);
