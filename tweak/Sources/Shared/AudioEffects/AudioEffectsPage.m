@@ -683,8 +683,14 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     content.image = sg_coloredTileImage(symbol, tintColor);
     content.imageToTextPadding = 14;
+    content.primaryTextProperties.color = tintColor ?: UIColor.whiteColor;
     content.secondaryTextProperties.numberOfLines = 1;
     cell.contentConfiguration = content;
+
+    // Give each effect card its own Taurus accent instead of relying on the
+    // same neutral grouped-cell treatment for every effect.
+    cell.backgroundColor = [tintColor colorWithAlphaComponent:0.075];
+    cell.contentView.backgroundColor = UIColor.clearColor;
     cell.separatorInset = UIEdgeInsetsMake(0, 58, 0, 0);
 }
 
