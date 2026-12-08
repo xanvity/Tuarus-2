@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Settings/SGPageStyle.h"
 #import "Shared/AudioEffects/AudioEffects.h"
 #import "Shared/Audio/SGAudioPipeline.h"
 #import <stdatomic.h>
@@ -346,6 +347,7 @@ static NSString *sg_lastConcertWindowEvent = @"No window transition recorded";
 
 @implementation SGRVisualiserView {
     UIView *_content;
+    CAGradientLayer *_themeRim;
     CAGradientLayer *_backFill, *_frontFill;
     CAShapeLayer *_backShape, *_frontShape, *_laserShape;
     CAShapeLayer *_laserGlowShape, *_laserBeamShape, *_laserTransitionShape;
@@ -460,6 +462,14 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     _concertProfileNextSample = 0;
     _concertProfileLastPersist = 0;
     _content = [[UIView alloc] initWithFrame:frame];
+    _themeRim = [CAGradientLayer layer];
+    _themeRim.startPoint = CGPointMake(0, 0);
+    _themeRim.endPoint = CGPointMake(1, 0);
+    _themeRim.zPosition = 20;
+    _themeRim.colors = @[(id)[SGGreen() colorWithAlphaComponent:0.48].CGColor,
+                         (id)[UIColor colorWithWhite:1 alpha:0.12].CGColor,
+                         (id)[SGGreen() colorWithAlphaComponent:0.06].CGColor];
+    [_content.layer addSublayer:_themeRim];
     _backShape = [CAShapeLayer layer];
     _backFill = fill(_backShape);
     _backFill.opacity = 0.55f;
@@ -736,6 +746,10 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     [super layoutSubviews];
     CGRect bounds = self.bounds;
     _content.frame = bounds;
+    _themeRim.frame = CGRectMake(0, 0, bounds.size.width, 2.0);
+    _themeRim.colors = @[(id)[SGGreen() colorWithAlphaComponent:0.48].CGColor,
+                         (id)[UIColor colorWithWhite:1 alpha:0.12].CGColor,
+                         (id)[SGGreen() colorWithAlphaComponent:0.06].CGColor];
     _lyricsBlur.frame = bounds;
     _concertStatusLabel.frame = CGRectMake(12, MAX(12, self.safeAreaInsets.top + 8), 174, 24);
     _fireworksLayer.frame = bounds;
