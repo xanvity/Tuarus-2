@@ -252,6 +252,8 @@ static BOOL sectionContainsEpisodeRecommendations(UIView *cell) {
     // Spotify also paints neutral fills several levels down inside reused section wrappers.
     // Keep artwork and non-neutral card surfaces untouched.
     stripBase(cell, 8);
+    // The top shortcuts grid has separate neutral fills that are not part of Spotify's base surface.
+    normalizeHomeShortcuts(content);
 }
 
 - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
@@ -579,6 +581,47 @@ static void stripBase(UIView *cell, NSUInteger depth) {
     }
     if (depth == 0) return;
     for (UIView *sub in cell.subviews) stripBase(sub, depth - 1);
+}
+
+// The shortcuts at the very top of Home (recently played, Liked Songs, playlists) use
+// their own nested grid and paint #1F1F1F/black fills, rather than the page's #121212 base.
+// Normalize only that grid's neutral dark surfaces; artwork and coloured shortcut tiles stay intact.
+static BOOL isShortcutGrid(UICollectionView *grid) {
+    if (!grid || grid.accessibilityIdentifier.length) return NO;
+    for (UICollectionViewCell *cell in grid.visibleCells) {
+        UIView *content = cell.subviews.firstObject;
+        if ([NSStringFromClass(object_getClass(content)) containsString:@"Home_AnchorsAndShortcutsKit"]) return YES;
+    }
+    return NO;
+}
+
+static void stripShortcutNeutralSurface(UIView *view, NSUInteger depth, UIColor *canvas) {
+    CGColorRef color = view.layer.backgroundColor;
+    if (color && CFGetTypeID(color) == CGColorGetTypeID() &&
+        CGColorGetAlpha(color) >= 0.95 && CGColorGetNumberOfComponents(color) >= 3) {
+        const CGFloat *c = CGColorGetComponents(color);
+        if (fabs(c[0] - c[1]) < 0.025 && fabs(c[1] - c[2]) < 0.025 && c[0] <= 0.17) {
+            CGColorRef replacement = CGColorCreateCopyWithAlpha(canvas.CGColor, CGColorGetAlpha(color));
+            view.layer.backgroundColor = replacement;
+            CGColorRelease(replacement);
+        }
+    }
+    if (depth == 0) return;
+    for (UIView *sub in view.subviews) stripShortcutNeutralSurface(sub, depth - 1, canvas);
+}
+
+static void normalizeHomeShortcuts(UIView *section) {
+    __block UICollectionView *grid = nil;
+    SGForEachView(section, ^(UIView *view) {
+        if (!grid && [view isKindOfClass:UICollectionView.class] && isShortcutGrid((UICollectionView *)view))
+            grid = (UICollectionView *)view;
+    });
+    if (!grid) return;
+    UIColor *canvas = homeThemeCanvasColor();
+    grid.backgroundColor = canvas;
+    stripShortcutNeutralSurface(grid, 16, canvas);
+    for (UICollectionViewCell *cell in grid.visibleCells)
+        stripShortcutNeutralSurface(cell, 16, canvas);
 }
 
 static void paintAura(UICollectionView *list, UIColor *color) {
