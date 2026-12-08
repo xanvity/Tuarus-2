@@ -132,6 +132,7 @@ static UIImage *SGThemeParticleImage(void) {
 @property (nonatomic, strong) UILabel *heroTitle;
 @property (nonatomic, strong) UILabel *heroSubtitle;
 @property (nonatomic, strong) UISwitch *themeSwitch;
+@property (nonatomic, strong) UILabel *toggleLabel;
 @property (nonatomic, strong) UICollectionView *collectionView;
 @property (nonatomic, strong) NSArray<NSString *> *themes;
 @property (nonatomic, copy) NSString *selectedTheme;
@@ -169,12 +170,22 @@ static UIImage *SGThemeParticleImage(void) {
     CGFloat side = 20;
     self.contentView.frame = CGRectMake(0, 0, width, 1);
     self.heroView.frame = CGRectMake(side, 18, width - side * 2, 218);
+    self.heroEyebrow.frame = CGRectMake(18, 22, width - side * 2 - 36, 16);
+    self.heroTitle.frame = CGRectMake(18, 51, width - side * 2 - 36, 42);
+    self.heroSubtitle.frame = CGRectMake(18, 98, width - side * 2 - 36, 36);
+    self.toggleLabel.frame = CGRectMake(18, 169, 180, 28);
+    self.themeSwitch.frame = CGRectMake(width - side * 2 - 72, 164, 52, 32);
     self.heroGradient.frame = self.heroView.bounds;
     self.heroEmitter.frame = self.heroView.bounds;
     self.heroEmitter.emitterPosition = CGPointMake(CGRectGetMidX(self.heroView.bounds), -5);
     self.heroEmitter.emitterSize = CGSizeMake(self.heroView.bounds.size.width, 2);
     CGFloat gridY = CGRectGetMaxY(self.heroView.frame) + 28;
-    self.collectionView.frame = CGRectMake(side, gridY, width - side * 2, self.collectionView.collectionViewLayout.collectionViewContentSize.height);
+    CGFloat gridWidth = width - side * 2;
+    self.collectionView.frame = CGRectMake(side, gridY, gridWidth, 1);
+    [self.collectionView.collectionViewLayout invalidateLayout];
+    [self.collectionView layoutIfNeeded];
+    CGFloat gridHeight = self.collectionView.collectionViewLayout.collectionViewContentSize.height;
+    self.collectionView.frame = CGRectMake(side, gridY, gridWidth, gridHeight);
     CGFloat total = CGRectGetMaxY(self.collectionView.frame) + 28;
     self.contentView.frame = CGRectMake(0, 0, width, total);
     self.scrollView.contentSize = CGSizeMake(width, total + 12);
@@ -192,11 +203,6 @@ static UIImage *SGThemeParticleImage(void) {
     self.heroGradient.endPoint = CGPointMake(1, 1);
     [self.heroView.layer addSublayer:self.heroGradient];
 
-    CABasicAnimation *shift = [CABasicAnimation animationWithKeyPath:@"colors"];
-    shift.duration = 7.0;
-    shift.autoreverses = YES;
-    shift.repeatCount = HUGE_VALF;
-    shift.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
     // A gentle opacity pulse keeps the ambient motion subtle and battery-friendly.
     CABasicAnimation *pulse = [CABasicAnimation animationWithKeyPath:@"opacity"];
     pulse.fromValue = @0.72;
@@ -243,20 +249,18 @@ static UIImage *SGThemeParticleImage(void) {
     self.heroSubtitle.layer.zPosition = 3;
     [self.heroView addSubview:self.heroSubtitle];
 
-    UILabel *toggleLabel = [UILabel new];
-    toggleLabel.text = @"Animated themes";
-    toggleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-    toggleLabel.textColor = UIColor.whiteColor;
-    toggleLabel.layer.zPosition = 3;
-    [self.heroView addSubview:toggleLabel];
+    self.toggleLabel = [UILabel new];
+    self.toggleLabel.text = @"Animated themes";
+    self.toggleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    self.toggleLabel.textColor = UIColor.whiteColor;
+    self.toggleLabel.layer.zPosition = 3;
+    [self.heroView addSubview:self.toggleLabel];
 
     self.themeSwitch = [UISwitch new];
     self.themeSwitch.layer.zPosition = 3;
     [self.themeSwitch addTarget:self action:@selector(toggleChanged:) forControlEvents:UIControlEventValueChanged];
     [self.heroView addSubview:self.themeSwitch];
 
-    objc_setAssociatedObject(toggleLabel, @selector(buildHero), self.heroView, OBJC_ASSOCIATION_ASSIGN);
-    objc_setAssociatedObject(self.heroView, @selector(buildHero), toggleLabel, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 - (void)buildThemeGrid {
     UICollectionViewFlowLayout *layout = [UICollectionViewFlowLayout new];
