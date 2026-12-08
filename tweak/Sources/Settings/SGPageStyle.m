@@ -147,6 +147,7 @@ UIImage *SGTileImage(NSString *symbol) {
     self.rimGradient.endPoint = CGPointMake(1, 1);
     self.rimMask = [CAShapeLayer layer];
     self.rimMask.fillColor = UIColor.clearColor.CGColor;
+    self.rimMask.strokeColor = UIColor.whiteColor.CGColor;
     self.rimMask.lineWidth = 0.9;
     self.rimGradient.mask = self.rimMask;
     [self.layer addSublayer:self.rimGradient];
