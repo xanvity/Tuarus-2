@@ -95,7 +95,11 @@ static NSURL *stagedModel(void) { return [staging() URLByAppendingPathComponent:
 static NSURL *stagedFile(int i) { return [stagedModel() URLByAppendingPathComponent:pathOf(i)]; }
 // Where a file waits for its hash, and where a stopped download of it keeps what it needs to resume.
 static NSURL *arrivedFile(int i) { return [staging() URLByAppendingPathComponent:[NSString stringWithFormat:@"%d.part", i]]; }
-static NSURL *resumeFile(int i) { return [staging() URLByAppendingPathComponent:[NSString stringWithFormat:@"%d.resume", i]]; }
+static NSURL *resumeFileFor(int i, const SGSingModelDescriptor *downloadModel) {
+    NSURL *folder = [singFolder() URLByAppendingPathComponent:@(downloadModel->stagingFolder) isDirectory:YES];
+    return [folder URLByAppendingPathComponent:[NSString stringWithFormat:@"%d.resume", i]];
+}
+static NSURL *resumeFile(int i) { return resumeFileFor(i, model()); }
 
 static int64_t sizeAt(NSURL *url) {
     NSNumber *size = [NSFileManager.defaultManager attributesOfItemAtPath:url.path error:nil][NSFileSize];
@@ -197,8 +201,7 @@ static void keepResume(int i, NSData *data, const SGSingModelDescriptor *downloa
         if (downloadModel == model()) sg_bytes[i] = 0;
         return;
     }
-    NSURL *resume = [singFolder() URLByAppendingPathComponent:
-        [NSString stringWithFormat:@"%s-%d.resume", downloadModel->stagingFolder, i]];
+    NSURL *resume = resumeFileFor(i, downloadModel);
     [@{@"data": data, @"bytes": @(sg_bytes[i]), @"metered": @(sg_metered)} writeToURL:resume error:nil];
 }
 
@@ -221,8 +224,7 @@ static void stopTasks(BOOL keep) {
                     if (downloadModel == model()) sg_bytes[i] = 0;
                     return;
                 }
-                NSURL *resume = [singFolder() URLByAppendingPathComponent:
-                    [NSString stringWithFormat:@"%s-%d.resume", downloadModel->stagingFolder, i]];
+                NSURL *resume = resumeFileFor(i, downloadModel);
                 [@{@"data": data, @"bytes": @(received), @"metered": @(metered)} writeToURL:resume error:nil];
                 post(NO);
             });
