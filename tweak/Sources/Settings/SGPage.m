@@ -11,6 +11,13 @@ static char kSGPageAnimatedSectionHeaderKey;
 
 @implementation SGPage
 
+// Refresh the shared page surface when returning from a theme selection.
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    self.tableView.backgroundColor = SGPageBackground();
+    self.tableView.separatorColor = [UIColor colorWithWhite:1 alpha:0.1];
+}
+
 // Inset grouped cards on Spotify's dark grey, a hairline between the rows of a card.
 - (void)viewDidLoad {
     [super viewDidLoad];

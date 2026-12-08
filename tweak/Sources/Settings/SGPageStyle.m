@@ -90,7 +90,7 @@ static UIColor *lookAccent(void) {
 }
 
 static BOOL lookBlack(void) {
-    return SGRedesignedUI() || SGFlag(kAmoledKey, NO);
+    return SGFlag(kAmoledKey, NO);
 }
 
 UIColor *SGGreen(void) { return lookAccent(); }
@@ -104,11 +104,13 @@ UIColor *SGOnAccent(void) {
 UIColor *SGRed(void) { return [UIColor colorWithRed:0xF1 / 255.0 green:0x5E / 255.0 blue:0x6B / 255.0 alpha:1]; }
 UIColor *SGDiscordColor(void) { return [UIColor colorWithRed:0x58 / 255.0 green:0x65 / 255.0 blue:0xF2 / 255.0 alpha:1]; }
 UIColor *SGPageBackground(void) {
+    if (lookBlack()) return UIColor.blackColor;
     static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x101010};
     return rgbColor(backgrounds[themePreset()]);
 }
 // A slightly raised surface derived from the selected theme, rather than a generic grey.
 UIColor *SGCardBackground(void) {
+    if (lookBlack()) return [UIColor colorWithWhite:0x1C / 255.0 alpha:1];
     static const uint32_t cards[] = {0x1B241C, 0x1A1729, 0x102630, 0x2A171B, 0x2B1D12, 0x242424};
     return rgbColor(cards[themePreset()]);
 }

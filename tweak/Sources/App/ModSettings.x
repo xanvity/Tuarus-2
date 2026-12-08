@@ -556,6 +556,17 @@ static void sg_attachVisualizerToView(UIView *view) {
     if (layer) [layer syncPreferences];
 }
 
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    _masthead.backgroundColor = SGPageBackground();
+    _mastheadEyebrow.textColor = SGGreen();
+    _mastheadEyebrow.attributedText = [[NSAttributedString alloc] initWithString:_mastheadEyebrow.text
+        attributes:@{NSKernAttributeName:@1.15, NSForegroundColorAttributeName:SGGreen()}];
+    _mastheadTitle.textColor = SGGreen();
+    _compactTitle.textColor = SGGreen();
+    self.tableView.backgroundColor = SGPageBackground();
+}
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     CGFloat width = self.tableView.bounds.size.width;
