@@ -128,7 +128,65 @@ UIImage *SGTileImage(NSString *symbol) {
     return [tile imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
+// Shared spatial chrome for Taurus feature cards. The real Liquid Glass pane remains
+// the material; these lightweight layers add a theme-aware polished rim and a restrained
+// specular highlight without stacking additional backdrop blur views.
+@interface SGSpatialSurfaceChrome : UIView
+@property(nonatomic, strong) CAGradientLayer *rimGradient;
+@property(nonatomic, strong) CAShapeLayer *rimMask;
+@property(nonatomic, strong) CAGradientLayer *specular;
+@end
+
+@implementation SGSpatialSurfaceChrome
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.userInteractionEnabled = NO;
+    self.backgroundColor = UIColor.clearColor;
+    self.rimGradient = [CAGradientLayer layer];
+    self.rimGradient.startPoint = CGPointMake(0, 0);
+    self.rimGradient.endPoint = CGPointMake(1, 1);
+    self.rimMask = [CAShapeLayer layer];
+    self.rimMask.fillColor = UIColor.clearColor.CGColor;
+    self.rimMask.lineWidth = 0.9;
+    self.rimGradient.mask = self.rimMask;
+    [self.layer addSublayer:self.rimGradient];
+
+    self.specular = [CAGradientLayer layer];
+    self.specular.startPoint = CGPointMake(0.5, 0);
+    self.specular.endPoint = CGPointMake(0.5, 1);
+    self.specular.locations = @[@0, @0.42, @1];
+    [self.layer addSublayer:self.specular];
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat radius = 16.0;
+    CGRect inset = CGRectInset(self.bounds, 0.5, 0.5);
+    UIBezierPath *path = [UIBezierPath bezierPathWithRoundedRect:inset cornerRadius:radius];
+    self.rimGradient.frame = self.bounds;
+    self.rimMask.frame = self.bounds;
+    self.rimMask.path = path.CGPath;
+    self.specular.frame = self.bounds;
+    self.specular.cornerRadius = radius;
+    self.specular.masksToBounds = YES;
+    UIColor *accent = SGGreen();
+    self.rimGradient.colors = @[
+        (__bridge id)[accent colorWithAlphaComponent:0.34].CGColor,
+        (__bridge id)[UIColor colorWithWhite:1 alpha:0.16].CGColor,
+        (__bridge id)[accent colorWithAlphaComponent:0.12].CGColor
+    ];
+    self.specular.colors = @[
+        (__bridge id)[UIColor colorWithWhite:1 alpha:0.075].CGColor,
+        (__bridge id)[UIColor colorWithWhite:1 alpha:0.018].CGColor,
+        (__bridge id)UIColor.clearColor.CGColor
+    ];
+    self.specular.startPoint = CGPointMake(0.5, 0);
+    self.specular.endPoint = CGPointMake(0.5, 1);
+}
+@end
+
 static char kTaurusSettingsCellGlassKey;
+static char kTaurusSettingsCellChromeKey;
 
 void SGApplyLiquidGlassToCell(UITableViewCell *cell) {
     if (!cell) return;
@@ -144,6 +202,16 @@ void SGApplyLiquidGlassToCell(UITableViewCell *cell) {
     glass.frame = background.bounds;
     glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     SGShapeGlass(glass, 16, NO);
+
+    SGSpatialSurfaceChrome *chrome = objc_getAssociatedObject(background, &kTaurusSettingsCellChromeKey);
+    if (!chrome) {
+        chrome = [[SGSpatialSurfaceChrome alloc] initWithFrame:background.bounds];
+        chrome.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [background addSubview:chrome];
+        objc_setAssociatedObject(background, &kTaurusSettingsCellChromeKey, chrome, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    chrome.frame = background.bounds;
+    [background bringSubviewToFront:chrome];
     cell.backgroundColor = UIColor.clearColor;
     cell.contentView.backgroundColor = UIColor.clearColor;
 }
