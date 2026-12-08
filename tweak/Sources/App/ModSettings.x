@@ -1101,8 +1101,12 @@ static BOOL isSettingsRoot(UIViewController *list) {
     %init;
     [NSNotificationCenter.defaultCenter addObserverForName:SGSidebarBadgeTextDidChangeNotification
         object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-            for (UIWindow *window in UIApplication.sharedApplication.windows) {
-                updatePlanBadge(window);
+            for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+                if (![scene isKindOfClass:UIWindowScene.class]) continue;
+                UIWindowScene *windowScene = (UIWindowScene *)scene;
+                for (UIWindow *window in windowScene.windows) {
+                    updatePlanBadge(window);
+                }
             }
         }];
 }
