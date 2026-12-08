@@ -5,6 +5,7 @@
 #import "Core/SGCore.h"
 
 static char kSGPageDefaultHeroKey;
+static char kSGIsolatedNavigationKey;
 
 static NSString *SGPageHeroSymbol(NSString *title) {
     NSString *name = title.lowercaseString ?: @"";
@@ -143,12 +144,15 @@ void SGShowPage(UIViewController *owner, UIViewController *page) {
         if (!presenter || presenter.isBeingDismissed || !presenter.viewIfLoaded.window) return;
 
         // Pages opened from an existing Taurus page stay in that Taurus stack.
-        if ([presenter isKindOfClass:SGPage.class] && presenter.navigationController) {
-            [presenter.navigationController pushViewController:page animated:YES];
+        UINavigationController *existingNavigation = presenter.navigationController;
+        if ([presenter isKindOfClass:SGPage.class] && existingNavigation &&
+            objc_getAssociatedObject(existingNavigation, &kSGIsolatedNavigationKey)) {
+            [existingNavigation pushViewController:page animated:YES];
             return;
         }
 
         UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:page];
+        objc_setAssociatedObject(navigation, &kSGIsolatedNavigationKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         navigation.modalPresentationStyle = UIModalPresentationFullScreen;
         navigation.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
         [presenter presentViewController:navigation animated:YES completion:nil];

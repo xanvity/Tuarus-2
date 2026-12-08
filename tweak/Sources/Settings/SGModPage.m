@@ -802,7 +802,7 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
     }
     if (row.page) {
         UIViewController *destination = row.page();
-        if (destination && self.navigationController) [self.navigationController pushViewController:destination animated:YES];
+        if (destination) SGShowPage(self, destination);
     }
     if (!row.action) return;
     row.action();

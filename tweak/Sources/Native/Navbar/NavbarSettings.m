@@ -296,7 +296,7 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
         [self save];
         [table reloadRowsAtIndexPaths:@[path] withRowAnimation:UITableViewRowAnimationNone];
     } else if (path.section == SGNavbarSectionAdd) {
-        [self.navigationController pushViewController:[SGTabPickerPage new] animated:YES];
+        SGShowPage(self, [SGTabPickerPage new]);
     } else if (path.section == SGNavbarSectionReset) {
         [self reset];
     }
