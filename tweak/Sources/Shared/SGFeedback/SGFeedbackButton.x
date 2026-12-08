@@ -60,6 +60,8 @@
     }
 
     if (self.pillView.superview != window) {
+        self.pillView.hidden = YES;
+        self.pillView.alpha = 0.0;
         [self.pillView removeFromSuperview];
         [window addSubview:self.pillView];
         self.topConstraint = [self.pillView.topAnchor constraintEqualToAnchor:window.topAnchor constant:44.0];
