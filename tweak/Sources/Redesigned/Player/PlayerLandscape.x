@@ -770,8 +770,10 @@ static UILabel *timeLabel(void) {
         [self startRestTimerIfNeeded];
         return;
     }
+    // A tap on the artwork/lyrics area should not immediately dismiss the player controls.
+    // Keep visible controls up and restart their normal auto-hide timer; only wake when hidden.
     if (_shield.hidden) {
-        [self restControls];
+        [self startRestTimerIfNeeded];
     } else {
         [self wake];
     }
