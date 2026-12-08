@@ -3,6 +3,7 @@
 // under those; a touch anywhere on it opens the full list as a sheet. The words come in the language the app
 // runs in (Shared/Concerts/ConcertsStrings.m), the dates in that language's own format.
 #import "Core/SGCore.h"
+#import "Settings/SGPage.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Concerts/Concerts.h"
 #import "Settings/SGPageStyle.h"
@@ -81,7 +82,7 @@ static NSString *placeLine(SGConcert *concert) {
 
 #pragma mark - the full list
 
-@interface SGRConcertsListController : UITableViewController
+@interface SGRConcertsListController : SGPage
 - (instancetype)initWithConcerts:(NSArray<SGConcert *> *)concerts;
 @end
 
