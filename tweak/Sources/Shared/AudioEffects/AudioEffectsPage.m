@@ -712,7 +712,7 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     content.image = sg_coloredTileImage(symbol, tintColor);
     content.imageToTextPadding = 14;
-    content.primaryTextProperties.color = tintColor ?: UIColor.whiteColor;
+    content.textProperties.color = tintColor ?: UIColor.whiteColor;
     content.secondaryTextProperties.numberOfLines = 1;
     cell.contentConfiguration = content;
 
