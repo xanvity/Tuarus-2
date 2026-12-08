@@ -18,7 +18,7 @@ static UIImage *SGThemePresetSwatch(NSInteger index) {
     UIColor *background = [UIColor colorWithRed:((bg >> 16) & 0xFF) / 255.0
                                           green:((bg >> 8) & 0xFF) / 255.0
                                            blue:(bg & 0xFF) / 255.0 alpha:1];
-    UIColor *accent = [UIColor colorWithRed:((fg >> 16) & 0xFF) / 255.0
+    UIColor *accent = index == 5 ? SGGreen() : [UIColor colorWithRed:((fg >> 16) & 0xFF) / 255.0
                                       green:((fg >> 8) & 0xFF) / 255.0
                                        blue:(fg & 0xFF) / 255.0 alpha:1];
     CGRect bounds = CGRectMake(0, 0, 30, 30);
