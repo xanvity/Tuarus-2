@@ -195,14 +195,8 @@ void SGRHomeProfilePhotoPreferenceChanged(void) {
 static void layoutHeader(UIViewController *page) {
     UIView *view = page.viewIfLoaded;
     if (!view || !findHeader(view)) return;
-    // The Home root and its outer feed use the selected Taurus palette; nested shelves and artwork stay untouched.
+    // Theme the Home canvas only; Spotify shelf cards and artwork retain their own appearance.
     view.backgroundColor = SGPageBackground();
-    for (UIView *sub in view.subviews) {
-        if ([sub isKindOfClass:UICollectionView.class] &&
-            ![(UICollectionView *)sub isKindOfClass:NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView")]) {
-            sub.backgroundColor = SGPageBackground();
-        }
-    }
     if ([objc_getAssociatedObject(page, &kLayoutKey) boolValue]) return;
     objc_setAssociatedObject(page, &kLayoutKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIView *header = sg_header;
