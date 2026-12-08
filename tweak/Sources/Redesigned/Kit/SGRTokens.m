@@ -16,7 +16,9 @@ const CGFloat SGRActionSpacing = 12;
 const CGFloat SGRGlassSpacing = 16;
 const NSTimeInterval SGRCrossfade = 0.35;
 
+// A layout spring settles in about this long without overshooting; a press gives a little back.
 static const NSTimeInterval kLayoutDuration = 0.45, kPressDuration = 0.32;
+// A tap bringing something back answers a touch slower and with a little bounce; something leaving goes quickly.
 static const NSTimeInterval kRespondDuration = 0.4, kExitDuration = 0.26;
 static const CGFloat kPressDamping = 0.62, kRespondDamping = 0.78, kExitDamping = 1;
 static NSMutableSet<UIViewPropertyAnimator *> *sg_runningAnimators;
@@ -24,6 +26,7 @@ static NSMutableSet<UIViewPropertyAnimator *> *sg_runningAnimators;
 UIColor *SGRPrimary(void) { return UIColor.whiteColor; }
 UIColor *SGRSecondary(void) { return [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.80 : 0.65]; }
 UIColor *SGRTertiary(void) { return [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.60 : 0.40]; }
+// Read per call: the accent is stored as it is picked, and the colour row reads it the same way.
 UIColor *SGRAccent(void) { return SGRAccentColor() ?: [UIColor colorWithRed:0x1E / 255.0 green:0xD7 / 255.0 blue:0x60 / 255.0 alpha:1]; }
 
 NSInteger SGRAccentRGB(void) {
@@ -37,6 +40,7 @@ UIColor *SGRNeutralField(void) { return [UIColor colorWithRed:0x12 / 255.0 green
 UIColor *SGRSolidGlassFill(void) { return [UIColor colorWithWhite:1 alpha:0.16]; }
 UIColor *SGRHairline(void) { return [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.20 : 0.12]; }
 
+// 12% towards white keeps a card on a black field clear of the greys SGRAmoled.x turns black.
 UIColor *SGRElevated(UIColor *field) {
     CGFloat r = 0, g = 0, b = 0, a = 1;
     if (![field getRed:&r green:&g blue:&b alpha:&a]) return [UIColor colorWithWhite:1 alpha:0.08];
@@ -105,10 +109,7 @@ UIViewPropertyAnimator *SGRPropertyAnimator(SGRMotion motion, void (^animations)
 }
 
 void SGRAnimate(SGRMotion motion, void (^animations)(void), void (^completion)(BOOL finished)) {
-    if (!animations) {
-        if (completion) completion(NO);
-        return;
-    }
+    if (!animations) return;
     UIViewPropertyAnimator *animator = SGRPropertyAnimator(motion, animations);
     if (!animator) {
         if (completion) completion(YES);
