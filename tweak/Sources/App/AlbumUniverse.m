@@ -144,10 +144,17 @@ static NSString *const SGAUDetails[] = {@"A drifting galaxy of light", @"Norther
     self.view.backgroundColor = [UIColor colorWithRed:0.025 green:0.027 blue:0.045 alpha:1];
 
     _scroll = [UIScrollView new];
-    _scroll.translatesAutoresizingMaskIntoConstraints = NO;
     _scroll.alwaysBounceVertical = YES;
     _scroll.showsVerticalScrollIndicator = NO;
-    [self.view addSubview:_scroll];
+    // SGPage is a UITableViewController. Let UITableView own the page canvas;
+    // attaching a second scroll view as a regular table subview can leave it
+    // behind UITableView's private content view on some Spotify navigation stacks.
+    _scroll.translatesAutoresizingMaskIntoConstraints = YES;
+    _scroll.frame = self.tableView.bounds;
+    _scroll.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    self.tableView.backgroundView = _scroll;
+
 
     _content = [[UIStackView alloc] initWithFrame:CGRectZero];
     _content.translatesAutoresizingMaskIntoConstraints = NO;
@@ -156,10 +163,6 @@ static NSString *const SGAUDetails[] = {@"A drifting galaxy of light", @"Norther
     [_scroll addSubview:_content];
 
     [NSLayoutConstraint activateConstraints:@[
-        [_scroll.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
-        [_scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
         [_content.topAnchor constraintEqualToAnchor:_scroll.contentLayoutGuide.topAnchor constant:16],
         [_content.bottomAnchor constraintEqualToAnchor:_scroll.contentLayoutGuide.bottomAnchor constant:-24],
         [_content.leadingAnchor constraintEqualToAnchor:_scroll.frameLayoutGuide.leadingAnchor constant:16],
@@ -438,6 +441,16 @@ static NSString *const SGAUDetails[] = {@"A drifting galaxy of light", @"Norther
         material.diffuse.contents = image;
     } else if (_albumNode.geometry.materials.count) {
         _albumNode.geometry.firstMaterial.diffuse.contents = self.placeholderArtwork;
+    }
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    UIEdgeInsets safe = self.view.safeAreaInsets;
+    UIEdgeInsets inset = UIEdgeInsetsMake(safe.top + 8, 0, safe.bottom + 12, 0);
+    if (!UIEdgeInsetsEqualToEdgeInsets(_scroll.contentInset, inset)) {
+        _scroll.contentInset = inset;
+        _scroll.scrollIndicatorInsets = inset;
     }
 }
 

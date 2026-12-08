@@ -167,16 +167,16 @@ static BOOL SGThemeAtmosphereOn(void) {
     self.view.backgroundColor = SGPageBackground();
 
     _scroll = [UIScrollView new];
-    _scroll.translatesAutoresizingMaskIntoConstraints = NO;
     _scroll.alwaysBounceVertical = YES;
     _scroll.showsVerticalScrollIndicator = NO;
-    [self.view addSubview:_scroll];
-    [NSLayoutConstraint activateConstraints:@[
-        [_scroll.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
-        [_scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
-    ]];
+    // SGPage is a UITableViewController. Let UITableView own the page canvas;
+    // attaching a second scroll view as a regular table subview can leave it
+    // behind UITableView's private content view on some Spotify navigation stacks.
+    _scroll.translatesAutoresizingMaskIntoConstraints = YES;
+    _scroll.frame = self.tableView.bounds;
+    _scroll.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    self.tableView.backgroundView = _scroll;
 
     _content = [[UIStackView alloc] initWithFrame:CGRectZero];
     _content.translatesAutoresizingMaskIntoConstraints = NO;
@@ -357,6 +357,12 @@ static BOOL SGThemeAtmosphereOn(void) {
 }
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    UIEdgeInsets safe = self.view.safeAreaInsets;
+    UIEdgeInsets inset = UIEdgeInsetsMake(safe.top + 8, 0, safe.bottom + 12, 0);
+    if (!UIEdgeInsetsEqualToEdgeInsets(_scroll.contentInset, inset)) {
+        _scroll.contentInset = inset;
+        _scroll.scrollIndicatorInsets = inset;
+    }
     [self layoutHero];
 }
 - (void)themeCardTapped:(SGTaurusThemeCard *)card {
