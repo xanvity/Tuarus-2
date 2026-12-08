@@ -461,35 +461,6 @@ static UIFont *tabular(UIFont *font) {
     return CGFLOAT_MIN;
 }
 
-// Audio Effects uses one compact rectangular surface per effect section.
- // SGPage's shared glass treatment is intentionally replaced here so these
- // cards do not inherit the glowing Taurus Themes treatment or pill-like rows.
-- (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
-    [super tableView:table willDisplayCell:cell forRowAtIndexPath:path];
-
-    NSInteger count = [self tableView:table numberOfRowsInSection:path.section];
-    BOOL first = path.row == 0;
-    BOOL last = path.row == count - 1;
-    UIRectCorner corners = 0;
-    if (first) corners |= UIRectCornerTopLeft | UIRectCornerTopRight;
-    if (last) corners |= UIRectCornerBottomLeft | UIRectCornerBottomRight;
-
-    UIView *card = [[UIView alloc] initWithFrame:cell.bounds];
-    card.backgroundColor = [SGCardBackground() colorWithAlphaComponent:0.96];
-    card.layer.cornerRadius = 13.0;
-    card.layer.cornerCurve = kCACornerCurveContinuous;
-    card.layer.maskedCorners =
-        ((corners & UIRectCornerTopLeft) ? kCALayerMinXMinYCorner : 0) |
-        ((corners & UIRectCornerTopRight) ? kCALayerMaxXMinYCorner : 0) |
-        ((corners & UIRectCornerBottomLeft) ? kCALayerMinXMaxYCorner : 0) |
-        ((corners & UIRectCornerBottomRight) ? kCALayerMaxXMaxYCorner : 0);
-    card.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    cell.backgroundView = card;
-    cell.backgroundColor = UIColor.clearColor;
-    cell.contentView.backgroundColor = UIColor.clearColor;
-    cell.separatorInset = UIEdgeInsetsMake(0, CGRectGetWidth(cell.bounds), 0, 0);
-}
-
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     UITableViewCell *cell = SGDequeueCell(table, @"choice");
     SGFillCell(cell, _row.names[(NSUInteger)path.row], nil, nil, nil);
@@ -681,6 +652,32 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
 
 - (CGFloat)tableView:(UITableView *)table heightForFooterInSection:(NSInteger)section {
     return CGFLOAT_MIN;
+}
+
+// Each section is one real rectangular card: rows share a surface, with corners only at its ends.
+- (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
+    [super tableView:table willDisplayCell:cell forRowAtIndexPath:path];
+
+    NSInteger count = [self tableView:table numberOfRowsInSection:path.section];
+    BOOL first = path.row == 0;
+    BOOL last = path.row == count - 1;
+    CACornerMask corners = 0;
+    if (first) corners |= kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
+    if (last) corners |= kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
+
+    UIView *surface = [[UIView alloc] initWithFrame:cell.bounds];
+    surface.backgroundColor = SGCardBackground();
+    surface.layer.cornerRadius = 16.0;
+    surface.layer.cornerCurve = kCACornerCurveContinuous;
+    surface.layer.maskedCorners = corners;
+    surface.layer.borderWidth = 1.0;
+    surface.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.075].CGColor;
+    surface.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+
+    cell.backgroundView = surface;
+    cell.backgroundColor = UIColor.clearColor;
+    cell.contentView.backgroundColor = UIColor.clearColor;
+    cell.separatorInset = UIEdgeInsetsMake(0, CGRectGetWidth(cell.bounds), 0, 0);
 }
 
 - (SGDSPRow *)rowAt:(NSIndexPath *)path {
