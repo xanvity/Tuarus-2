@@ -65,7 +65,8 @@ typedef UIViewController * _Nonnull (^SGExtensionFactory)(void);
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    SGExtensionFactory factory=self.modules[indexPath.row][@"factory"];
+    id factoryObject=self.modules[indexPath.row][@"factory"];
+    SGExtensionFactory factory=(SGExtensionFactory)factoryObject;
     if(!factory)return;
     UIViewController *page=factory();
     if(page)SGShowPage(self,page);

@@ -63,6 +63,10 @@ static BOOL SGParseThemeHex(id value, NSInteger *outValue) {
     return YES;
 }
 static BOOL SGInstallThemePackage(NSData *data, NSString **errorMessage) {
+    if (data.length == 0 || data.length > 262144) {
+        if(errorMessage)*errorMessage=@"Theme packages must be between 1 byte and 256 KB.";
+        return NO;
+    }
     NSError *error=nil;
     id object=[NSJSONSerialization JSONObjectWithData:data options:0 error:&error];
     if (![object isKindOfClass:NSDictionary.class]) {

@@ -116,7 +116,8 @@ typedef UIViewController * _Nonnull (^SGCustomizationPageFactory)(void);
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     NSDictionary *item = self.items[indexPath.section][indexPath.row];
-    SGCustomizationPageFactory factory = item[@"factory"];
+    id factoryObject = item[@"factory"];
+    SGCustomizationPageFactory factory = (SGCustomizationPageFactory)factoryObject;
     if (!factory) return;
     UIViewController *page = factory();
     if (page) SGShowPage(self, page);
