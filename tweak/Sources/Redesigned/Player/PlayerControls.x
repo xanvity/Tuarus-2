@@ -74,6 +74,102 @@ static BOOL pointOnPlayControl(UIView *reference, CGPoint pointInReference) {
     return NO;
 }
 
+// MARK: - Taurus playback feature cards
+// These are real layered card surfaces, not a tint applied to Spotify's controls.
+// Spotify's original UIControls remain above the surfaces and keep their actions.
+@interface SGRPlaybackFeatureCard : UIView
+@property(nonatomic,strong) CAGradientLayer *baseGradient;
+@property(nonatomic,strong) CAGradientLayer *ambientGlow;
+@property(nonatomic,strong) CAShapeLayer *outline;
+@property(nonatomic,strong) UIView *orb;
+@property(nonatomic,strong) NSString *styleKey;
+- (void)refresh;
+@end
+
+@implementation SGRPlaybackFeatureCard
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.userInteractionEnabled = NO;
+    self.backgroundColor = UIColor.clearColor;
+    self.layer.cornerRadius = 22.0;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    self.layer.masksToBounds = YES;
+    self.baseGradient = [CAGradientLayer layer];
+    self.baseGradient.startPoint = CGPointMake(0, 0);
+    self.baseGradient.endPoint = CGPointMake(1, 1);
+    [self.layer addSublayer:self.baseGradient];
+    self.ambientGlow = [CAGradientLayer layer];
+    self.ambientGlow.type = kCAGradientLayerRadial;
+    self.ambientGlow.startPoint = CGPointMake(0.5, 0.5);
+    self.ambientGlow.endPoint = CGPointMake(1, 1);
+    [self.layer addSublayer:self.ambientGlow];
+    self.orb = [UIView new];
+    self.orb.userInteractionEnabled = NO;
+    self.orb.layer.cornerRadius = 48;
+    self.orb.layer.shadowRadius = 34;
+    self.orb.layer.shadowOffset = CGSizeZero;
+    [self addSubview:self.orb];
+    self.outline = [CAShapeLayer layer];
+    self.outline.fillColor = UIColor.clearColor.CGColor;
+    self.outline.lineWidth = 0.85;
+    [self.layer addSublayer:self.outline];
+    [self refresh];
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    self.baseGradient.frame = self.bounds;
+    self.ambientGlow.frame = self.bounds;
+    self.orb.frame = CGRectMake(CGRectGetWidth(self.bounds)-88, -42, 112, 112);
+    self.orb.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:self.orb.bounds].CGPath;
+    self.outline.frame = self.bounds;
+    self.outline.path = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(self.bounds, 0.5, 0.5)
+                                                  cornerRadius:22.0].CGPath;
+}
+- (void)refresh {
+    UIColor *accent = SGRAccentColor() ?: SGRPrimary();
+    UIColor *deep = [UIColor colorWithRed:0.035 green:0.050 blue:0.052 alpha:1];
+    UIColor *surface = [UIColor colorWithRed:0.075 green:0.090 blue:0.092 alpha:1];
+    self.baseGradient.colors = @[(id)surface.CGColor, (id)deep.CGColor, (id)[UIColor colorWithRed:0.025 green:0.032 blue:0.038 alpha:1].CGColor];
+    self.baseGradient.locations = @[@0, @0.58, @1];
+    self.ambientGlow.colors = @[(id)[accent colorWithAlphaComponent:0.22].CGColor, (id)[accent colorWithAlphaComponent:0.0].CGColor];
+    self.ambientGlow.locations = @[@0, @1];
+    self.orb.backgroundColor = [accent colorWithAlphaComponent:0.12];
+    self.orb.layer.shadowColor = accent.CGColor;
+    self.outline.strokeColor = [UIColor colorWithWhite:1 alpha:0.105].CGColor;
+    if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) {
+        [self.orb.layer removeAnimationForKey:@"taurus.playback.cardPulse"];
+        self.orb.alpha = 0.72;
+    } else if (![self.orb.layer animationForKey:@"taurus.playback.cardPulse"]) {
+        CABasicAnimation *pulse = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        pulse.fromValue = @0.42;
+        pulse.toValue = @0.88;
+        pulse.duration = 3.6;
+        pulse.autoreverses = YES;
+        pulse.repeatCount = HUGE_VALF;
+        pulse.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        [self.orb.layer addAnimation:pulse forKey:@"taurus.playback.cardPulse"];
+    }
+}
+@end
+
+static char kSGRPlaybackCardKey;
+static void SGRInstallPlaybackCard(UIView *host, NSString *identity, CGFloat inset) {
+    if (!host || !host.window || host.bounds.size.width < 100 || host.bounds.size.height < 28) return;
+    SGRPlaybackFeatureCard *card = objc_getAssociatedObject(host, &kSGRPlaybackCardKey);
+    if (!card) {
+        card = [[SGRPlaybackFeatureCard alloc] initWithFrame:CGRectZero];
+        card.accessibilityElementsHidden = YES;
+        card.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        objc_setAssociatedObject(host, &kSGRPlaybackCardKey, card, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [host insertSubview:card atIndex:0];
+    }
+    card.frame = CGRectInset(host.bounds, inset, 2.0);
+    [card refresh];
+    [host sendSubviewToBack:card];
+}
+
+
 #pragma mark - previous and next
 static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, NSString *symbol) {
     UIView *button = SGRFindByIdentifier(host, identifier, findKey);
@@ -82,6 +178,7 @@ static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, N
         logMissing(identifier);
         return;
     }
+    SGRInstallPlaybackCard(button, @"skip", 0.0);
     CGFloat glassSide = MIN(SGRGlassCircleSize, MIN(content.bounds.size.width, content.bounds.size.height));
     SGRGlassBehind(button, &kSkipGlassKey, glassSide);
     static Class icon;
@@ -215,6 +312,7 @@ static void playGlyph(UIView *host) {
     }
     SGRSuppress(disc);
 
+    SGRInstallPlaybackCard(button, @"play-pause", 0.0);
     CGFloat glassSide = MIN(56.0, MIN(button.bounds.size.width, button.bounds.size.height));
     SGRGlassBehind(button, &kPlayGlassKey, glassSide);
 
@@ -365,6 +463,7 @@ static void appleMusicToggleGlyph(UIView *host, NSString *identifier, const void
     UIView *button = SGRFindByIdentifier(host, identifier, key);
     if (!button) return;
 
+    SGRInstallPlaybackCard(button, @"toggle", 0.0);
     SGRGlyphView *glyph = glyphFor(button, symbol, 20.0);
     objc_setAssociatedObject(button, &kToggleLayoutKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     suppressToggleVisuals(button, glyph);
@@ -474,101 +573,6 @@ static void appleMusicArrangeControls(UIView *host) {
 }
 %end
 
-
-// MARK: - Taurus playback feature cards
-// These are real layered card surfaces, not a tint applied to Spotify's controls.
-// Spotify's original UIControls remain above the surfaces and keep their actions.
-@interface SGRPlaybackFeatureCard : UIView
-@property(nonatomic,strong) CAGradientLayer *baseGradient;
-@property(nonatomic,strong) CAGradientLayer *ambientGlow;
-@property(nonatomic,strong) CAShapeLayer *outline;
-@property(nonatomic,strong) UIView *orb;
-@property(nonatomic,strong) NSString *styleKey;
-- (void)refresh;
-@end
-
-@implementation SGRPlaybackFeatureCard
-- (instancetype)initWithFrame:(CGRect)frame {
-    if (!(self = [super initWithFrame:frame])) return nil;
-    self.userInteractionEnabled = NO;
-    self.backgroundColor = UIColor.clearColor;
-    self.layer.cornerRadius = 22.0;
-    self.layer.cornerCurve = kCACornerCurveContinuous;
-    self.layer.masksToBounds = YES;
-    self.baseGradient = [CAGradientLayer layer];
-    self.baseGradient.startPoint = CGPointMake(0, 0);
-    self.baseGradient.endPoint = CGPointMake(1, 1);
-    [self.layer addSublayer:self.baseGradient];
-    self.ambientGlow = [CAGradientLayer layer];
-    self.ambientGlow.type = kCAGradientLayerRadial;
-    self.ambientGlow.startPoint = CGPointMake(0.5, 0.5);
-    self.ambientGlow.endPoint = CGPointMake(1, 1);
-    [self.layer addSublayer:self.ambientGlow];
-    self.orb = [UIView new];
-    self.orb.userInteractionEnabled = NO;
-    self.orb.layer.cornerRadius = 48;
-    self.orb.layer.shadowRadius = 34;
-    self.orb.layer.shadowOffset = CGSizeZero;
-    [self addSubview:self.orb];
-    self.outline = [CAShapeLayer layer];
-    self.outline.fillColor = UIColor.clearColor.CGColor;
-    self.outline.lineWidth = 0.85;
-    [self.layer addSublayer:self.outline];
-    [self refresh];
-    return self;
-}
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    self.baseGradient.frame = self.bounds;
-    self.ambientGlow.frame = self.bounds;
-    self.orb.frame = CGRectMake(CGRectGetWidth(self.bounds)-88, -42, 112, 112);
-    self.orb.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:self.orb.bounds].CGPath;
-    self.outline.frame = self.bounds;
-    self.outline.path = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(self.bounds, 0.5, 0.5)
-                                                  cornerRadius:22.0].CGPath;
-}
-- (void)refresh {
-    UIColor *accent = SGRAccentColor() ?: SGRPrimary();
-    UIColor *deep = [UIColor colorWithRed:0.035 green:0.050 blue:0.052 alpha:1];
-    UIColor *surface = [UIColor colorWithRed:0.075 green:0.090 blue:0.092 alpha:1];
-    self.baseGradient.colors = @[(id)surface.CGColor, (id)deep.CGColor, (id)[UIColor colorWithRed:0.025 green:0.032 blue:0.038 alpha:1].CGColor];
-    self.baseGradient.locations = @[@0, @0.58, @1];
-    self.ambientGlow.colors = @[(id)[accent colorWithAlphaComponent:0.22].CGColor, (id)[accent colorWithAlphaComponent:0.0].CGColor];
-    self.ambientGlow.locations = @[@0, @1];
-    self.orb.backgroundColor = [accent colorWithAlphaComponent:0.12];
-    self.orb.layer.shadowColor = accent.CGColor;
-    self.outline.strokeColor = [UIColor colorWithWhite:1 alpha:0.105].CGColor;
-    if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) {
-        [self.orb.layer removeAnimationForKey:@"taurus.playback.cardPulse"];
-        self.orb.alpha = 0.72;
-    } else if (![self.orb.layer animationForKey:@"taurus.playback.cardPulse"]) {
-        CABasicAnimation *pulse = [CABasicAnimation animationWithKeyPath:@"opacity"];
-        pulse.fromValue = @0.42;
-        pulse.toValue = @0.88;
-        pulse.duration = 3.6;
-        pulse.autoreverses = YES;
-        pulse.repeatCount = HUGE_VALF;
-        pulse.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-        [self.orb.layer addAnimation:pulse forKey:@"taurus.playback.cardPulse"];
-    }
-}
-@end
-
-static char kSGRPlaybackCardKey;
-static void SGRInstallPlaybackCard(UIView *host, NSString *identity, CGFloat inset) {
-    if (!host || !host.window || host.bounds.size.width < 100 || host.bounds.size.height < 28) return;
-    SGRPlaybackFeatureCard *card = objc_getAssociatedObject(host, &kSGRPlaybackCardKey);
-    if (!card) {
-        card = [[SGRPlaybackFeatureCard alloc] initWithFrame:CGRectZero];
-        card.accessibilityElementsHidden = YES;
-        card.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        objc_setAssociatedObject(host, &kSGRPlaybackCardKey, card, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [host insertSubview:card atIndex:0];
-    }
-    card.frame = CGRectInset(host.bounds, inset, 2.0);
-    [card refresh];
-    [host sendSubviewToBack:card];
-}
 
 %hook _TtC20NowPlaying_ModesImpl28PlaybackControlsElementsUnit
 - (void)viewDidLayoutSubviews {
