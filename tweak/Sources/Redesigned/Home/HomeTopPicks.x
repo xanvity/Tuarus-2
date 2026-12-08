@@ -580,10 +580,7 @@ static void paintAura(UICollectionView *list, UIColor *color) {
     [CATransaction setDisableActions:YES];
     if (!CGRectEqualToRect(gradient.frame, frame)) gradient.frame = frame;
     [CATransaction commit];
-    // Keep the selected artwork colour across the whole Home canvas; fading to clear
-    // exposed Spotify's unrelated red/brown page background below the gradient.
-    NSArray *to = @[(id)color.CGColor, (id)color.CGColor, (id)color.CGColor];
-    list.backgroundColor = color;
+    NSArray *to = @[(id)color.CGColor, (id)color.CGColor, (id)[color colorWithAlphaComponent:0].CGColor];
     CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"colors"];
     fade.fromValue = gradient.presentationLayer.colors ?: gradient.colors;
     fade.toValue = to;
