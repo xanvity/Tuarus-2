@@ -143,9 +143,10 @@ static void updatePlanBadge(UIView *root) {
 
 static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badgeColor, UIViewController *(^page)(void)) {
     SGModRow *row = SGWithSymbol(SGPageRow(title, page), symbol);
-    if (badgeColor) {
-        row.color = badgeColor;
-    }
+    // Page cards follow the active Taurus theme instead of retaining category colors.
+    // Keep the parameter for existing call sites; the selected theme owns this accent.
+    (void)badgeColor;
+    row.color = SGGreen();
     return row;
 }
 
