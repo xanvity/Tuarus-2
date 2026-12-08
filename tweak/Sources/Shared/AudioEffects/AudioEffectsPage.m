@@ -716,6 +716,7 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
     if (path.row == 0) {
         UITableViewCell *cell = SGDequeueCell(table, @"effect");
         [self fillHead:cell title:e.title subtitle:e.subtitle symbol:e.symbol tintColor:e.tintColor];
+        SGApplySpatialCardToCell(cell, e.tintColor, YES);
         if (e.key) cell.accessoryView = [self switchOn:SGDSPSwitch(e.key) action:@selector(effectToggled:) tag:path.section];
         return cell;
     }
@@ -724,7 +725,8 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
     switch (row.kind) {
         case SGDSPRowSlider: {
             SGDSPSliderCell *cell = [table dequeueReusableCellWithIdentifier:@"slider"] ?: [[SGDSPSliderCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"slider"];
-            cell.backgroundColor = SGCardBackground();
+            cell.backgroundColor = UIColor.clearColor;
+            SGApplySpatialCardToCell(cell, e.tintColor, NO);
             [cell showRow:row];
             return cell;
         }
@@ -736,7 +738,8 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
                 cell.curve = [[SGDSPCurveView alloc] initWithKey:row.key];
                 [cell.contentView addSubview:cell.curve];
             }
-            cell.backgroundColor = SGCardBackground();
+            cell.backgroundColor = UIColor.clearColor;
+            SGApplySpatialCardToCell(cell, e.tintColor, NO);
             [cell.curve reload];
             return cell;
         }
