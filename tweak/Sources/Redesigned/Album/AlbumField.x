@@ -50,6 +50,9 @@ static SGRArtworkField *fieldIn(UIView *page) {
     objc_setAssociatedObject(page, &kFieldKey, field, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak UIView *weakPage = page;
     [field whenColored:^{
+        // Carry the sampled cover colour through the entire album page, not only the
+        // hero fade. Otherwise the track list reveals Spotify's unrelated brown canvas.
+        weakPage.backgroundColor = field.fieldColor ?: SGRNeutralField();
         SGRRevealMark(weakPage, SGRRevealColor);
     }];
     SGLog(@"redesign album: field on the page %.0fx%.0f", page.bounds.size.width, page.bounds.size.height);
