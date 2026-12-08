@@ -14,7 +14,7 @@ static CGFloat playGlyphSize(void) {
 static const NSTimeInterval kTapTrust = 0.6;
 
 static char kPreviousKey, kNextKey, kPlayKey, kGlyphKey, kTakeKey, kRemainingKey, kAddToKey, kShuffleKey, kRepeatKey;
-static char kSkipGlassKey, kPlayGlassKey, kShuffleGlassKey, kRepeatGlassKey;
+static char kSkipGlassKey, kShuffleGlassKey, kRepeatGlassKey;
 static __weak UIView *sg_playView;
 static __weak UIButton *sg_playButton;
 static CFTimeInterval sg_tappedUntil;
@@ -214,9 +214,6 @@ static void playGlyph(UIView *host) {
         return;
     }
     SGRSuppress(disc);
-
-    CGFloat glassSide = MIN(56.0, MIN(button.bounds.size.width, button.bounds.size.height));
-    SGRGlassBehind(button, &kPlayGlassKey, glassSide);
 
     for (UIView *sub in play.subviews) {
         if (object_getClass(sub) != UIView.class) continue;
