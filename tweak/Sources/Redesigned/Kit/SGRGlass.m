@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "SGRGlass.h"
 #import "SGRTokens.h"
+#import "Settings/SGPageStyle.h"
 
 typedef NS_ENUM(NSInteger, SGRGlassMode) {
     SGRGlassModeGlass,
@@ -46,7 +47,7 @@ static void applyReflectionFinish(UIView *shape, SGRGlassMode mode) {
             reflection = [CAGradientLayer layer];
             reflection.startPoint = CGPointMake(0.5, 0.0);
             reflection.endPoint = CGPointMake(0.5, 1.0);
-            UIColor *themeAccent = SGRAccent();
+            UIColor *themeAccent = SGGreen();
             reflection.colors = @[
                 (id)[UIColor colorWithWhite:1 alpha:0.19].CGColor,
                 (id)[UIColor colorWithWhite:1 alpha:0.075].CGColor,
@@ -62,7 +63,7 @@ static void applyReflectionFinish(UIView *shape, SGRGlassMode mode) {
         reflection.frame = content.bounds;
         reflection.cornerRadius = MIN(content.bounds.size.width, content.bounds.size.height) * 0.5;
         shape.layer.borderWidth = 0.65;
-        shape.layer.borderColor = [SGRAccent() colorWithAlphaComponent:0.34].CGColor;
+        shape.layer.borderColor = [SGGreen() colorWithAlphaComponent:0.34].CGColor;
     }
 }
 
