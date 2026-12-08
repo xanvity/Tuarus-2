@@ -24,6 +24,39 @@ static NSString *configLines(void) {
     return lines.count ? [lines componentsJoinedByString:@"\n"] : @"The config says nothing about crossfade or automix.";
 }
 
+
+static NSString *const kAutoMixPresetsKey = @"spotifyglass.automix.savedMixPresets";
+
+static NSArray<NSDictionary *> *savedMixPresets(void) {
+    id value = [NSUserDefaults.standardUserDefaults objectForKey:kAutoMixPresetsKey];
+    if (![value isKindOfClass:NSArray.class]) return @[];
+    NSMutableArray *valid = [NSMutableArray array];
+    for (id item in (NSArray *)value) {
+        if (![item isKindOfClass:NSDictionary.class]) continue;
+        NSString *name = item[@"name"];
+        NSNumber *style = item[@"style"], *length = item[@"length"];
+        if (![name isKindOfClass:NSString.class] || !name.length ||
+            ![style isKindOfClass:NSNumber.class] || ![length isKindOfClass:NSNumber.class]) continue;
+        [valid addObject:@{@"name": name, @"style": @([style integerValue] == 0 ? 0 : 1),
+                           @"length": @(MAX(1, MIN(12, [length integerValue])))}];
+    }
+    return valid;
+}
+
+static void storeMixPreset(NSString *name) {
+    NSString *clean = [name stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (!clean.length) return;
+    NSMutableArray *presets = [savedMixPresets() mutableCopy];
+    NSIndexSet *duplicates = [presets indexesOfObjectsPassingTest:^BOOL(NSDictionary *item, NSUInteger idx, BOOL *stop) {
+        return [item[@"name"] caseInsensitiveCompare:clean] == NSOrderedSame;
+    }];
+    [presets removeObjectsAtIndexes:duplicates];
+    [presets addObject:@{@"name": [clean copy], @"style": @(SGInt(SGKeyAutoMixStyle, 0)),
+                         @"length": @(SGAutoMixBlendSeconds())}];
+    if (presets.count > 20) [presets removeObjectAtIndex:0];
+    [NSUserDefaults.standardUserDefaults setObject:presets forKey:kAutoMixPresetsKey];
+}
+
 UIViewController *SGAutoMixSettingsPage(void) {
     SGModRow *enabled = SGSwitchRow(@"Taurus AutoMix", @"Use Taurus-managed transitions; Spotify's native AutoMix stays off", SGKeyAutoMix);
     enabled.changed = ^(BOOL on) {
@@ -73,6 +106,43 @@ UIViewController *SGAutoMixSettingsPage(void) {
         SGAutoMixSettingsChanged();
     }, ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f sec", value]; });
     length.waitsOn = SGKeyAutoMix;
+
+
+    NSArray<NSDictionary *> *initialPresets = savedMixPresets();
+    NSMutableArray<NSString *> *presetNames = [NSMutableArray arrayWithObject:@"Choose a saved mix"];
+    for (NSDictionary *preset in initialPresets) [presetNames addObject:preset[@"name"]];
+    SGModRow *presets = SGMenuRow(@"Saved mix presets", presetNames, ^NSString *{
+        return @"Select a saved mix";
+    }, ^(NSInteger index) {
+        NSArray<NSDictionary *> *current = savedMixPresets();
+        if (index <= 0 || index > (NSInteger)current.count) return;
+        NSDictionary *preset = current[(NSUInteger)index - 1];
+        SGSetInt(SGKeyAutoMixStyle, [preset[@"style"] integerValue]);
+        SGSetInt(SGKeyAutoMixLength, [preset[@"length"] integerValue]);
+        SGAutoMixSettingsChanged();
+    });
+    presets.waitsOn = SGKeyAutoMix;
+
+    SGModRow *savePreset = SGActionRow(@"Save current mix", @"Save the transition engine and fallback duration as a reusable preset", ^{
+        UIViewController *top = SGTopController();
+        if (!top || top.presentedViewController) return;
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Save mix preset"
+                                                                       message:@"Give this transition setup a name."
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+            field.placeholder = @"My mix";
+            field.clearButtonMode = UITextFieldViewModeWhileEditing;
+            field.autocapitalizationType = UITextAutocapitalizationTypeWords;
+            field.returnKeyType = UIReturnKeyDone;
+        }];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            storeMixPreset(alert.textFields.firstObject.text ?: @"");
+            SGAutoMixSettingsChanged();
+        }]];
+        [top presentViewController:alert animated:YES completion:nil];
+    });
+    savePreset.waitsOn = SGKeyAutoMix;
 
     SGModRow *status = SGStatRow(@"Playback status", ^NSString *{ return SGAutoMixStatus(); });
     status.refreshOn = SGAutoMixStatusDidChangeNotification;
@@ -125,7 +195,7 @@ UIViewController *SGAutoMixSettingsPage(void) {
     return [[SGModPage alloc] initWithTitle:@"Mix Studio"
                                       intro:@"Taurus manages crossfades for eligible playback. While Taurus AutoMix is enabled, Spotify's native AutoMix engine is forced off; Taurus uses available transition metadata and your configured fallback duration instead."
                                    sections:@[
-        SGSection(@"MIX ENGINE", @[enabled, style, length]),
+        SGSection(@"MIX ENGINE", @[enabled, style, length, presets, savePreset]),
         SGNotedSection(@"PLAYBACK SOURCES", @[
             contextRow(@"Playlists", SGKeyAutoMixPlaylists),
             contextRow(@"Albums", SGKeyAutoMixAlbums),
