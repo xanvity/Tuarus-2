@@ -11,6 +11,16 @@ static BOOL isBaseGrey(CGColorRef color) {
     return c[0] > 0.01 && c[0] <= 0.10 && fabs(c[0] - c[1]) < 0.02 && fabs(c[1] - c[2]) < 0.02;
 }
 
+static UIColor *themeSurfaceColor(void) {
+    if (SGFlag(@"spotifyglass.amoled", NO)) return UIColor.blackColor;
+    NSInteger preset = MAX(0, MIN(5, SGInt(@"spotifyglass.theme.preset", 0)));
+    static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x101010};
+    uint32_t rgb = backgrounds[preset];
+    return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0
+                           green:((rgb >> 8) & 0xFF) / 255.0
+                            blue:(rgb & 0xFF) / 255.0 alpha:1];
+}
+
 // Theme the neutral Spotify base surfaces while preserving their original alpha.
 static CGColorRef copyThemeBackground(CGColorRef color) {
     CGFloat alpha = CGColorGetAlpha(color);
@@ -56,7 +66,7 @@ static CGColorRef copyThemeBackground(CGColorRef color) {
 - (void)viewDidLayoutSubviews {
     %orig;
     for (UIView *sub in ((UIViewController *)self).view.subviews) {
-        if ([sub isKindOfClass:UICollectionView.class]) sub.backgroundColor = UIColor.blackColor;
+        if ([sub isKindOfClass:UICollectionView.class]) sub.backgroundColor = themeSurfaceColor();
     }
 }
 %end
