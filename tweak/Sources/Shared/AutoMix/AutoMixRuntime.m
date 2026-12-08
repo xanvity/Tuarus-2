@@ -302,36 +302,37 @@ BOOL SGAutoMixMixWindow(double *outStart, double *outEnd, NSString **outNext) {
         ? ((double (*)(id, SEL))objc_msgSend)(state, durationSelector) : 0;
     if (!isfinite(duration) || duration < 0) duration = 0;
     BOOL planned = SGAutoMixUsesBeatMatching() && SGAutoMixHasTransition(details);
-    double start, length;
+    double start = NAN, length = NAN;
     if (planned) {
         double rawLength = metadataNumber(details, @"audio.fade_out_duration");
         if (!isfinite(rawLength) || rawLength <= 0) rawLength = metadataNumber(details, @"audio.fade_overlap");
-        if (details[@"audio.fade_out_start_time"] != nil) {
-            double rawStart = metadataNumber(details, @"audio.fade_out_start_time");
+        double rawStart = metadataNumber(details, @"audio.fade_out_start_time");
+        double rawStop = metadataNumber(details, @"media.stop_position");
+
+        if (isfinite(rawStart) && rawStart >= 0 && isfinite(rawLength) && rawLength > 0) {
             double scale = planScale(rawStart, rawLength, duration);
             start = rawStart / scale;
             length = rawLength / scale;
-        } else {
-            double rawStop = metadataNumber(details, @"media.stop_position");
-            if (isfinite(rawStop) && rawStop > 0 && isfinite(rawLength) && rawLength > 0) {
-                double scale = planScale(rawStop, rawLength, duration);
-                length = rawLength / scale;
-                start = (rawStop / scale) - length;
-            } else if (duration > 0 && isfinite(rawLength) && rawLength > 0) {
-                double scale = planScale(0, rawLength, duration);
-                length = rawLength / scale;
-                start = duration - length;
-            } else {
-                return NO;
-            }
+        } else if (isfinite(rawStop) && rawStop > 0 && isfinite(rawLength) && rawLength > 0) {
+            double scale = planScale(rawStop, rawLength, duration);
+            length = rawLength / scale;
+            start = (rawStop / scale) - length;
         }
-        if (!isfinite(length) || length <= 0) return NO;
-    } else {
+        // A transition URI by itself is not a timing plan. If Spotify omits
+        // usable timing fields, use the configured Taurus crossfade.
+    }
+
+    if (!isfinite(start) || !isfinite(length) || length <= 0 || start < 0 ||
+        (duration > 0 && (start >= duration || start + length <= 0))) {
         length = SGAutoMixBlendSeconds();
         if (duration <= length) return NO;
         start = duration - length;
+        planned = NO;
     }
-    if (!isfinite(start) || start < 0 || (duration > 0 && start >= duration)) return NO;
+
+    if (duration > 0 && start + length > duration) length = duration - start;
+    if (!isfinite(start) || !isfinite(length) || start < 0 || length <= 0 ||
+        (duration > 0 && start >= duration)) return NO;
     NSString *next = nil;
     id future = get(state, @"future");
     NSArray *tracks = [future isKindOfClass:NSArray.class] ? future : @[];
