@@ -410,16 +410,22 @@ void SGRHomeGradientRefresh(void) {
 @end
 
 @implementation SGRHomeGradientPicker
-- (void)colorPickerViewControllerDidSelectColor:(UIColorPickerViewController *)picker {
-    NSInteger rgb = rgbFromColor(picker.selectedColor);
+- (void)applySelectedColor:(UIColor *)color {
+    NSInteger rgb = rgbFromColor(color);
     if (rgb < 0) return;
     SGSetInt(SGRKeyHomeGradientColor, rgb);
     SGSetInt(SGRKeyHomeGradientMode, kGradientCustom);
     SGRHomeGradientRefresh();
     [NSNotificationCenter.defaultCenter postNotificationName:kGradientSettingsDidChange object:nil];
 }
+- (void)colorPickerViewController:(UIColorPickerViewController *)viewController
+                    didSelectColor:(UIColor *)color
+                       continuously:(BOOL)continuously {
+    #pragma unused(viewController, continuously)
+    [self applySelectedColor:color];
+}
 - (void)colorPickerViewControllerDidFinish:(UIColorPickerViewController *)picker {
-    [self colorPickerViewControllerDidSelectColor:picker];
+    [self applySelectedColor:picker.selectedColor];
 }
 @end
 
