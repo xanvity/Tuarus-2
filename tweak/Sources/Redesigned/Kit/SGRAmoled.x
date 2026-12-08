@@ -15,6 +15,10 @@ static UIColor *themeSurfaceColor(void) {
     NSInteger preset = MAX(0, MIN(7, SGInt(@"spotifyglass.theme.preset", 0)));
     static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x101010, 0x12091B, 0x080D1A};
     uint32_t rgb = backgrounds[preset];
+    if (preset == 5) {
+        NSInteger custom = SGInt(@"spotifyglass.theme.custom.background", 0x101010);
+        if (custom >= 0 && custom <= 0xFFFFFF) rgb = (uint32_t)custom;
+    }
     return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0
                            green:((rgb >> 8) & 0xFF) / 255.0
                             blue:(rgb & 0xFF) / 255.0 alpha:1];
@@ -27,6 +31,10 @@ static CGColorRef copyThemeBackground(CGColorRef color) {
     NSInteger preset = MAX(0, MIN(7, SGInt(@"spotifyglass.theme.preset", 0)));
     static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x101010, 0x12091B, 0x080D1A};
     uint32_t rgb = backgrounds[preset];
+    if (preset == 5) {
+        NSInteger custom = SGInt(@"spotifyglass.theme.custom.background", 0x101010);
+        if (custom >= 0 && custom <= 0xFFFFFF) rgb = (uint32_t)custom;
+    }
     return CGColorCreateGenericRGB(((rgb >> 16) & 0xFF) / 255.0,
                                    ((rgb >> 8) & 0xFF) / 255.0,
                                    (rgb & 0xFF) / 255.0, alpha);

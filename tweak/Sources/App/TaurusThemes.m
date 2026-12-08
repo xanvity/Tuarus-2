@@ -166,6 +166,59 @@ static BOOL SGThemeAtmosphereOn(void) {
 }
 @end
 
+
+@interface SGTaurusThemePickerDelegate : NSObject <UIColorPickerViewControllerDelegate>
+@property(nonatomic,copy) void (^didPick)(UIColor *color);
+@end
+
+@implementation SGTaurusThemePickerDelegate
+- (void)colorPickerViewControllerDidSelectColor:(UIColorPickerViewController *)picker {
+    if (self.didPick) self.didPick(picker.selectedColor);
+}
+- (void)colorPickerViewControllerDidFinish:(UIColorPickerViewController *)picker {
+    if (self.didPick) self.didPick(picker.selectedColor);
+}
+@end
+
+static NSInteger SGThemeRGBFromColor(UIColor *color) {
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    if (![color getRed:&r green:&g blue:&b alpha:&a]) return -1;
+    return ((NSInteger)lround(MIN(1, MAX(0, r)) * 255) << 16)
+         | ((NSInteger)lround(MIN(1, MAX(0, g)) * 255) << 8)
+         | (NSInteger)lround(MIN(1, MAX(0, b)) * 255);
+}
+
+static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) {
+    static SGTaurusThemePickerDelegate *delegate;
+    if (!delegate) delegate = [SGTaurusThemePickerDelegate new];
+    __weak UIViewController *weakOwner = owner;
+    delegate.didPick = ^(UIColor *color) {
+        NSInteger rgb = SGThemeRGBFromColor(color);
+        if (rgb < 0) return;
+        if (background) {
+            SGSetInt(@"spotifyglass.theme.custom.background", rgb);
+        } else if (SGRedesignedUIStored()) {
+            SGSetInt(SGRKeyAccent, rgb);
+            [NSNotificationCenter.defaultCenter postNotificationName:SGRAccentDidChangeNotification object:nil];
+        } else {
+            SGSetInt(SGKeyAccent, rgb);
+        }
+        if ([weakOwner respondsToSelector:@selector(refreshSelection)]) {
+            [weakOwner performSelector:@selector(refreshSelection)];
+        }
+    };
+    UIColorPickerViewController *picker = [UIColorPickerViewController new];
+    picker.supportsAlpha = NO;
+    if (background) {
+        NSInteger rgb = SGInt(@"spotifyglass.theme.custom.background", 0x101010);
+        picker.selectedColor = SGThemeColor((uint32_t)rgb);
+    } else {
+        picker.selectedColor = SGThemeAccentAt(5);
+    }
+    picker.delegate = delegate;
+    [owner presentViewController:picker animated:YES completion:nil];
+}
+
 @interface SGTaurusThemesViewController : SGPage
 @end
 
@@ -390,11 +443,44 @@ static BOOL SGThemeAtmosphereOn(void) {
     }
     [self layoutHero];
 }
+- (void)showCustomThemeEditor {
+    UIAlertController *editor = [UIAlertController alertControllerWithTitle:@"Custom Taurus Theme"
+        message:@"Make the palette yours. Your colors are saved as you choose them."
+        preferredStyle:UIAlertControllerStyleActionSheet];
+    [editor addAction:[UIAlertAction actionWithTitle:@"Accent colour" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        SGThemePresentColorPicker(self, NO);
+    }]];
+    [editor addAction:[UIAlertAction actionWithTitle:@"Background colour" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        SGThemePresentColorPicker(self, YES);
+    }]];
+    [editor addAction:[UIAlertAction actionWithTitle:@"Rename theme" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        UIAlertController *rename = [UIAlertController alertControllerWithTitle:@"Name your theme" message:nil preferredStyle:UIAlertControllerStyleAlert];
+        [rename addTextFieldWithConfigurationHandler:^(UITextField *field) {
+            field.placeholder = @"My Taurus theme";
+            field.text = [NSUserDefaults.standardUserDefaults stringForKey:@"spotifyglass.theme.custom.name"];
+            field.clearButtonMode = UITextFieldViewModeWhileEditing;
+        }];
+        [rename addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [rename addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *save) {
+            NSString *name = [rename.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (name.length) [NSUserDefaults.standardUserDefaults setObject:[name substringToIndex:MIN(name.length, 28)] forKey:@"spotifyglass.theme.custom.name"];
+            else [NSUserDefaults.standardUserDefaults removeObjectForKey:@"spotifyglass.theme.custom.name"];
+            [self refreshSelection];
+        }]];
+        [self presentViewController:rename animated:YES completion:nil];
+    }]];
+    [editor addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:editor animated:YES completion:nil];
+}
+
 - (void)themeCardTapped:(SGTaurusThemeCard *)card {
     SGSetInt(kSGThemePresetKey, card.themeIndex);
     [self refreshSelection];
     UIImpactFeedbackGenerator *feedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
     [feedback prepare]; [feedback impactOccurred];
+    if (card.themeIndex == 5) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self showCustomThemeEditor]; });
+    }
 }
 - (void)atmosphereChanged:(UISwitch *)sender {
     [NSUserDefaults.standardUserDefaults setBool:sender.isOn forKey:kSGThemeAtmosphereKey];
