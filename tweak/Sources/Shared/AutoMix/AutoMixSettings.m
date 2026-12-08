@@ -25,8 +25,38 @@ static NSString *configLines(void) {
 }
 
 UIViewController *SGAutoMixSettingsPage(void) {
-    SGModRow *enabled = SGOptionRow(@"Smart Mix", @"Coordinate Spotify's transitions with a Taurus crossfade fallback", SGKeyAutoMix);
-    enabled.changed = ^(BOOL on) { SGAutoMixSettingsChanged(); };
+    SGModRow *enabled = SGSwitchRow(@"Taurus AutoMix", @"Use Taurus-managed transitions; Spotify's native AutoMix stays off", SGKeyAutoMix);
+    enabled.changed = ^(BOOL on) {
+        SGAutoMixSettingsChanged();
+        if (!on) return;
+
+        UIViewController *top = SGTopController();
+        if (!top || top.presentedViewController) return;
+
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:nil
+                                                                       message:nil
+                                                                preferredStyle:UIAlertControllerStyleAlert];
+        NSMutableAttributedString *title = [[NSMutableAttributedString alloc] initWithString:@"TAURUS AUTO MIX"
+                                                                                   attributes:@{
+            NSFontAttributeName: [UIFont systemFontOfSize:18 weight:UIFontWeightBold],
+            NSForegroundColorAttributeName: [UIColor colorWithRed:0.20 green:0.88 blue:0.56 alpha:1.0]
+        }];
+        NSMutableAttributedString *message = [[NSMutableAttributedString alloc] initWithString:@"Taurus AutoMix is enabled.\n\nSpotify needs one restart to load the new playback hooks and turn off its normal Mix engine. Spotify will close when you accept; reopen it to start using Taurus AutoMix."
+                                                                                     attributes:@{
+            NSFontAttributeName: [UIFont systemFontOfSize:14 weight:UIFontWeightRegular],
+            NSForegroundColorAttributeName: UIColor.secondaryLabelColor
+        }];
+        [alert setValue:title forKey:@"attributedTitle"];
+        [alert setValue:message forKey:@"attributedMessage"];
+        alert.view.tintColor = [UIColor colorWithRed:0.20 green:0.88 blue:0.56 alpha:1.0];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Not Now" style:UIAlertActionStyleCancel handler:nil]];
+        UIAlertAction *restart = [UIAlertAction actionWithTitle:@"Accept & Restart" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            SGRestartSpotify();
+        }];
+        [alert addAction:restart];
+        alert.preferredAction = restart;
+        [top presentViewController:alert animated:YES completion:nil];
+    };
 
     SGModRow *style = SGChoiceRow(@"Transition engine", nil, SGKeyAutoMixStyle, @[@"Smart blend", @"Clean crossfade"], 0);
     style.choiceNotes = @[
