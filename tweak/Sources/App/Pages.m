@@ -122,6 +122,15 @@ static SGModRow *unavailableRow(void) {
 
 UIViewController *SGAppearanceSettingsPage(void) {
     NSMutableArray<SGModRow *> *rows = [NSMutableArray array];
+    NSArray<NSString *> *themes = @[@"Taurus", @"Midnight", @"Ocean", @"Christmas", @"Sunset", @"Custom"];
+    SGModRow *theme = SGChoiceRow(@"Theme preset", @"Apply a coordinated Taurus accent and dark interface palette", @"spotifyglass.theme.preset", themes, 0);
+    theme.choiceNotes = @[@"Signature Taurus green with deep graphite surfaces",
+                          @"Violet accents over an inky midnight palette",
+                          @"Bright ocean cyan with deep blue-green surfaces",
+                          @"Festive red accents with evergreen surfaces",
+                          @"Warm amber accents with toasted dark surfaces",
+                          @"Use your manually selected accent colour"];
+    [rows addObject:SGWithSymbol(theme, @"paintpalette")];
     NSArray<NSString *> *choices = SGRedesignAvailable() ? @[@"Classic Spotify", @"Apple Music"] : @[@"Classic Spotify"];
     SGModRow *mode = SGMenuRow(@"Spotify appearance", choices, ^NSString *{
         NSInteger selected = SGAppearanceModeStored();
@@ -138,9 +147,9 @@ UIViewController *SGAppearanceSettingsPage(void) {
     [rows addObject:SGWithSymbol(mode, @"paintbrush.pointed")];
     if (!SGRedesignAvailable()) {
         [rows addObject:unavailableRow()];
-        [rows addObjectsFromArray:SGNativeAppearanceRows()];
+        if (SGInt(@"spotifyglass.theme.preset", 0) == 5) [rows addObjectsFromArray:SGNativeAppearanceRows()];
     } else if (SGAppearanceModeStored() == SGAppearanceModeClassic) {
-        [rows addObjectsFromArray:SGNativeAppearanceRows()];
+        if (SGInt(@"spotifyglass.theme.preset", 0) == 5) [rows addObjectsFromArray:SGNativeAppearanceRows()];
     } else {
         [rows addObjectsFromArray:SGRAppearanceRows()];
         [rows addObject:SGRHomeStyleRow()];

@@ -67,17 +67,33 @@ static NSString *const kAmoledKey = @"spotifyglass.amoled";
 static NSString *const kAccentKey = @"spotifyglass.accent";
 static NSString *const kRedesignAccentKey = @"spotifyglass.redesign.accent";
 
+static UIColor *rgbColor(uint32_t rgb) {
+    return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0
+                           green:((rgb >> 8) & 0xFF) / 255.0
+                            blue:(rgb & 0xFF) / 255.0 alpha:1];
+}
+
+static NSInteger themePreset(void) {
+    return MAX(0, MIN(5, SGInt(@"spotifyglass.theme.preset", 0)));
+}
+
+static UIColor *themeAccent(void) {
+    static const uint32_t accents[] = {0x1ED760, 0x8B7CFF, 0x25C7E8, 0xF0525F, 0xFF9B55, 0x1ED760};
+    return rgbColor(accents[themePreset()]);
+}
+
 static UIColor *lookAccent(void) {
+    if (themePreset() != 5) return themeAccent();
     NSInteger rgb = SGInt(SGRedesignedUI() ? kRedesignAccentKey : kAccentKey, -1);
-    if (rgb < 0 || rgb > 0xFFFFFF) return nil;
-    return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0 green:((rgb >> 8) & 0xFF) / 255.0 blue:(rgb & 0xFF) / 255.0 alpha:1];
+    if (rgb < 0 || rgb > 0xFFFFFF) return themeAccent();
+    return rgbColor((uint32_t)rgb);
 }
 
 static BOOL lookBlack(void) {
-    return SGRedesignedUI() || SGFlag(kAmoledKey, NO);
+    return SGFlag(kAmoledKey, NO);
 }
 
-UIColor *SGGreen(void) { return lookAccent() ?: [UIColor colorWithRed:0x1E / 255.0 green:0xD7 / 255.0 blue:0x60 / 255.0 alpha:1]; }
+UIColor *SGGreen(void) { return lookAccent(); }
 UIColor *SGAccentMark(void) { return SGGreen(); }
 UIColor *SGOnAccent(void) {
     CGFloat r, g, b, a;
@@ -87,9 +103,17 @@ UIColor *SGOnAccent(void) {
 }
 UIColor *SGRed(void) { return [UIColor colorWithRed:0xF1 / 255.0 green:0x5E / 255.0 blue:0x6B / 255.0 alpha:1]; }
 UIColor *SGDiscordColor(void) { return [UIColor colorWithRed:0x58 / 255.0 green:0x65 / 255.0 blue:0xF2 / 255.0 alpha:1]; }
-UIColor *SGPageBackground(void) { return lookBlack() ? UIColor.blackColor : [UIColor colorWithWhite:0x12 / 255.0 alpha:1]; }
-// Spotify's own elevated grey on its dark grey; iOS's own card grey on the AMOLED black.
-UIColor *SGCardBackground(void) { return [UIColor colorWithWhite:(lookBlack() ? 0x1C : 0x2A) / 255.0 alpha:1]; }
+UIColor *SGPageBackground(void) {
+    if (lookBlack()) return UIColor.blackColor;
+    static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x101010};
+    return rgbColor(backgrounds[themePreset()]);
+}
+// A slightly raised surface derived from the selected theme, rather than a generic grey.
+UIColor *SGCardBackground(void) {
+    if (lookBlack()) return [UIColor colorWithWhite:0x1C / 255.0 alpha:1];
+    static const uint32_t cards[] = {0x1B241C, 0x1A1729, 0x102630, 0x2A171B, 0x2B1D12, 0x242424};
+    return rgbColor(cards[themePreset()]);
+}
 
 UIImage *SGTileImage(NSString *symbol) {
     UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightMedium];

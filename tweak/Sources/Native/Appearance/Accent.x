@@ -7,6 +7,9 @@ static const uint32_t kGreens[] = {0x1ED760, 0x1DB954};
 static NSInteger sg_accent = -1;   // 0xRRGGBB once chosen, read at launch
 
 static NSInteger chosen(void) {
+    NSInteger preset = MAX(0, MIN(5, SGInt(@"spotifyglass.theme.preset", 0)));
+    static const NSInteger themeAccents[] = {0x1ED760, 0x8B7CFF, 0x25C7E8, 0xF0525F, 0xFF9B55};
+    if (preset < 5) return themeAccents[preset];
     NSInteger rgb = SGInt(SGKeyAccent, -1);
     return rgb >= 0 && rgb <= 0xFFFFFF ? rgb : -1;
 }
