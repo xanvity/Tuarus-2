@@ -225,6 +225,9 @@ static void layoutTitle(UIView *header, UIView *spotifyTitle, CGFloat leading, C
 #pragma mark - the two headers
 
 static BOOL isFace(UIView *view) {
+    // Spotify 9.1.90+ moved the profile photo into the side-drawer EncoreButton.
+    // Its accessibility identifier is stable across the old and new implementations.
+    if ([view.accessibilityIdentifier isEqualToString:@"Components.UI.SideDrawerButton"]) return YES;
     static Class faceClass;
     if (!faceClass) faceClass = NSClassFromString(@"_TtC29ListeningActivity_ElementsKit21AdaptiveFaceContainer");
     return faceClass && [view isKindOfClass:faceClass];
