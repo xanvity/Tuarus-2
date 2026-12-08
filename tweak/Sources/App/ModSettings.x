@@ -647,6 +647,7 @@ static UIViewController *modSettingsPage(void) {
     }
     [topUiRows addObjectsFromArray:@[
         coloredPageRow(@"Taurus Themes", @"paintpalette", purple, ^UIViewController *{ return SGTaurusThemesPage(); }),
+        coloredPageRow(@"3D Album Universe", @"cube.transparent", purple, ^UIViewController *{ return SGAlbumUniversePage(); }),
         coloredPageRow(@"Appearance", @"slider.horizontal.3", blue, ^UIViewController *{ return SGAppearanceSettingsPage(); }),
         coloredPageRow(@"Tab bar", @"dock.rectangle", blue, ^UIViewController *{ return SGNavbarPage(); }),
     ]];
