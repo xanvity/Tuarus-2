@@ -5,11 +5,6 @@
 #import "Core/SGCore.h"
 
 static BOOL sg_pagesConform;
-static char kSGPageAnimatedIndexPathKey;
-static char kSGPageAnimatedHeaderKey;
-static char kSGPageAnimatedSectionHeaderKey;
-static char kSGPagePressAnimatorKey;
-
 static char kSGPageDefaultHeroKey;
 
 static NSString *SGPageHeroSymbol(NSString *title) {
