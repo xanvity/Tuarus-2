@@ -9,6 +9,7 @@
 // the pill hides — the same rule PlayerVisualiser keeps for any view over the player.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Settings/SGPageStyle.h"
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/Player/PlayerState.h"
 #import "Player.h"
@@ -155,7 +156,7 @@ static void pillMount(UIView *parent) {
         [sg_pill removeFromSuperview];
         [parent addSubview:sg_pill];
     }
-    sg_fill.backgroundColor = SGRAccent();
+    sg_fill.backgroundColor = SGGreen();
     UILabel *anchor = anchorIn(parent);
     CGFloat top = floor(parent.bounds.size.height * 0.24);
     if (anchor && anchor.superview) {
