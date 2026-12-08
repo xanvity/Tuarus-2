@@ -9,6 +9,7 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LocalFiles/LocalFiles.h"
 #import "Shared/Player/PlayerState.h"
+#import "Shared/Gestures/Gestures.h"
 #import "Player.h"
 
 static const CGFloat kSide = 32, kCoverGap = 16, kControlSide = 44, kColumnShare = 0.38;
@@ -391,22 +392,9 @@ static UILabel *timeLabel(void) {
     _play.accessibilityLabel = paused ? @"Play" : @"Pause";
 }
 
-- (void)refreshShuffleAppearance {
-    BOOL shuffled = SGLandscapeCurrentShuffle(SGPlayerState()) || _localShuffleFallback;
-    _shuffle.tintColor = shuffled ? [UIColor colorWithRed:0.12 green:0.84 blue:0.38 alpha:1.0]
-                                  : [UIColor colorWithWhite:1 alpha:0.78];
-}
-
-- (void)toggleShuffle {
+- (void)saveCurrentTrack {
     [self startRestTimerIfNeeded];
-    BOOL current = SGLandscapeCurrentShuffle(SGPlayerState()) || _localShuffleFallback;
-    BOOL nextShuffle = !current;
-    _localShuffleFallback = nextShuffle;
-    SGLandscapeSetShuffle(nextShuffle);
-    [self refreshShuffleAppearance];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [self refreshShuffleAppearance];
-    });
+    SGPerformGestureAction(SGGestureLike);
 }
 
 - (void)syncScrubberFromPlayer {
@@ -540,7 +528,7 @@ static UILabel *timeLabel(void) {
     [self.view addSubview:_title];
     [self.view addSubview:_artist];
 
-    _shuffle = controlButton(@"shuffle", 16, @"Shuffle", @selector(toggleShuffle), self);
+    _shuffle = controlButton(@"heart", 16, @"Save song", @selector(saveCurrentTrack), self);
     [self.view addSubview:_shuffle];
 
     _close = controlButton(@"arrow.down.right.and.arrow.up.left", 17, @"Exit full screen", @selector(turnBack), self);
@@ -710,8 +698,7 @@ static UILabel *timeLabel(void) {
     _title.text = title ?: @"";
     _artist.text = artist ?: @"";
     [self updatePlayButtonPaused:state.isPaused];
-    [self refreshShuffleAppearance];
-    [self syncScrubberFromPlayer];
+[self syncScrubberFromPlayer];
     _field.motionHeld = state.isPaused || _motionPreview != nil;
 }
 
@@ -770,10 +757,8 @@ static UILabel *timeLabel(void) {
         [self startRestTimerIfNeeded];
         return;
     }
-    // A tap on the artwork/lyrics area should not immediately dismiss the player controls.
-    // Keep visible controls up and restart their normal auto-hide timer; only wake when hidden.
     if (_shield.hidden) {
-        [self startRestTimerIfNeeded];
+        [self restControls];
     } else {
         [self wake];
     }
