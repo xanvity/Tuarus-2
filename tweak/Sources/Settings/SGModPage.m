@@ -11,7 +11,7 @@ NSString *const SGRestartNote = @"Changes apply after you restart Spotify.";
 @end
 
 static UIImage *SGThemePresetSwatch(NSInteger index) {
-    static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x242424};
+    static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x101010};
     static const uint32_t accents[] = {0x1ED760, 0x8B7CFF, 0x25C7E8, 0xF0525F, 0xFF9B55, 0x1ED760};
     index = MAX(0, MIN(5, index));
     uint32_t bg = backgrounds[index], fg = accents[index];
