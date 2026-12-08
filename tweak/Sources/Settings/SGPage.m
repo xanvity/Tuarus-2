@@ -1,9 +1,11 @@
+#import <objc/runtime.h>
+#import <QuartzCore/QuartzCore.h>
 #import "SGPage.h"
 #import "SGPageStyle.h"
 #import "Core/SGCore.h"
 
-
 static BOOL sg_pagesConform;
+static char kSGPageAnimatedIndexPathKey;
 
 @implementation SGPage
 
@@ -16,16 +18,50 @@ static BOOL sg_pagesConform;
     self.tableView.sectionHeaderTopPadding = 0;
 }
 
+// A shared, restrained reveal for feature-page rows. Because this lives in SGPage,
+// Audio Effects, Lyrics settings, preset lists and other SGPage descendants inherit it.
+// The index-path marker prevents cells animating repeatedly while the user scrolls.
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
     SGApplyLiquidGlassToCell(cell);
+
+    if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) return;
+
+    NSString *identity = [NSString stringWithFormat:@"%@:%p:%ld:%ld",
+        NSStringFromClass(self.class), self, (long)indexPath.section, (long)indexPath.row];
+    NSString *lastIdentity = objc_getAssociatedObject(cell, &kSGPageAnimatedIndexPathKey);
+    if ([lastIdentity isEqualToString:identity]) return;
+    objc_setAssociatedObject(cell, &kSGPageAnimatedIndexPathKey, identity, OBJC_ASSOCIATION_COPY_NONATOMIC);
+
+    NSTimeInterval delay = MIN(0.16, ((NSTimeInterval)indexPath.section * 0.035) +
+        ((NSTimeInterval)indexPath.row * 0.022));
+
+    CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    fade.fromValue = @0.0;
+    fade.toValue = @1.0;
+
+    CABasicAnimation *lift = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
+    lift.fromValue = @9.0;
+    lift.toValue = @0.0;
+
+    CABasicAnimation *settle = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
+    settle.fromValue = @0.985;
+    settle.toValue = @1.0;
+
+    CAAnimationGroup *reveal = [CAAnimationGroup animation];
+    reveal.animations = @[fade, lift, settle];
+    reveal.duration = 0.36;
+    reveal.beginTime = CACurrentMediaTime() + delay;
+    reveal.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.22 :0.61 :0.36 :1.0];
+    reveal.removedOnCompletion = YES;
+    [cell.layer addAnimation:reveal forKey:@"taurus.page.rowReveal"];
 }
 
 - (NSString *)spt_pageIdentifier {
     return @"spotifyglass";
 }
 
- // Keep Taurus feature pages inside Spotify's native Liquid Glass navigation layer on iOS 26+.
- // The page-transition hook otherwise honors Spotify pages that request a hidden navigation bar.
+// Keep Taurus feature pages inside Spotify's native Liquid Glass navigation layer on iOS 26+.
+// The page-transition hook otherwise honors Spotify pages that request a hidden navigation bar.
 - (BOOL)prefersLiquidGlassNavigationBar {
     if (@available(iOS 26.0, *)) return YES;
     return NO;
