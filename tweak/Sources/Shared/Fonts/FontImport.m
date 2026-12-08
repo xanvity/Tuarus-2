@@ -86,6 +86,17 @@ static void removeImported(void) {
     if (SGAppFontChosen() == SGAppFontCustom) SGSetInt(SGKeyAppFont, SGAppFontSpotify);
 }
 
+static void offerFontRestart(void) {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Restart Spotify"
+        message:@"The font choice is saved. Spotify's text engine is initialized when the app launches, so the new font takes effect after a restart."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Later" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Restart now" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        SGRestartSpotify();
+    }]];
+    [SGTopController() presentViewController:alert animated:YES completion:nil];
+}
+
 static void tell(NSString *title, NSString *message, BOOL restart) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     if (restart) {
@@ -352,6 +363,7 @@ typedef NS_ENUM(NSInteger, SGFontSection) { SGFontBuiltIn, SGFontMore, SGFontYou
         return;
     }
     [table reloadData];
+    offerFontRestart();
 }
 
 // Swiping the imported family away deletes its files; Default comes back if it was the choice.
