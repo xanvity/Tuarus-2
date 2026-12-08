@@ -10,8 +10,12 @@ static NSInteger sg_accent = -1;   // 0xRRGGBB once chosen, read at launch
 // The redesign's own green until another is picked; Spotify's is a pick of its own, stored as -1.
 static const NSInteger kDefaultAccent = 0x37F200;
 
+NSNotificationName const SGRAccentDidChangeNotification = @"spotifyglass.redesign.accent.didChange";
+
 static NSInteger chosen(void) {
-    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) return 0xFA243C;
+    // Keep Apple Music red as its default, but let an explicit user choice override it.
+    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic &&
+        ![NSUserDefaults.standardUserDefaults objectForKey:SGRKeyAccent]) return 0xFA243C;
     NSInteger rgb = SGInt(SGRKeyAccent, kDefaultAccent);
     return rgb >= 0 && rgb <= 0xFFFFFF ? rgb : -1;
 }
@@ -38,18 +42,30 @@ NSString *SGRAccentLabel(void) {
 
 #pragma mark - picker
 
+static void storePickedAccent(UIColor *color) {
+    if (!color) return;
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    if (![color getRed:&r green:&g blue:&b alpha:&a]) return;
+    uint32_t rgb = ((uint32_t)lround(MIN(1, MAX(0, r)) * 255) << 16)
+                 | ((uint32_t)lround(MIN(1, MAX(0, g)) * 255) << 8)
+                 | (uint32_t)lround(MIN(1, MAX(0, b)) * 255);
+    // The colour hooks read this cached value; update it immediately, not only at launch.
+    sg_accent = rgb;
+    SGSetInt(SGRKeyAccent, rgb);
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRAccentDidChangeNotification object:nil];
+}
+
 @interface SGRAccentPicker : NSObject <UIColorPickerViewControllerDelegate>
 @end
 
 @implementation SGRAccentPicker
 
+- (void)colorPickerViewControllerDidSelectColor:(UIColorPickerViewController *)picker {
+    storePickedAccent(picker.selectedColor);
+}
+
 - (void)colorPickerViewControllerDidFinish:(UIColorPickerViewController *)picker {
-    CGFloat r = 0, g = 0, b = 0, a = 0;
-    [picker.selectedColor getRed:&r green:&g blue:&b alpha:&a];
-    uint32_t rgb = ((uint32_t)lround(MIN(1, MAX(0, r)) * 255) << 16)
-                 | ((uint32_t)lround(MIN(1, MAX(0, g)) * 255) << 8)
-                 | (uint32_t)lround(MIN(1, MAX(0, b)) * 255);
-    SGSetInt(SGRKeyAccent, rgb);
+    storePickedAccent(picker.selectedColor);
 }
 
 @end
