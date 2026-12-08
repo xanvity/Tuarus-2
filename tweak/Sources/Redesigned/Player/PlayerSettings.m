@@ -37,7 +37,7 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
   SGRPlayerVisualiserUpdate();
 }
 
-@interface SGRLiveVisualsPickerController : UITableViewController
+@interface SGRLiveVisualsPickerController : SGPage
 @end
 
 @implementation SGRLiveVisualsPickerController {
@@ -69,8 +69,7 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
   return 1;
 }
 - (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
-  #pragma unused(tableView, indexPath)
-  SGApplyLiquidGlassToCell(cell);
+  [super tableView:tableView willDisplayCell:cell forRowAtIndexPath:indexPath];
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
@@ -111,7 +110,7 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
 
 @end
 
-@interface SGRLaserStylePickerController : UITableViewController
+@interface SGRLaserStylePickerController : SGPage
 @end
 
 @implementation SGRLaserStylePickerController {
@@ -144,8 +143,7 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
 }
 
 - (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
-  #pragma unused(tableView, indexPath)
-  SGApplyLiquidGlassToCell(cell);
+  [super tableView:tableView willDisplayCell:cell forRowAtIndexPath:indexPath];
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
@@ -186,7 +184,7 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
 
 @end
 
-@interface SGRVisualizerStylePickerController : UITableViewController
+@interface SGRVisualizerStylePickerController : SGPage
 @end
 
 @implementation SGRVisualizerStylePickerController {
@@ -220,8 +218,7 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
 }
 
 - (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
-  #pragma unused(tableView, indexPath)
-  SGApplyLiquidGlassToCell(cell);
+  [super tableView:tableView willDisplayCell:cell forRowAtIndexPath:indexPath];
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
