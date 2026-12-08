@@ -238,7 +238,7 @@ static UIImage *SGThemeParticleImage(void) {
 
     self.heroTitle = [UILabel new];
     self.heroTitle.font = [UIFont systemFontOfSize:31 weight:UIFontWeightHeavy];
-    self.heroTitle.textColor = UIColor.whiteColor;
+    self.heroTitle.textColor = [SGTheme3DOverlay accentColorForThemeNamed:self.selectedTheme];
     self.heroTitle.layer.zPosition = 3;
     [self.heroView addSubview:self.heroTitle];
 
@@ -250,7 +250,7 @@ static UIImage *SGThemeParticleImage(void) {
     [self.heroView addSubview:self.heroSubtitle];
 
     self.toggleLabel = [UILabel new];
-    self.toggleLabel.text = @"Animated themes";
+    self.toggleLabel.text = @"Ambient particles";
     self.toggleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
     self.toggleLabel.textColor = UIColor.whiteColor;
     self.toggleLabel.layer.zPosition = 3;
@@ -283,7 +283,8 @@ static UIImage *SGThemeParticleImage(void) {
         (__bridge id)[secondary colorWithAlphaComponent:0.30].CGColor,
         (__bridge id)[UIColor colorWithWhite:0.035 alpha:1].CGColor
     ];
-    self.heroTitle.text = self.selectedTheme ?: @"Taurus";
+    self.heroTitle.text = @"Taurus";
+    self.heroTitle.textColor = accent;
     self.themeSwitch.onTintColor = accent;
     [self.themeSwitch setOn:self.themeEnabled animated:YES];
     for (CAEmitterCell *cell in self.heroEmitter.emitterCells) cell.color = [accent colorWithAlphaComponent:0.95].CGColor;
