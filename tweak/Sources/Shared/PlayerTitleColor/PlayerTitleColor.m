@@ -35,12 +35,12 @@ UIViewController *SGPlayerTitleColorSettingsPage(void) {
         picker.delegate = delegate;
         [SGTopController() presentViewController:picker animated:YES completion:nil];
     });
-    SGModRow *mode = SGChoiceRow(@"Color effect", nil, SGKeyPlayerTitleColorMode, @[@"Solid", @"Rainbow"], 0);
+    SGModRow *mode = SGChoiceRow(@"Color effect", nil, SGKeyPlayerTitleColorMode, @[@"Solid", @"Rainbow", @"Taurus accent"], 0);
     mode.chosen = ^(NSInteger index) {
         [[NSNotificationCenter defaultCenter] postNotificationName:SGPlayerTitleColorDidChangeNotification object:nil];
     };
     return [[SGModPage alloc] initWithTitle:@"Player title color"
         intro:@"Change the track title in the Now Playing player. The artist and other app text are left unchanged."
         sections:@[SGSection(nil, @[pick, mode])]
-        footer:@"Rainbow uses an animated spectrum. Solid uses the color selected above."];
+        footer:@"Rainbow uses an animated spectrum. Taurus accent follows the selected Taurus Themes palette. Solid uses the color selected above."];
 }
