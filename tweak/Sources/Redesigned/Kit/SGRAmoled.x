@@ -1,3 +1,4 @@
+#import <objc/runtime.h>
 #import "Core/SGCore.h"
 
 // Neutral and darker than #1A1A1A, but not already black.
@@ -65,7 +66,7 @@ static void applySunsetCanvas(UIViewController *controller) {
             (__bridge id)sunsetColor(0x17100A).CGColor
         ];
         gradient.locations = @[@0, @0.30, @0.66, @1];
-        gradient.actions = @{@ "bounds": NSNull.null, @ "position": NSNull.null, @ "colors": NSNull.null, @ "locations": NSNull.null};
+        gradient.actions = @{@"bounds": NSNull.null, @"position": NSNull.null, @"colors": NSNull.null, @"locations": NSNull.null};
         objc_setAssociatedObject(root, &kSGSunsetGradientKey, gradient, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [root.layer insertSublayer:gradient atIndex:0];
     }
@@ -101,7 +102,7 @@ static void applySunsetCanvas(UIViewController *controller) {
             continue;
         }
         if (SGInt(@"spotifyglass.theme.preset", 0) == 4 && !SGFlag(@"spotifyglass.amoled", NO)) {
-            [mapped addObject:(id)UIColor.clearColor.CGColor];
+            [mapped addObject:(__bridge id)UIColor.clearColor.CGColor];
             continue;
         }
         CGColorRef themed = copyThemeBackground(color);
