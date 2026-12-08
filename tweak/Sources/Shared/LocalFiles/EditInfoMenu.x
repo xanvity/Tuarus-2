@@ -11,6 +11,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
