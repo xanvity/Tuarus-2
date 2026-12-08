@@ -31,6 +31,8 @@ extern const CGFloat SGSectionGap;   // above a section with no header, so its c
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName);
 // Applies the native iOS 26 Liquid Glass material (or accessible blur/solid fallback) to Taurus settings cells.
 void SGApplyLiquidGlassToCell(UITableViewCell *cell);
+// Core Animation card surface used by feature pages; tint is the feature's own accent.
+void SGApplySpatialCardToCell(UITableViewCell *cell, UIColor *tint, BOOL emphasized);
 UIView *SGSectionHeader(UITableView *table, NSString *title);
 UIView *SGSectionFooter(UITableView *table, NSString *text);
 CGFloat SGSectionFooterHeight(UITableView *table, NSString *text);
