@@ -154,22 +154,6 @@ static const CGFloat kLyricsBlur = 0.3;
     return _color;
 }
 
-- (void)setThemeBackgroundOnly:(BOOL)themeBackgroundOnly {
-    if (_themeBackgroundOnly == themeBackgroundOnly) return;
-    _themeBackgroundOnly = themeBackgroundOnly;
-    if (!themeBackgroundOnly || SGInt(@"spotifyglass.theme.preset", 0) != 4) return;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    _solid.backgroundColor = UIColor.clearColor.CGColor;
-    _black.hidden = YES;
-    _backdrop.hidden = YES;
-    _fillBackground.hidden = YES;
-    _fill.hidden = YES;
-    if (_flow) _flow.hidden = YES;
-    if (_fluidLayer) _fluidLayer.hidden = YES;
-    [CATransaction commit];
-}
-
 - (void)setArtworkSuppressed:(BOOL)suppressed {
     if (_artworkSuppressed == suppressed) return;
     _artworkSuppressed = suppressed;
@@ -397,7 +381,6 @@ static const CGFloat kLyricsBlur = 0.3;
 }
 
 - (void)applyColor:(UIColor *)color animated:(BOOL)animated {
-    if (_themeBackgroundOnly && SGInt(@"spotifyglass.theme.preset", 0) == 4) color = UIColor.clearColor;
     if (_artworkSuppressed || !color || CGColorEqualToColor(color.CGColor, _color.CGColor)) return;
     CALayer *shown = _solid.presentationLayer ?: _solid;
     id from = (__bridge id)shown.backgroundColor;
