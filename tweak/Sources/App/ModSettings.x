@@ -88,38 +88,32 @@ static NSString *sidebarBadgeText(void) {
     return @"Taurus 2";
 }
 
+static UIColor *planBadgeGreen(void) {
+    return [UIColor colorWithRed:0.12 green:0.72 blue:0.34 alpha:1.0];
+}
+
+// Keep the pill on the exact text view. Guessing at and recoloring its
+// ancestors can accidentally style a whole sidebar cell or navigation row.
 static void stylePlanBadgeLabel(UILabel *label) {
     if (!label) return;
-    UIColor *green = [UIColor colorWithRed:0.12
-                                     green:0.72
-                                      blue:0.34
-                                     alpha:1.0];
     label.attributedText = nil;
     label.text = sidebarBadgeText();
     label.textColor = UIColor.whiteColor;
-    label.backgroundColor = UIColor.clearColor;
-    // Find the badge container surrounding the text.
-    UIView *pill = label.superview;
-    for (int i = 0; i < 4 && pill.superview; i++) {
-        UIView *parent = pill.superview;
-        if (parent.bounds.size.width >= label.bounds.size.width + 12 &&
-            parent.bounds.size.height >= label.bounds.size.height &&
-            parent.bounds.size.height <= label.bounds.size.height + 24) {
-            pill = parent;
-            break;
-        }
-        pill = parent;
-    }
-    pill.backgroundColor = green;
-    pill.layer.backgroundColor = green.CGColor;
-    pill.layer.cornerRadius = CGRectGetHeight(pill.bounds) / 2.0;
-    pill.clipsToBounds = YES;
-    objc_setAssociatedObject(
-        label,
-        &kPlanBadgeLabelKey,
-        @YES,
-        OBJC_ASSOCIATION_RETAIN_NONATOMIC
-    );
+    label.backgroundColor = planBadgeGreen();
+    label.layer.backgroundColor = planBadgeGreen().CGColor;
+    label.layer.cornerRadius = MAX(6.0, MIN(14.0, CGRectGetHeight(label.bounds) * 0.5));
+    label.layer.masksToBounds = YES;
+    objc_setAssociatedObject(label, &kPlanBadgeLabelKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static void stylePlanBadgeButton(UIButton *button) {
+    if (!button) return;
+    [button setTitle:sidebarBadgeText() forState:UIControlStateNormal];
+    [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    button.backgroundColor = planBadgeGreen();
+    button.layer.backgroundColor = planBadgeGreen().CGColor;
+    button.layer.cornerRadius = MAX(6.0, MIN(14.0, CGRectGetHeight(button.bounds) * 0.5));
+    button.layer.masksToBounds = YES;
 }
 
 static void updatePlanBadge(UIView *root) {
@@ -141,22 +135,11 @@ static void updatePlanBadge(UIView *root) {
     if ([root isKindOfClass:UIButton.class]) {
         UIButton *button = (UIButton *)root;
         NSString *text = [button titleForState:UIControlStateNormal];
-
-        if ([text isEqualToString:@"Spotify Free"]) {
-            [button setTitle:@"Taurus 2"
-                    forState:UIControlStateNormal];
-            [button setTitleColor:UIColor.whiteColor
-                         forState:UIControlStateNormal];
-            button.backgroundColor =
-                [UIColor colorWithRed:0.12 green:0.72 blue:0.34 alpha:1];
-            button.layer.cornerRadius = 8.0;
-            button.clipsToBounds = YES;
-        }
+        if ([text isEqualToString:@"Spotify Free"]) stylePlanBadgeButton(button);
+        return;
     }
 
-    for (UIView *child in root.subviews) {
-        updatePlanBadge(child);
-    }
+    for (UIView *child in root.subviews) updatePlanBadge(child);
 }
 
 %hook UILabel
@@ -183,10 +166,8 @@ static void updatePlanBadge(UIView *root) {
 
 - (void)setTitle:(NSString *)title forState:(UIControlState)state {
     %orig;
-
-    if (state == UIControlStateNormal &&
-        [title isEqualToString:@"Spotify Free"]) {
-        updatePlanBadge(self);
+    if (state == UIControlStateNormal && [title isEqualToString:@"Spotify Free"]) {
+        stylePlanBadgeButton(self);
     }
 }
 
@@ -1106,16 +1087,6 @@ static BOOL isSettingsRoot(UIViewController *list) {
     }
     if (row) {
         placeRow(self, row);
-    }
-}
-%end
-
-%hook UIViewController
-- (void)viewDidLayoutSubviews {
-    %orig;
-    UIView *v = self.viewIfLoaded;
-    if (v) {
-        updatePlanBadge(v);
     }
 }
 %end
