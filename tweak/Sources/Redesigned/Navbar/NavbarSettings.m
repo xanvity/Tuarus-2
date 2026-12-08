@@ -357,7 +357,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     if (path.section == SGRNavbarSectionTabs) {
         [self editRow:path.row];
     } else if (path.section == SGRNavbarSectionAdd) {
-        SGShowPage(self, [SGRTabPickerPage new]);
+        [self.navigationController pushViewController:[SGRTabPickerPage new] animated:YES];
     } else if (path.section == SGRNavbarSectionReset) {
         [self reset];
     }

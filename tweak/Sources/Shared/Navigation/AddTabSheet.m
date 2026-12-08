@@ -539,7 +539,7 @@ typedef NS_ENUM(NSInteger, SGAddTabSection) {
     [_name resignFirstResponder];
     UIViewController *page = _allowsLinkEditing && path.row == 0 ? [[SGTabLinkPage alloc] initWithDraft:_draft presets:_presets]
                                                                   : [[SGTabIconPage alloc] initWithDraft:_draft];
-    SGShowPage(self, page);
+    [self.navigationController pushViewController:page animated:YES];
 }
 
 // The tab, its link and its icon go with it, so the sheet asks first.

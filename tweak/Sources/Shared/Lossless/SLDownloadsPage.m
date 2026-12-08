@@ -220,7 +220,7 @@ static NSString *slSize(unsigned long long bytes) {
 }
 
 - (void)openSoulseek {
-    SGShowPage(self, [SLSoulseekAccountPage new]);
+    [self.navigationController pushViewController:[SLSoulseekAccountPage new] animated:YES];
 }
 
 - (void)overwriteChanged:(UISwitch *)sender {
