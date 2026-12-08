@@ -6,6 +6,8 @@
 
 static BOOL sg_pagesConform;
 static char kSGPageAnimatedIndexPathKey;
+static char kSGPageAnimatedHeaderKey;
+static char kSGPageAnimatedSectionHeaderKey;
 
 @implementation SGPage
 
@@ -85,6 +87,49 @@ static char kSGPageAnimatedIndexPathKey;
     release.duration = 0.20;
     release.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.20 :0.75 :0.25 :1.0];
     [cell.contentView.layer addAnimation:release forKey:@"taurus.page.rowRelease"];
+}
+
+// Intro panels and section labels receive the same calm reveal as their rows.
+// Each view animates once, even if its table scrolls away and back.
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    UIView *header = self.tableView.tableHeaderView;
+    if (!header || CGRectGetHeight(header.bounds) < 1 || UIAccessibilityIsReduceMotionEnabled()) return;
+    if ([objc_getAssociatedObject(header, &kSGPageAnimatedHeaderKey) boolValue]) return;
+    objc_setAssociatedObject(header, &kSGPageAnimatedHeaderKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+    CAAnimationGroup *reveal = [CAAnimationGroup animation];
+    CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    fade.fromValue = @0.0;
+    fade.toValue = @1.0;
+    CABasicAnimation *lift = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
+    lift.fromValue = @12.0;
+    lift.toValue = @0.0;
+    CABasicAnimation *scale = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
+    scale.fromValue = @0.99;
+    scale.toValue = @1.0;
+    reveal.animations = @[fade, lift, scale];
+    reveal.duration = 0.42;
+    reveal.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.22 :0.61 :0.36 :1.0];
+    [header.layer addAnimation:reveal forKey:@"taurus.page.headerReveal"];
+}
+
+- (void)tableView:(UITableView *)table willDisplayHeaderView:(UIView *)view forSection:(NSInteger)section {
+    if (UIAccessibilityIsReduceMotionEnabled()) return;
+    if ([objc_getAssociatedObject(view, &kSGPageAnimatedSectionHeaderKey) boolValue]) return;
+    objc_setAssociatedObject(view, &kSGPageAnimatedSectionHeaderKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+    CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
+    fade.fromValue = @0.0;
+    fade.toValue = @1.0;
+    CABasicAnimation *lift = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
+    lift.fromValue = @5.0;
+    lift.toValue = @0.0;
+    CAAnimationGroup *reveal = [CAAnimationGroup animation];
+    reveal.animations = @[fade, lift];
+    reveal.duration = 0.28;
+    reveal.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    [view.layer addAnimation:reveal forKey:@"taurus.page.sectionReveal"];
 }
 
 - (NSString *)spt_pageIdentifier {
