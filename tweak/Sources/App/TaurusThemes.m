@@ -399,6 +399,7 @@ static BOOL SGThemeAtmosphereOn(void) {
 }
 - (void)themeCardTapped:(SGTaurusThemeCard *)card {
     SGSetInt(kSGThemePresetKey, card.themeIndex);
+    [NSNotificationCenter.defaultCenter postNotificationName:@"spotifyglass.playerTitleColor.didChange" object:nil];
     [self refreshSelection];
     UIImpactFeedbackGenerator *feedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
     [feedback prepare]; [feedback impactOccurred];
