@@ -724,6 +724,11 @@ typedef NS_ENUM(NSInteger, SGAmbientSection) {
     NSUInteger idx = arc4random_uniform((uint32_t)self.scenes.count);
     SGAmbientScenePreset *preset = self.scenes[idx];
     [[SGAmbientAudioEngine sharedEngine] applyScenePreset:preset autoPlay:YES];
+    CAKeyframeAnimation *select = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
+    select.values = @[@1.0, @0.94, @1.035, @1.0];
+    select.duration = 0.34;
+    select.calculationMode = kCAAnimationCubic;
+    [sender.layer addAnimation:select forKey:@"taurus.ambient.preset.select"];
     [self.tableView reloadData];
     [self startWaveAnimationIfNeeded];
 }
@@ -773,6 +778,12 @@ typedef NS_ENUM(NSInteger, SGAmbientSection) {
 - (void)heroPlayTapped:(UIButton *)sender {
     #pragma unused(sender)
     [[SGAmbientAudioEngine sharedEngine] togglePlayPause];
+    CAKeyframeAnimation *tap = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
+    tap.values = @[@1.0, @0.90, @1.07, @1.0];
+    tap.keyTimes = @[@0.0, @0.35, @0.72, @1.0];
+    tap.duration = 0.38;
+    tap.calculationMode = kCAAnimationCubic;
+    [sender.layer addAnimation:tap forKey:@"taurus.ambient.play.tap"];
     [self.tableView reloadSections:[NSIndexSet indexSetWithIndex:SGAmbientSectionHeaderAndPresets] withRowAnimation:UITableViewRowAnimationNone];
     [self startWaveAnimationIfNeeded];
 }
@@ -911,6 +922,16 @@ typedef NS_ENUM(NSInteger, SGAmbientSection) {
         grad.endPoint = CGPointMake(1.0, 1.0);
         [card.layer insertSublayer:grad atIndex:0];
 
+        // Core Animation color drift; no display-link or continuous layout work.
+        CABasicAnimation *gradientDrift = [CABasicAnimation animationWithKeyPath:@"startPoint"];
+        gradientDrift.fromValue = [NSValue valueWithCGPoint:CGPointMake(0.0, 0.0)];
+        gradientDrift.toValue = [NSValue valueWithCGPoint:CGPointMake(0.85, 0.55)];
+        gradientDrift.duration = 8.0;
+        gradientDrift.autoreverses = YES;
+        gradientDrift.repeatCount = HUGE_VALF;
+        gradientDrift.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        [grad addAnimation:gradientDrift forKey:@"taurus.ambient.gradient.drift"];
+
         UIView *badge = [[UIView alloc] initWithFrame:CGRectMake(16, 16, 48, 48)];
         badge.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.14];
         badge.layer.cornerRadius = 16.0;
@@ -967,6 +988,17 @@ typedef NS_ENUM(NSInteger, SGAmbientSection) {
         }
         [playBtn addTarget:self action:@selector(heroPlayTapped:) forControlEvents:UIControlEventTouchUpInside];
         [card addSubview:playBtn];
+
+        if (engine.isPlaying) {
+            CABasicAnimation *halo = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
+            halo.fromValue = @1.0;
+            halo.toValue = @1.045;
+            halo.duration = 1.35;
+            halo.autoreverses = YES;
+            halo.repeatCount = HUGE_VALF;
+            halo.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+            [playBtn.layer addAnimation:halo forKey:@"taurus.ambient.play.halo"];
+        }
 
         [cell.contentView addSubview:card];
         return cell;
