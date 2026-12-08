@@ -408,6 +408,8 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
 
 @interface SGTaurusVisDriver : NSObject
 + (instancetype)shared;
+- (void)start;
+- (void)stop;
 - (void)tick:(CADisplayLink *)link;
 @end
 
@@ -427,8 +429,20 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
     if (!(self = [super init])) return nil;
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
     _link.preferredFrameRateRange = CAFrameRateRangeMake(24, 30, 30);
+    _link.paused = YES;
     [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     return self;
+}
+
+- (void)start {
+    if (!_link) return;
+    _last = 0;
+    _link.paused = NO;
+}
+
+- (void)stop {
+    _link.paused = YES;
+    _last = 0;
 }
 
 - (void)tick:(CADisplayLink *)link {
@@ -558,6 +572,7 @@ static void sg_attachVisualizerToView(UIView *view) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    [[SGTaurusVisDriver shared] start];
     _masthead.backgroundColor = SGPageBackground();
     _mastheadEyebrow.textColor = SGGreen();
     _mastheadEyebrow.attributedText = [[NSAttributedString alloc] initWithString:_mastheadEyebrow.text
@@ -565,6 +580,11 @@ static void sg_attachVisualizerToView(UIView *view) {
     _mastheadTitle.textColor = SGGreen();
     _compactTitle.textColor = SGGreen();
     self.tableView.backgroundColor = SGPageBackground();
+}
+
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+    [[SGTaurusVisDriver shared] stop];
 }
 
 - (void)viewDidLayoutSubviews {
