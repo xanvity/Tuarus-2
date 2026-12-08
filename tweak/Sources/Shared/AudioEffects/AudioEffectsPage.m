@@ -47,7 +47,7 @@ static UIColor *sg_rgba(CGFloat r, CGFloat g, CGFloat b, CGFloat a) {
 }
 
 static UIColor *sg_masterTint(void) {
-    return sg_rgba(0, 212, 170, 1); // electric mint/cyan
+    return SGGreen(); // the selected Taurus Themes accent
 }
 
 static UIColor *sg_outputTint(void) {
