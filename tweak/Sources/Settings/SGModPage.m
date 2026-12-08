@@ -165,17 +165,18 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
 }
 
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
-    SGModRow *row = [self rowAt:path];
-    SGApplyTaurusFeatureCard(cell, row.color ?: SGGreen());
+    // Choice pages use the selected Taurus accent, but do not have SGModRow models.
+    SGApplyTaurusFeatureCard(cell, SGGreen());
     if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) return;
-    NSString *key = [NSString stringWithFormat:@"taurus.modpage.card.%p.%ld.%ld", self, (long)path.section, (long)path.row];
-    if ([objc_getAssociatedObject(cell, @selector(tableView:willDisplayCell:forRowAtIndexPath:)) isEqual:key]) return;
-    objc_setAssociatedObject(cell, @selector(tableView:willDisplayCell:forRowAtIndexPath:), key, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    NSString *key = [NSString stringWithFormat:@"taurus.choicepage.card.%p.%ld.%ld", self, (long)path.section, (long)path.row];
+    const void *associationKey = @selector(tableView:willDisplayCell:forRowAtIndexPath:);
+    if ([objc_getAssociatedObject(cell, associationKey) isEqual:key]) return;
+    objc_setAssociatedObject(cell, associationKey, key, OBJC_ASSOCIATION_COPY_NONATOMIC);
     CAKeyframeAnimation *reveal = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
     reveal.values = @[@0.975, @1.012, @1.0];
     reveal.keyTimes = @[@0, @0.72, @1];
     reveal.duration = 0.34;
-    [cell.layer addAnimation:reveal forKey:@"taurus.modpage.cardReveal"];
+    [cell.layer addAnimation:reveal forKey:@"taurus.choicepage.cardReveal"];
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
@@ -660,6 +661,21 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
 - (CGFloat)tableView:(UITableView *)table heightForRowAtIndexPath:(NSIndexPath *)path {
     SGModRow *row = [self rowAt:path];
     return row.number ? [SGModSliderCell heightFor:row] : UITableViewAutomaticDimension;
+}
+
+- (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
+    SGModRow *row = [self rowAt:path];
+    SGApplyTaurusFeatureCard(cell, row.color ?: SGGreen());
+    if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) return;
+    NSString *key = [NSString stringWithFormat:@"taurus.modpage.card.%p.%ld.%ld", self, (long)path.section, (long)path.row];
+    const void *associationKey = @selector(tableView:willDisplayCell:forRowAtIndexPath:);
+    if ([objc_getAssociatedObject(cell, associationKey) isEqual:key]) return;
+    objc_setAssociatedObject(cell, associationKey, key, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    CAKeyframeAnimation *reveal = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
+    reveal.values = @[@0.975, @1.012, @1.0];
+    reveal.keyTimes = @[@0, @0.72, @1];
+    reveal.duration = 0.34;
+    [cell.layer addAnimation:reveal forKey:@"taurus.modpage.cardReveal"];
 }
 
 - (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
