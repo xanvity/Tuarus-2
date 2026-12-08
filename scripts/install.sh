@@ -31,6 +31,17 @@ APP_ID="$(plutil -extract Entitlements.application-identifier raw -o - "$PROFILE
 rm -f "$PROFILE_PLIST"
 APP_ID="${APP_ID#*.}"
 
+# zsign's -b changes the host app ID. Keep every embedded extension under that same
+# host prefix before signing; otherwise ActivityKit cannot pair the Live Activity widget
+# with an app whose signing profile changes its bundle ID.
+ORIGINAL_IN="$IN"
+if [ -n "$APP_ID" ] && [ "$APP_ID" != "*" ]; then
+  REBASED="${ORIGINAL_IN%.ipa}.bundleid.ipa"
+  python3 "$ROOT/scripts/rewrite-extension-ids.py" "$ORIGINAL_IN" "$REBASED" "$APP_ID"
+  IN="$REBASED"
+fi
+SIGNED="${ORIGINAL_IN%.ipa}-signed.ipa"
+
 sign() {  # sign [bundle id]
   echo "==> signing${1:+ as $1}"
   zsign -k "$SIGN_P12" -p "$SIGN_P12_PASSWORD" -m "$SIGN_PROFILE" ${1:+-b "$1"} -z 1 -o "$SIGNED" "$IN" >/dev/null
