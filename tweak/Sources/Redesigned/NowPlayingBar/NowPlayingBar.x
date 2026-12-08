@@ -494,6 +494,7 @@ static void restyleCardContent(UIView *card) {
             });
         }
     });
+    }
     ensureMiniProgress(card);
 }
 
