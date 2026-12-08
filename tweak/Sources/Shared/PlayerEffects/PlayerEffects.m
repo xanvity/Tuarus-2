@@ -4,17 +4,34 @@
 #import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Shared/Audio/SGRSpectrum.h"
+#import "Settings/SGPageStyle.h"
 #import "PlayerEffects.h"
 
 static CGFloat SGPEClamp(CGFloat value, CGFloat low, CGFloat high) {
     return MIN(high, MAX(low, value));
 }
 
+static UIColor *SGPEThemeBlend(UIColor *base, CGFloat alpha) {
+    CGFloat r = 0, g = 0, b = 0, a = 1;
+    CGFloat tr = 0, tg = 0, tb = 0, ta = 1;
+    [base getRed:&r green:&g blue:&b alpha:&a];
+    [SGGreen() getRed:&tr green:&tg blue:&tb alpha:&ta];
+    // Preserve each environment's identity while letting the active Taurus theme
+    // contribute a restrained 16% ambient tint to the actual 3D scene.
+    const CGFloat mix = 0.16;
+    return [UIColor colorWithRed:r * (1.0 - mix) + tr * mix
+                           green:g * (1.0 - mix) + tg * mix
+                            blue:b * (1.0 - mix) + tb * mix
+                           alpha:alpha];
+}
+
 static UIColor *SGPEColor(NSString *environment, CGFloat alpha) {
-    if ([environment isEqualToString:@"Wormhole"]) return [UIColor colorWithRed:0.12 green:0.72 blue:1.0 alpha:alpha];
-    if ([environment isEqualToString:@"Supernova"]) return [UIColor colorWithRed:1.0 green:0.27 blue:0.12 alpha:alpha];
-    if ([environment isEqualToString:@"Cosmic Arena"]) return [UIColor colorWithRed:0.62 green:0.28 blue:1.0 alpha:alpha];
-    return [UIColor colorWithRed:0.20 green:0.42 blue:1.0 alpha:alpha];
+    UIColor *base = nil;
+    if ([environment isEqualToString:@"Wormhole"]) base = [UIColor colorWithRed:0.12 green:0.72 blue:1.0 alpha:1];
+    else if ([environment isEqualToString:@"Supernova"]) base = [UIColor colorWithRed:1.0 green:0.27 blue:0.12 alpha:1];
+    else if ([environment isEqualToString:@"Cosmic Arena"]) base = [UIColor colorWithRed:0.62 green:0.28 blue:1.0 alpha:1];
+    else base = [UIColor colorWithRed:0.20 green:0.42 blue:1.0 alpha:1];
+    return SGPEThemeBlend(base, alpha);
 }
 
 static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
