@@ -29,71 +29,7 @@
 #import "Redesigned/Kit/SGRAccent.h"
 
 NSString *const SGRedesignedUIInfo = @"Switch between Spotify's original interface and Taurus's redesigned interface. Apple Music and MP3 Player styles are available in Appearance.";
-NSNotificationName const SGSidebarBadgeTextDidChangeNotification = @"spotifyglass.sidebarBadgeTextDidChange";
 
-static NSString *sidebarBadgeText(void) {
-    NSString *text = [NSUserDefaults.standardUserDefaults stringForKey:SGKeySidebarBadgeText];
-    return text.length ? text : @"Taurus 2";
-}
-
-static void sg_reloadModPageViews(UIViewController *vc) {
-    if (!vc) return;
-    if ([vc respondsToSelector:@selector(refreshVisibility)]) {
-        [(SGModPage *)vc refreshVisibility];
-    }
-    if ([vc respondsToSelector:@selector(tableView)] && ((SGModPage *)vc).tableView) {
-        [((SGModPage *)vc).tableView reloadData];
-    }
-    for (UIView *sub in vc.view.subviews) {
-        if ([sub isKindOfClass:UICollectionView.class]) {
-            [(UICollectionView *)sub reloadData];
-        } else if ([sub isKindOfClass:UITableView.class]) {
-            [(UITableView *)sub reloadData];
-        }
-    }
-}
-
-static SGModRow *sidebarBadgeTextRow(void) {
-    __block __weak SGModPage *weakPage = nil;
-    SGModRow *row = SGStatActionRow(@"Sidebar badge text", @"Change the text shown in Spotify's sidebar badge",
-        ^NSString *{ return sidebarBadgeText(); }, ^{
-            UIViewController *top = SGTopController();
-            for (UIViewController *vc = top; vc; vc = vc.parentViewController) {
-                if ([vc isKindOfClass:SGModPage.class]) {
-                    weakPage = (SGModPage *)vc;
-                    break;
-                }
-            }
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Sidebar badge text"
-                message:@"Leave the field empty to use Taurus 2." preferredStyle:UIAlertControllerStyleAlert];
-            [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
-                field.text = sidebarBadgeText();
-                field.placeholder = @"Taurus 2";
-                field.clearButtonMode = UITextFieldViewModeWhileEditing;
-                field.returnKeyType = UIReturnKeyDone;
-            }];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-                NSString *raw = alert.textFields.firstObject.text ?: @"";
-                NSString *text = [raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-                NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-                if (text.length) {
-                    [defaults setObject:text forKey:SGKeySidebarBadgeText];
-                } else {
-                    [defaults removeObjectForKey:SGKeySidebarBadgeText];
-                }
-                [defaults synchronize];
-                [NSNotificationCenter.defaultCenter postNotificationName:SGSidebarBadgeTextDidChangeNotification object:text];
-                dispatch_async(dispatch_get_main_queue(), ^{
-                    sg_reloadModPageViews(weakPage);
-                    sg_reloadModPageViews(SGTopController());
-                });
-            }]];
-            [top presentViewController:alert animated:YES completion:nil];
-        });
-    row.refreshOn = SGSidebarBadgeTextDidChangeNotification;
-    return SGWithSymbol(row, @"tag");
-}
 
 void SGSetRedesignedUI(BOOL on) {
     SGSetEnabled(SGKeyRedesign, on);
@@ -147,7 +83,7 @@ UIViewController *SGAppearanceSettingsPage(void) {
         [rows addObjectsFromArray:SGRHomeGradientRows()];
     }
     [rows addObjectsFromArray:SGAppFontRows()];
-    [rows addObject:sidebarBadgeTextRow()];
+
     SGModSection *section = SGNotedSection(nil, rows, @"Appearance controls are separate from Taurus theme presets.");
     return [[SGModPage alloc] initWithTitle:@"Appearance" intro:nil sections:@[section] footer:nil];
 }
