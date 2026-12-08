@@ -35,9 +35,11 @@ UIColor *SGRAccentColor(void) {
 }
 
 NSString *SGRAccentLabel(void) {
-    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) return @"Apple Music red";
     NSInteger rgb = chosen();
-    return rgb < 0 ? @"Spotify green" : [NSString stringWithFormat:@"#%06lX", (long)rgb];
+    if (rgb < 0) return @"Spotify green";
+    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic &&
+        ![NSUserDefaults.standardUserDefaults objectForKey:SGRKeyAccent]) return @"Apple Music red";
+    return [NSString stringWithFormat:@"#%06lX", (long)rgb];
 }
 
 #pragma mark - picker
