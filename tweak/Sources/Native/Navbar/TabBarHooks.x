@@ -2,6 +2,7 @@
 #import "Navbar.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
+#import <objc/message.h>
 
 static BOOL sg_isThemeAccent(UIColor *color) {
     CGFloat r = 0, g = 0, b = 0, a = 0;
