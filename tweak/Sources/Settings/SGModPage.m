@@ -165,13 +165,8 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
 }
 
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
-    // Choice pages use the selected Taurus accent, but do not have SGModRow models.
     SGApplyTaurusFeatureCard(cell, SGGreen());
     if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) return;
-    NSString *key = [NSString stringWithFormat:@"taurus.choicepage.card.%p.%ld.%ld", self, (long)path.section, (long)path.row];
-    const void *associationKey = @selector(tableView:willDisplayCell:forRowAtIndexPath:);
-    if ([objc_getAssociatedObject(cell, associationKey) isEqual:key]) return;
-    objc_setAssociatedObject(cell, associationKey, key, OBJC_ASSOCIATION_COPY_NONATOMIC);
     CAKeyframeAnimation *reveal = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
     reveal.values = @[@0.975, @1.012, @1.0];
     reveal.keyTimes = @[@0, @0.72, @1];
