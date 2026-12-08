@@ -326,7 +326,10 @@ static BOOL appleMusicShuffleActive(SPTPlayerState *state) {
 }
 
 static UIColor *appleMusicToggleTint(BOOL active) {
-    return active ? (SGRAccentColor() ?: SGRPrimary()) : SGRSecondary();
+    // Apple Music's active transport toggles use its signature red, not the
+    // artwork-derived Taurus accent. Inactive controls stay softly white.
+    return active ? [UIColor colorWithRed:0.98 green:0.14 blue:0.24 alpha:1.0]
+                  : [UIColor colorWithWhite:1.0 alpha:0.68];
 }
 
 static void refreshAppleMusicToggleState(UIView *host) {
@@ -336,8 +339,19 @@ static void refreshAppleMusicToggleState(UIView *host) {
     UIView *repeat = SGRFindByIdentifier(host, @"Nowplaying-RepeatButton", &kRepeatKey);
     SGRGlyphView *shuffleGlyph = shuffle ? objc_getAssociatedObject(shuffle, &kGlyphKey) : nil;
     SGRGlyphView *repeatGlyph = repeat ? objc_getAssociatedObject(repeat, &kGlyphKey) : nil;
-    if (shuffleGlyph) shuffleGlyph.tintColor = appleMusicToggleTint(appleMusicShuffleActive(state));
-    if (repeatGlyph) repeatGlyph.tintColor = appleMusicToggleTint(appleMusicRepeatMode(state) != 0);
+    BOOL shuffleOn = appleMusicShuffleActive(state);
+    NSInteger repeatMode = appleMusicRepeatMode(state);
+    if (shuffleGlyph) {
+        shuffleGlyph.tintColor = appleMusicToggleTint(shuffleOn);
+        [shuffleGlyph setSymbol:@"shuffle" animated:YES force:NO];
+    }
+    if (repeatGlyph) {
+        // Apple Music distinguishes repeat-one from repeat-all in the glyph itself.
+        [repeatGlyph setSymbol:(repeatMode == 2 ? @"repeat.1" : @"repeat") animated:YES force:NO];
+        repeatGlyph.tintColor = appleMusicToggleTint(repeatMode != 0);
+    }
+    if (shuffle) shuffle.accessibilityValue = shuffleOn ? @"On" : @"Off";
+    if (repeat) repeat.accessibilityValue = repeatMode == 2 ? @"Repeat one" : (repeatMode == 1 ? @"Repeat all" : @"Off");
 }
 
 static void scheduleAppleMusicControlLayout(UIView *host) {
