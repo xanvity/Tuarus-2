@@ -17,7 +17,7 @@ void SGDiagnosticsRecordPageEvent(NSString *page, NSString *event) {
     if (!page.length) page = @"Unknown Taurus page";
     NSString *safeEvent = event.length ? event : @"UNKNOWN_EVENT";
     NSString *line = [NSString stringWithFormat:@"%@ | %@ | %@",
-                      [NSISO8601DateFormatter new].stringFromDate(NSDate.date), safeEvent, page];
+                      [[NSISO8601DateFormatter new] stringFromDate:NSDate.date], safeEvent, page];
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSMutableArray<NSString *> *items = [[defaults arrayForKey:kSGBreadcrumbsKey] mutableCopy] ?: [NSMutableArray array];
     [items addObject:line];
