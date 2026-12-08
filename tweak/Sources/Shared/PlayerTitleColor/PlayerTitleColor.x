@@ -4,6 +4,7 @@
 #import "Core/SGCore.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/LocalFiles/LocalFiles.h"
+#import "Settings/SGPageStyle.h"
 #import "PlayerTitleColor.h"
 
 static char kSGTitleGradientKey;
@@ -240,12 +241,13 @@ static void sgApplyTitleStyle(UILabel *label) {
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
-    if (SGInt(SGKeyPlayerTitleColorMode, 0) == 1) {
+    NSInteger mode = SGInt(SGKeyPlayerTitleColorMode, 0);
+    if (mode == 1) {
         sgUpdateRainbow(label);
         sgSetTitleTextColor(label, UIColor.clearColor);
     } else {
         sgRemoveRainbow(label);
-        sgSetTitleTextColor(label, sgSelectedTitleColor());
+        sgSetTitleTextColor(label, mode == 2 ? SGGreen() : sgSelectedTitleColor());
     }
 }
 
@@ -310,9 +312,10 @@ static void sgRefreshPlayerTitleColor(void) {
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
-    UIColor *forced =
-        SGInt(SGKeyPlayerTitleColorMode, 0) == 1
-            ? UIColor.clearColor : sgSelectedTitleColor();
+    NSInteger mode = SGInt(SGKeyPlayerTitleColorMode, 0);
+    UIColor *forced = mode == 1 ? UIColor.clearColor
+                    : mode == 2 ? SGGreen()
+                                : sgSelectedTitleColor();
     %orig(forced);
 }
 
