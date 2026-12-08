@@ -10,6 +10,31 @@ NSString *const SGRestartNote = @"Changes apply after you restart Spotify.";
 @implementation SGModRow
 @end
 
+static UIImage *SGThemePresetSwatch(NSInteger index) {
+    static const uint32_t backgrounds[] = {0x101410, 0x0C0B18, 0x07141B, 0x160D10, 0x17100A, 0x242424};
+    static const uint32_t accents[] = {0x1ED760, 0x8B7CFF, 0x25C7E8, 0xF0525F, 0xFF9B55, 0x1ED760};
+    index = MAX(0, MIN(5, index));
+    uint32_t bg = backgrounds[index], fg = accents[index];
+    UIColor *background = [UIColor colorWithRed:((bg >> 16) & 0xFF) / 255.0
+                                          green:((bg >> 8) & 0xFF) / 255.0
+                                           blue:(bg & 0xFF) / 255.0 alpha:1];
+    UIColor *accent = [UIColor colorWithRed:((fg >> 16) & 0xFF) / 255.0
+                                      green:((fg >> 8) & 0xFF) / 255.0
+                                       blue:(fg & 0xFF) / 255.0 alpha:1];
+    CGRect bounds = CGRectMake(0, 0, 30, 30);
+    UIImage *image = [[[UIGraphicsImageRenderer alloc] initWithSize:bounds.size] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [background setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:bounds cornerRadius:9] fill];
+        [accent setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(8, 8, 14, 14)] fill];
+        [[UIColor colorWithWhite:1 alpha:0.24] setStroke];
+        UIBezierPath *outline = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(bounds, 0.5, 0.5) cornerRadius:9];
+        outline.lineWidth = 1;
+        [outline stroke];
+    }];
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+
 @implementation SGModSection
 @end
 
@@ -142,6 +167,13 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
     UITableViewCell *cell = SGDequeueCell(table, @"choice");
     NSUInteger index = (NSUInteger)path.row;
     SGFillCell(cell, _choices[index], index < _notes.count ? _notes[index] : nil, nil, nil);
+    if ([_key isEqualToString:@"spotifyglass.theme.preset"]) {
+        UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
+        content.image = SGThemePresetSwatch(path.row);
+        content.imageProperties.tintColor = UIColor.clearColor;
+        content.imageToTextPadding = 13;
+        cell.contentConfiguration = content;
+    }
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     if (path.row == SGInt(_key, _fallback)) {
         UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
