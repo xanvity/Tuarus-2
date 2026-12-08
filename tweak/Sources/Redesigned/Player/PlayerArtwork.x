@@ -15,6 +15,7 @@
 #import "Core/SGCore.h"
 #import "Core/SGUIMode.h"
 #import "Redesigned/Kit/SGRKit.h"
+#import "Settings/SGPageStyle.h"
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/LocalFiles/LocalFiles.h"
@@ -368,6 +369,9 @@ static void watchHold(UIView *tilt) {
     cover.layer.cornerRadius = coverRadius;
     cover.layer.cornerCurve = kCACornerCurveContinuous;
     cover.clipsToBounds = YES;
+    // Fine theme-reactive edge light; the existing shadow plate and cover scaling remain untouched.
+    cover.layer.borderWidth = 0.85;
+    cover.layer.borderColor = [SGGreen() colorWithAlphaComponent:0.38].CGColor;
     SGRShadowPlate *plate = SGRShadowPlateIn(tilt, &kPlateKey);
     plate.bounds = cover.bounds;
     plate.center = cover.center;
