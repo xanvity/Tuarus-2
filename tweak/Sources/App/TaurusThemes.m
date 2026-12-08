@@ -4,6 +4,7 @@
 #import "Settings/SGPageStyle.h"
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Native/Appearance/Appearance.h"
 
 static NSString *const kSGThemePresetKey = @"spotifyglass.theme.preset";
 static NSString *const kSGThemeAtmosphereKey = @"spotifyglass.theme.atmosphere";
@@ -41,7 +42,10 @@ static NSInteger SGThemeSelected(void) {
     return MAX(0, MIN(7, SGInt(kSGThemePresetKey, 0)));
 }
 static UIColor *SGThemeAccentAt(NSInteger index) {
-    if (index == 5) return SGGreen();
+    if (index == 5) {
+        UIColor *custom = SGRedesignedUIStored() ? SGRAccentColor() : SGAccentColor();
+        return custom ?: SGThemeColor(0x1ED760);
+    }
     return SGThemeColor(kSGThemeAccents[MAX(0, MIN(7, index))]);
 }
 static BOOL SGThemeAtmosphereOn(void) {
