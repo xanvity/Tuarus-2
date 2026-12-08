@@ -153,7 +153,7 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    return (NSInteger)_choices.count;
+    return section == 0 ? (NSInteger)_choices.count : 0;
 }
 
 - (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
@@ -176,6 +176,12 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
     UITableViewCell *cell = SGDequeueCell(table, @"choice");
+    if (!path || path.section != 0 || path.row < 0 || (NSUInteger)path.row >= _choices.count) {
+        SGFillCell(cell, @"", nil, nil, nil);
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        cell.accessoryView = nil;
+        return cell;
+    }
     NSUInteger index = (NSUInteger)path.row;
     SGFillCell(cell, _choices[index], index < _notes.count ? _notes[index] : nil, nil, nil);
     if ([_key isEqualToString:@"spotifyglass.theme.preset"]) {
@@ -197,6 +203,7 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:NO];
+    if (!path || path.section != 0 || path.row < 0 || (NSUInteger)path.row >= _choices.count) return;
     SGSetInt(_key, path.row);
     if (_chosen) _chosen(path.row);
     [table reloadData];
