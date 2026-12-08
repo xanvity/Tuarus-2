@@ -85,8 +85,38 @@ __attribute__((constructor)) static void SGAppGroupsInit(void) {
          NSBundle.mainBundle.bundleIdentifier, [sEntitled componentsJoinedByString:@", "]);
   if (sEntitled.count == 0) return;
 
-  Method m = class_getInstanceMethod(NSFileManager.class, @selector(containerURLForSecurityApplicationGroupIdentifier:));
-  sOrigContainerURL = (void *)method_setImplementation(m, (IMP)SGContainerURL);
-  m = class_getInstanceMethod(NSUserDefaults.class, @selector(initWithSuiteName:));
-  sOrigInitWithSuiteName = (void *)method_setImplementation(m, (IMP)SGInitWithSuiteName);
+  // Keep the public container lookup redirect where the runtime exposes it.
+  // Check both the Method and saved IMP before installing a process-wide swizzle.
+  Method containerMethod = class_getInstanceMethod(
+      NSFileManager.class,
+      @selector(containerURLForSecurityApplicationGroupIdentifier:));
+  if (!containerMethod) {
+    os_log(sLog, "[spotifyglass] appgroups: container lookup unavailable; shim disabled");
+    return;
+  }
+  sOrigContainerURL = (void *)method_setImplementation(containerMethod, (IMP)SGContainerURL);
+  if (!sOrigContainerURL) {
+    os_log(sLog, "[spotifyglass] appgroups: container lookup had no original implementation; shim disabled");
+    return;
+  }
+
+  // Foundation's _initWithSuiteName:container: is private. Avoid installing a
+  // global NSUserDefaults initializer hook on iOS 27+, where this private path
+  // has not been validated. Spotify itself must remain unaffected if it changes.
+  NSOperatingSystemVersion osVersion = NSProcessInfo.processInfo.operatingSystemVersion;
+  if (osVersion.majorVersion >= 27) {
+    os_log(sLog, "[spotifyglass] appgroups: skipping private NSUserDefaults suite hook on iOS %ld",
+           (long)osVersion.majorVersion);
+    return;
+  }
+
+  Method suiteMethod = class_getInstanceMethod(NSUserDefaults.class, @selector(initWithSuiteName:));
+  if (!suiteMethod) {
+    os_log(sLog, "[spotifyglass] appgroups: suite initializer unavailable; keeping container redirect only");
+    return;
+  }
+  sOrigInitWithSuiteName = (void *)method_setImplementation(suiteMethod, (IMP)SGInitWithSuiteName);
+  if (!sOrigInitWithSuiteName) {
+    os_log(sLog, "[spotifyglass] appgroups: suite initializer had no original implementation");
+  }
 }
