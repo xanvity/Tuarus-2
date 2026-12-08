@@ -236,6 +236,10 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
         content.imageToTextPadding = 14;
     }
     cell.contentConfiguration = content;
+    // Shared spatial card treatment for feature settings pages that use SGFillCell.
+    // This keeps each page's own controls and section structure while giving its rows
+    // the same theme-aware Liquid Glass surface.
+    SGApplyLiquidGlassToCell(cell);
     cell.backgroundColor = UIColor.clearColor;
     cell.contentView.backgroundColor = UIColor.clearColor;
     cell.accessoryView = nil;
