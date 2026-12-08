@@ -622,11 +622,38 @@ static void followAlbum(UICollectionView *shelf) {
 }
 %end
 
+static void restoreHomeGradientAfterActivation(void) {
+    if (!SGRedesignedUI() || !SGRHomeGlassStyle()) return;
+    static Class shelfClass;
+    if (!shelfClass) shelfClass = NSClassFromString(@"_TtC16Home_CarouselKit29TouchCancellingCollectionView");
+    if (!shelfClass) return;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            SGForEachView(window, ^(UIView *view) {
+                if ([view isKindOfClass:shelfClass] && isHomeShelf((UICollectionView *)view)) {
+                    followAlbum((UICollectionView *)view);
+                }
+            });
+        }
+    }
+    SGRHomeGradientRefresh();
+}
+
 %ctor {
     if (!SGRedesignedUI() || (!SGRHomeGlassStyle() && !SGFlag(SGRKeyHomeTopPicks, NO))) return;
     [NSNotificationCenter.defaultCenter addObserverForName:SGRNowPlayingArtworkDidChangeNotification object:nil
                                                       queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
         if (gradientMode() == kGradientSong) refreshSongAura();
+    }];
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                      object:nil
+                                                       queue:NSOperationQueue.mainQueue
+                                                  usingBlock:^(NSNotification *note) {
+        #pragma unused(note)
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            restoreHomeGradientAfterActivation();
+        });
     }];
     %init;
 }
