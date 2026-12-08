@@ -132,7 +132,7 @@ static NSString *SGCurrent3DButtonTitle(void) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     BOOL enabled = [defaults boolForKey:kSG3DMenuEnabledKey];
     NSString *selected = SGCurrent3DThemeName();
-    return enabled ? [NSString stringWithFormat:@"3D: %@", selected] : @"3D Themes";
+    return @"Taurus Themes";
 }
 
 static void SGConfigureStandardButton(UIButton *btn, NSString *titleText) {
@@ -145,7 +145,7 @@ static void SGConfigureStandardButton(UIButton *btn, NSString *titleText) {
     btn.layer.borderWidth = 1.0;
     btn.layer.borderColor = [secondary colorWithAlphaComponent:0.55].CGColor;
     btn.titleLabel.font = [UIFont boldSystemFontOfSize:13.0];
-    [btn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    [btn setTitleColor:accent forState:UIControlStateNormal];
     [btn setTitle:titleText forState:UIControlStateNormal];
 }
 
@@ -183,6 +183,30 @@ static void SGAttachFloating3DButtonSafely(UIViewController *vc) {
 
     [vc.view bringSubviewToFront:existing];
 }
+
+
+static UIColor *SGThemeTintedSurfaceColor(UIColor *original) {
+    if (!original || ![NSUserDefaults.standardUserDefaults boolForKey:kSG3DMenuEnabledKey]) return original;
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    if (![original getRed:&r green:&g blue:&b alpha:&a]) return original;
+    if (a < 0.96 || MAX(r, MAX(g, b)) > 0.13) return original;
+    UIColor *accent = [SGTheme3DOverlay accentColorForThemeNamed:SGCurrent3DThemeName()];
+    CGFloat ar = 0, ag = 0, ab = 0, aa = 0;
+    if (![accent getRed:&ar green:&ag blue:&ab alpha:&aa]) return original;
+    // Preserve each Spotify surface's darkness hierarchy while gently shifting
+    // its neutral black toward the selected Taurus theme palette.
+    CGFloat strength = 0.12;
+    return [UIColor colorWithRed:MIN(1.0, r * (1.0-strength) + ar * strength * 0.18)
+                           green:MIN(1.0, g * (1.0-strength) + ag * strength * 0.18)
+                            blue:MIN(1.0, b * (1.0-strength) + ab * strength * 0.18)
+                           alpha:a];
+}
+
+%hook UIView
+- (void)setBackgroundColor:(UIColor *)color {
+    %orig(SGThemeTintedSurfaceColor(color));
+}
+%end
 
 %hook UIViewController
 
