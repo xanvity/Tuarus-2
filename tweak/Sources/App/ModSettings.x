@@ -3,6 +3,7 @@
 #import <Metal/Metal.h>
 #import <UIKit/UIKit.h>
 #import "Core/SGCore.h"
+#import "Core/SGLog.h"
 #import "Core/SGGlass.h"
 #import "Diagnostics/Diagnostics.h"
 #import "Settings/SGPage.h"
@@ -455,8 +456,29 @@ static UIViewController *modSettingsPage(void) {
 
     [sections addObject:SGSection(@"Developer Tools", @[inspectElement])];
 
-    SGModRow *diagnostics = coloredPageRow(@"Crash & Bug Diagnostics", @"stethoscope", teal, ^UIViewController *{ return SGDeviceLogsPage(); });
-    [sections addObject:SGSection(@"DIAGNOSTICS", @[diagnostics])];
+    SGModRow *copyDiagnostics = SGActionRow(
+        @"Copy crash & bug diagnostics",
+        @"Copies the last recorded exception and recent Taurus logs. No separate page is opened.",
+        ^{
+            NSString *report = [NSString stringWithFormat:
+                @"== TAURUS CRASH REPORT ==\n%@\n\n== RECENT TAURUS LOGS ==\n%@",
+                SGDiagnosticsLastCrash(), SGLogContents()];
+            UIPasteboard.generalPasteboard.string = report ?: @"";
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Diagnostics copied"
+                message:@"The report and recent Taurus logs are on your clipboard."
+                preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+            UIViewController *top = SGTopController();
+            if (top && !top.presentedViewController) [top presentViewController:alert animated:YES completion:nil];
+        }
+    );
+    copyDiagnostics.symbol = @"doc.on.doc";
+    copyDiagnostics.color = teal;
+    SGModRow *diagnosticsStatus = SGStatRow(@"Last crash report", ^NSString *{
+        NSString *report = SGDiagnosticsLastCrash();
+        return [report hasPrefix:@"No uncaught Objective-C exception"] ? @"No exception captured" : @"Report available";
+    });
+    [sections addObject:SGSection(@"DIAGNOSTICS", @[diagnosticsStatus, copyDiagnostics])];
 
     NSMutableArray<SGModRow *> *bottomRows = [NSMutableArray array];
     SGModRow *tutorial = SGActionRow(
