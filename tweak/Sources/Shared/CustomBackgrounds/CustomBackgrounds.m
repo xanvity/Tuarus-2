@@ -32,11 +32,43 @@ BOOL SGCustomBackgroundIsEnabled(void) {
     return path.length > 0 && [[NSFileManager defaultManager] fileExistsAtPath:path];
 }
 
+static AVQueuePlayer *sgSharedPlayer;
+static AVPlayerLooper *sgSharedLooper;
+static NSString *sgSharedPath;
+
+static AVQueuePlayer *SGCBSharedPlayer(void) {
+    NSString *path = [NSUserDefaults.standardUserDefaults stringForKey:SGCustomBackgroundVideoKey];
+    if (![path isEqualToString:sgSharedPath]) {
+        [sgSharedPlayer pause];
+        [sgSharedLooper disableLooping];
+        sgSharedLooper = nil;
+        sgSharedPlayer = nil;
+        sgSharedPath = [path copy];
+        if (path.length && [[NSFileManager defaultManager] fileExistsAtPath:path]) {
+            AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:path]
+                options:@{AVURLAssetPreferPreciseDurationAndTimingKey:@NO}];
+            AVPlayerItem *item = [AVPlayerItem playerItemWithAsset:asset];
+            sgSharedPlayer = [AVQueuePlayer queuePlayerWithItems:@[item]];
+            sgSharedPlayer.muted = YES;
+            sgSharedPlayer.allowsExternalPlayback = NO;
+            sgSharedPlayer.preventsDisplaySleepDuringVideoPlayback = NO;
+            sgSharedLooper = [AVPlayerLooper playerLooperWithPlayer:sgSharedPlayer templateItem:item];
+        }
+    }
+    return sgSharedPlayer;
+}
+
+static void SGCBUpdateSharedPlayback(void) {
+    AVQueuePlayer *player = SGCBSharedPlayer();
+    BOOL shouldPlay = UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
+        !NSProcessInfo.processInfo.lowPowerModeEnabled && !UIAccessibilityIsReduceMotionEnabled() &&
+        SGCustomBackgroundIsEnabled();
+    if (shouldPlay && player && player.rate == 0) [player play];
+    else if (!shouldPlay && player && player.rate != 0) [player pause];
+}
+
 @interface SGCustomBackgroundSurface : UIView
-@property(nonatomic,strong) AVQueuePlayer *player;
-@property(nonatomic,strong) AVPlayerLooper *looper;
 @property(nonatomic,strong) AVPlayerLayer *playerLayer;
-@property(nonatomic,copy) NSString *loadedPath;
 - (void)refresh;
 - (void)updatePlayback;
 @end
@@ -61,34 +93,17 @@ BOOL SGCustomBackgroundIsEnabled(void) {
 }
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
-    [_player pause];
-    [_looper disableLooping];
 }
 - (void)layoutSubviews { [super layoutSubviews]; _playerLayer.frame = self.bounds; }
 - (void)refresh {
-    NSString *path = [NSUserDefaults.standardUserDefaults stringForKey:SGCustomBackgroundVideoKey];
-    if (![path isEqualToString:_loadedPath]) {
-        [_player pause]; [_looper disableLooping]; _looper = nil; _player = nil; _playerLayer.player = nil;
-        _loadedPath = [path copy];
-        if (path.length && [[NSFileManager defaultManager] fileExistsAtPath:path]) {
-            AVURLAsset *asset = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:path] options:@{AVURLAssetPreferPreciseDurationAndTimingKey:@NO}];
-            AVPlayerItem *item = [AVPlayerItem playerItemWithAsset:asset];
-            _player = [AVQueuePlayer queuePlayerWithItems:@[item]];
-            _player.muted = YES; _player.allowsExternalPlayback = NO; _player.preventsDisplaySleepDuringVideoPlayback = NO;
-            _looper = [AVPlayerLooper playerLooperWithPlayer:_player templateItem:item];
-            _playerLayer.player = _player;
-        }
-    }
+    _playerLayer.player = SGCBSharedPlayer();
     BOOL enabled = SGCustomBackgroundIsEnabled();
     self.hidden = !enabled;
     if (self.superview) self.superview.backgroundColor = enabled ? UIColor.clearColor : SGPageBackground();
     [self updatePlayback];
 }
 - (void)updatePlayback {
-    BOOL shouldPlay = self.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
-        !NSProcessInfo.processInfo.lowPowerModeEnabled && !UIAccessibilityIsReduceMotionEnabled() && SGCustomBackgroundIsEnabled();
-    if (shouldPlay && _player && _player.rate == 0) [_player play];
-    else if (!shouldPlay && _player && _player.rate != 0) [_player pause];
+    SGCBUpdateSharedPlayback();
 }
 - (void)didMoveToWindow { [super didMoveToWindow]; [self updatePlayback]; }
 @end
