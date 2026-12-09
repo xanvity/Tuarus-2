@@ -188,7 +188,7 @@ private struct AudioEffectsRootView: View {
             .padding(.top, 18)
             .padding(.bottom, 34)
         }
-        .background(Color(uiColor: SGPageBackground()).ignoresSafeArea())
+        .background(Color(uiColor: SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()).ignoresSafeArea())
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 76) }
         .onAppear {
             expanded.insert("output")
@@ -645,7 +645,7 @@ public final class SGAudioEffectsSwiftUIFactory: NSObject {
     @objc public static func makePage() -> UIViewController {
         let controller = UIHostingController(rootView: AudioEffectsRootView())
         controller.title = "Audio Effects"
-        controller.view.backgroundColor = SGPageBackground()
+        controller.view.backgroundColor = SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()
         return controller
     }
 }

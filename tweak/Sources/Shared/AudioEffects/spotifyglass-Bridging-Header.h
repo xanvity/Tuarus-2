@@ -7,3 +7,5 @@
 #import "Core/SGFlagForce.h"
 
 #import "Shared/AutoMix/AutoMix.h"
+
+#import "Shared/CustomBackgrounds/CustomBackgrounds.h"

@@ -13,7 +13,7 @@ public final class SGTaurusSettingsSwiftUIFactory: NSObject {
     public static func makeController(sections: [SGModSection], owner: UIViewController, hero: UIView) -> UIViewController {
         let root = SGTaurusSettingsRoot(sections: sections, owner: owner, hero: hero)
         let host = UIHostingController(rootView: root)
-        host.view.backgroundColor = SGPageBackground()
+        host.view.backgroundColor = SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()
         host.view.overrideUserInterfaceStyle = .dark
         return host
     }
@@ -69,7 +69,7 @@ private struct SGTaurusSettingsRoot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var accent: Color { Color(uiColor: SGGreen()) }
-    private var background: Color { Color(uiColor: SGPageBackground()) }
+    controller.view.backgroundColor = SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()
     private var card: Color { Color(uiColor: SGCardBackground()) }
 
     private var visibleSections: [SGTaurusSectionDisplay] {
