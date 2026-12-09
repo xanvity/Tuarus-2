@@ -118,10 +118,11 @@ set +e
 if [ "${TAURUS_INCREMENTAL_BUILD:-0}" = "1" ]; then
   echo "    using cached Theos objects for an incremental build"
   env -u MAKELEVEL gmake -C "$ROOT/tweak" package 2>&1 | tee "$BUILD_LOG"
+  BUILD_STATUS=${PIPESTATUS[0]}
 else
   env -u MAKELEVEL gmake -C "$ROOT/tweak" clean package 2>&1 | tee "$BUILD_LOG"
+  BUILD_STATUS=${PIPESTATUS[0]}
 fi
-BUILD_STATUS=${PIPESTATUS[0]}
 set -e
 {
   echo
