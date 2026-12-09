@@ -558,17 +558,22 @@ static void clearHomeAura(UICollectionView *list) {
 
 static UIColor *homeThemeCanvasColor(void) {
     // Use the same resolved page colour as every other Taurus page, including custom themes.
-    return [UIColor colorWithWhite:(18.0 / 255.0) alpha:1];
+    return SGPageBackground();
+}
+
+static BOOL homeRGB(CGColorRef color, CGFloat *red, CGFloat *green, CGFloat *blue) {
+    if (!color || CFGetTypeID(color) != CGColorGetTypeID()) return NO;
+    return [[UIColor colorWithCGColor:color] getRed:red green:green blue:blue alpha:NULL];
 }
 
 static BOOL isHomeCanvasFill(CGColorRef color) {
     if (!color || CFGetTypeID(color) != CGColorGetTypeID()) return NO;
     if (SGIsBaseSurface(color)) return YES;
-    const CGFloat *components = CGColorGetComponents(color);
-    size_t count = CGColorGetNumberOfComponents(color);
-    if (count < 3) return NO;
-    // Spotify's section banners are frequently pure black, unlike its base grey.
-    return components[0] <= 0.055 && components[1] <= 0.055 && components[2] <= 0.055;
+    CGFloat r = 0, g = 0, b = 0;
+    if (!homeRGB(color, &r, &g, &b)) return NO;
+    // Spotify's section banners are frequently pure black. Convert monochrome CGColors
+    // to RGB before testing: blackColor is commonly a 2-component grayscale CGColor.
+    return r <= 0.055 && g <= 0.055 && b <= 0.055;
 }
 
 static void stripBase(UIView *cell, NSUInteger depth) {
@@ -598,14 +603,13 @@ static BOOL isShortcutGrid(UICollectionView *grid) {
 
 static void stripShortcutNeutralSurface(UIView *view, NSUInteger depth, UIColor *canvas) {
     CGColorRef color = view.layer.backgroundColor;
+    CGFloat r = 0, g = 0, b = 0;
     if (color && CFGetTypeID(color) == CGColorGetTypeID() &&
-        CGColorGetAlpha(color) >= 0.95 && CGColorGetNumberOfComponents(color) >= 3) {
-        const CGFloat *c = CGColorGetComponents(color);
-        if (fabs(c[0] - c[1]) < 0.025 && fabs(c[1] - c[2]) < 0.025 && c[0] <= 0.17) {
-            CGColorRef replacement = CGColorCreateCopyWithAlpha(canvas.CGColor, CGColorGetAlpha(color));
-            view.layer.backgroundColor = replacement;
-            CGColorRelease(replacement);
-        }
+        CGColorGetAlpha(color) >= 0.95 && homeRGB(color, &r, &g, &b) &&
+        fabs(r - g) < 0.025 && fabs(g - b) < 0.025 && r <= 0.17) {
+        CGColorRef replacement = CGColorCreateCopyWithAlpha(canvas.CGColor, CGColorGetAlpha(color));
+        view.layer.backgroundColor = replacement;
+        CGColorRelease(replacement);
     }
     if (depth == 0) return;
     for (UIView *sub in view.subviews) stripShortcutNeutralSurface(sub, depth - 1, canvas);
