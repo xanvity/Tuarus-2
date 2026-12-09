@@ -19,6 +19,37 @@ public final class SGTaurusSettingsSwiftUIFactory: NSObject {
     }
 }
 
+private struct SGTaurusToggleStyle: ToggleStyle {
+    let accent: Color
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            if reduceMotion {
+                configuration.isOn.toggle()
+            } else {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
+                    configuration.isOn.toggle()
+                }
+            }
+        } label: {
+            ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+                Capsule().fill(configuration.isOn ? accent.opacity(0.24) : Color.white.opacity(0.10))
+                Capsule().stroke(configuration.isOn ? accent.opacity(0.75) : Color.white.opacity(0.16), lineWidth: 1)
+                Circle().fill(configuration.isOn ? accent : Color.white.opacity(0.58))
+                    .frame(width: 20, height: 20)
+                    .padding(3)
+                    .shadow(color: configuration.isOn && !reduceMotion ? accent.opacity(0.55) : .clear, radius: 7)
+            }
+            .frame(width: 49, height: 27)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(configuration.label)
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
 private struct SGTaurusSettingsRoot: View {
     let sections: [SGModSection]
     let owner: UIViewController
@@ -90,7 +121,7 @@ private struct SGTaurusSettingsRoot: View {
                             }
                         }
                         .background(card, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(.white.opacity(0.075), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(LinearGradient(colors: [accent.opacity(0.30), .white.opacity(0.07), accent.opacity(0.14)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
                         if let footer = section.footer, !footer.isEmpty {
                             Text(footer).font(.system(size: 11)).foregroundStyle(.secondary).padding(.horizontal, 7)
                         }
@@ -139,7 +170,8 @@ private struct SGTaurusSettingsRoot: View {
             }
             .padding(.horizontal, 15).padding(.vertical, 13)
         } else {
-            let waiting = !(row.waitsOn ?? "").isEmpty && !SGFlag(row.waitsOn, false)
+            let waitKey = row.waitsOn ?? ""
+            let waiting = !waitKey.isEmpty && !SGFlag(waitKey, false)
             HStack(spacing: 12) {
                 if let image = row.image {
                     Image(uiImage: image).resizable().scaledToFit().frame(width: 30, height: 30)
@@ -167,7 +199,7 @@ private struct SGTaurusSettingsRoot: View {
                         get: { rowIsOn(row, key: key) },
                         set: { setRow(row, key: key, on: $0) }
                     ))
-                    .labelsHidden().tint(accent).disabled(isLocked(row, key: key) || waiting)
+                    .labelsHidden().toggleStyle(SGTaurusToggleStyle(accent: accent, reduceMotion: reduceMotion)).disabled(isLocked(row, key: key) || waiting)
                     if let info = row.info, !info.isEmpty {
                         Button { presentAlert(row.title ?? "About", info) } label: {
                             Image(systemName: "info.circle").foregroundStyle(.secondary).font(.system(size: 17))

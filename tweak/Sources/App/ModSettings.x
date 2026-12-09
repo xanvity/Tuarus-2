@@ -564,7 +564,7 @@ static void sg_attachVisualizerToView(UIView *view) {
         CGFloat height = 190;
         BOOL sizeChanged = _masthead.bounds.size.width != width || _masthead.bounds.size.height != height;
         _masthead.frame = CGRectMake(0, 0, width, height);
-        if (sizeChanged || self.tableView.tableHeaderView != _masthead) self.tableView.tableHeaderView = _masthead;
+        if (_swiftUIHost && self.tableView.tableHeaderView != _swiftUIHost.view) self.tableView.tableHeaderView = _swiftUIHost.view;
         _mastheadGradient.frame = _masthead.bounds;
         _mastheadOrb.frame = CGRectMake(width - 142, -38, 164, 164);
         _mastheadOrb.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_mastheadOrb.bounds].CGPath;
