@@ -2,3 +2,6 @@
 #import "Shared/AudioEffects/AudioEffects.h"
 #import "Shared/AudioEffects/AudioEffectsPage.h"
 #import "Settings/SGPageStyle.h"
+#import "Settings/SGModPage.h"
+#import "Core/SGPrefs.h"
+#import "Core/SGFlagForce.h"

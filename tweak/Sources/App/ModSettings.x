@@ -8,6 +8,7 @@
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Settings/SGModPage.h"
+#import "spotifyglass-Swift.h"
 #import "Settings/SGGlowSwitch.h"
 #import "Native/Home/Home.h"
 #import "Shared/AdBlock/AdBlock.h"
@@ -382,10 +383,14 @@ static void sg_attachVisualizerToView(UIView *view) {
     UIView *_mastheadOrb;
     CATextLayer *_mastheadSheenMask;
     BOOL _compactTitleVisible;
+    NSArray<SGModSection *> *_taurusSections;
+    UIViewController *_swiftUIHost;
 }
 
 - (instancetype)initWithSections:(NSArray<SGModSection *> *)sections {
-    return [super initWithTitle:@"taurus" intro:nil sections:sections footer:@"Taurus 2  ·  Built by the contributors"];
+    if (!(self = [super initWithTitle:@"taurus" intro:nil sections:sections footer:@"Taurus 2  ·  Built by the contributors"])) return nil;
+    _taurusSections = [sections copy];
+    return self;
 }
 
 - (void)viewDidLoad {
@@ -459,8 +464,6 @@ static void sg_attachVisualizerToView(UIView *view) {
         [_masthead addSubview:view];
     }
     sg_attachVisualizerToView(_masthead);
-    self.tableView.tableHeaderView = _masthead;
-
     _compactTitle = [UILabel new];
     _compactTitle.text = @"taurus";
     _compactTitle.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
@@ -473,8 +476,21 @@ static void sg_attachVisualizerToView(UIView *view) {
 
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sg_visualizerUpdated:)
         name:SGVisDidChangeNotification object:nil];
+
+    _swiftUIHost = [SGTaurusSettingsSwiftUIFactory makeControllerWithSections:_taurusSections owner:self hero:_masthead];
+    [self addChildViewController:_swiftUIHost];
+    _swiftUIHost.view.backgroundColor = SGPageBackground();
+    _swiftUIHost.view.frame = self.tableView.bounds;
+    _swiftUIHost.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.tableView.scrollEnabled = NO;
+    self.tableView.tableHeaderView = _swiftUIHost.view;
+    self.tableView.tableFooterView = nil;
+    [_swiftUIHost didMoveToParentViewController:self];
 }
 
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 0; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return 0; }
 
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
     [super tableView:table willDisplayCell:cell forRowAtIndexPath:path];
@@ -520,7 +536,7 @@ static void sg_attachVisualizerToView(UIView *view) {
 }
 
 - (void)viewWillAppear:(BOOL)animated {
-    [super viewWillAppear:animated];
+    [SGPage viewWillAppear:animated];
     _masthead.backgroundColor = SGPageBackground();
     _mastheadEyebrow.textColor = SGGreen();
     _mastheadEyebrow.attributedText = [[NSAttributedString alloc] initWithString:_mastheadEyebrow.text
@@ -541,11 +557,15 @@ static void sg_attachVisualizerToView(UIView *view) {
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     CGFloat width = self.tableView.bounds.size.width;
+    if (_swiftUIHost) {
+        _swiftUIHost.view.frame = self.tableView.bounds;
+        if (self.tableView.tableHeaderView != _swiftUIHost.view) {
+            self.tableView.tableHeaderView = _swiftUIHost.view;
+        }
+    }
     if (width > 0) {
         CGFloat height = 190;
-        BOOL sizeChanged = _masthead.bounds.size.width != width || _masthead.bounds.size.height != height;
         _masthead.frame = CGRectMake(0, 0, width, height);
-        if (sizeChanged || self.tableView.tableHeaderView != _masthead) self.tableView.tableHeaderView = _masthead;
         _mastheadGradient.frame = _masthead.bounds;
         _mastheadOrb.frame = CGRectMake(width - 142, -38, 164, 164);
         _mastheadOrb.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_mastheadOrb.bounds].CGPath;
