@@ -536,7 +536,7 @@ static void sg_attachVisualizerToView(UIView *view) {
 }
 
 - (void)viewWillAppear:(BOOL)animated {
-    [SGPage viewWillAppear:animated];
+    [super viewWillAppear:animated];
     _masthead.backgroundColor = SGPageBackground();
     _mastheadEyebrow.textColor = SGGreen();
     _mastheadEyebrow.attributedText = [[NSAttributedString alloc] initWithString:_mastheadEyebrow.text
