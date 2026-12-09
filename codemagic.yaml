@@ -7,7 +7,7 @@ workflows:
       xcode: 26.5
       vars:
         THEOS: $CM_BUILD_DIR/theos
-        TAURUS_INCREMENTAL_BUILD: "1"
+        TAURUS_INCREMENTAL_BUILD: "0"
     cache:
       cache_paths:
         - $CM_BUILD_DIR/theos

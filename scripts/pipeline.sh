@@ -120,7 +120,7 @@ if [ "${TAURUS_INCREMENTAL_BUILD:-0}" = "1" ]; then
   env -u MAKELEVEL gmake -C "$ROOT/tweak" package 2>&1 | tee "$BUILD_LOG"
   BUILD_STATUS=${PIPESTATUS[0]}
 else
-  env -u MAKELEVEL gmake -C "$ROOT/tweak" clean package 2>&1 | tee "$BUILD_LOG"
+  env -u MAKELEVEL gmake -C "$ROOT/tweak" clean package V=1 messages=yes 2>&1 | tee "$BUILD_LOG"
   BUILD_STATUS=${PIPESTATUS[0]}
 fi
 set -e
