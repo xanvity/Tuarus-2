@@ -40,7 +40,7 @@ static NSString *sgSharedPath;
 
 static AVQueuePlayer *SGCBSharedPlayer(void) {
     NSString *path = [NSUserDefaults.standardUserDefaults stringForKey:SGCustomBackgroundVideoKey];
-    if (![path isEqualToString:sgSharedPath]) {
+    if (path != sgSharedPath && ![path isEqualToString:sgSharedPath]) {
         [sgSharedPlayer pause];
         [sgSharedLooper disableLooping];
         sgSharedLooper = nil;
@@ -80,6 +80,7 @@ static void SGCBUpdateSharedPlayback(void) {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
+    self.opaque = NO;
     self.backgroundColor = UIColor.clearColor;
     self.clipsToBounds = YES;
     _playerLayer = [AVPlayerLayer layer];
@@ -124,9 +125,15 @@ void SGCustomBackgroundApplyToView(UIView *view) {
         surface.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         objc_setAssociatedObject(view, &kSurfaceKey, surface, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (surface.superview != view) [view insertSubview:surface atIndex:0];
-    surface.frame = view.bounds;
-    [view sendSubviewToBack:surface];
+    if ([view isKindOfClass:UITableView.class]) {
+        UITableView *table = (UITableView *)view;
+        if (table.backgroundView != surface) table.backgroundView = surface;
+        surface.frame = table.bounds;
+    } else {
+        if (surface.superview != view) [view insertSubview:surface atIndex:0];
+        surface.frame = view.bounds;
+        [view sendSubviewToBack:surface];
+    }
     surface.hidden = !SGCustomBackgroundIsEnabled();
     view.backgroundColor = SGCustomBackgroundIsEnabled() ? UIColor.clearColor : SGPageBackground();
 }
