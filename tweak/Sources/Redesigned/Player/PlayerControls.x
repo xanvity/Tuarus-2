@@ -82,8 +82,6 @@ static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, N
         logMissing(identifier);
         return;
     }
-    CGFloat glassSide = MIN(SGRGlassCircleSize, MIN(content.bounds.size.width, content.bounds.size.height));
-    SGRGlassBehind(button, &kSkipGlassKey, glassSide);
     static Class icon;
     if (!icon) icon = NSClassFromString(@"SPTEncoreIconView");
     SGRGlyphView *glyph = glyphFor(button, symbol, kSkipGlyphSize);
