@@ -281,8 +281,7 @@ private struct SGTaurusSettingsRoot: View {
 
     private func activate(_ row: SGModRow) {
         if let page = row.page {
-            guard let controller = owner else { return }
-            controller.navigationController?.pushViewController(page(), animated: true)
+            owner.navigationController?.pushViewController(page(), animated: true)
             return
         }
         row.action?()
