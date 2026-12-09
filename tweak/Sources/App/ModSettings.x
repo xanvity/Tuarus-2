@@ -527,6 +527,8 @@ static void sg_attachVisualizerToView(UIView *view) {
 
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sg_visualizerUpdated:)
         name:SGVisDidChangeNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sg_resumeMastheadAnimations)
+        name:UIApplicationDidBecomeActiveNotification object:nil];
 
     _swiftUIHost = [SGTaurusSettingsSwiftUIFactory makeControllerWithSections:_taurusSections owner:self hero:_masthead];
     [self addChildViewController:_swiftUIHost];
@@ -607,6 +609,16 @@ static void sg_attachVisualizerToView(UIView *view) {
     self.tableView.backgroundColor = SGPageBackground();
 }
 
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    [self sg_resumeMastheadAnimations];
+}
+
+- (void)sg_resumeMastheadAnimations {
+    if (!self.isViewLoaded || !_masthead.window || !_mastheadTitle || !_mastheadSheen) return;
+    [self refreshMastheadSheen];
+}
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     CGFloat width = self.tableView.bounds.size.width;
@@ -656,27 +668,40 @@ static void sg_attachVisualizerToView(UIView *view) {
     ];
     _mastheadSheen.locations = @[@0.0, @0.34, @0.48, @0.66];
     [_mastheadSheen removeAnimationForKey:@"taurus.masthead.prismSweep"];
+    [_mastheadTitle.layer removeAnimationForKey:@"taurus.masthead.softPulse"];
     if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) {
         _mastheadSheen.locations = @[@0.0, @0.34, @0.48, @0.66];
         _mastheadTitle.layer.shadowOpacity = 0.18;
         return;
     }
+
+    // Keep the sheen's model values stable; animate only the travelling highlight.
+    // Reinstall after the page is actually visible because SwiftUI can detach/rehost
+    // the UIKit hero view while Taurus Settings is pushed and popped.
+    _mastheadSheen.locations = @[@0.0, @0.34, @0.48, @0.66];
     _mastheadTitle.layer.shadowOpacity = 0.38;
+
     CABasicAnimation *sweep = [CABasicAnimation animationWithKeyPath:@"locations"];
-    sweep.fromValue = @[@0.0, @0.08, @0.16, @0.30];
-    sweep.toValue = @[@0.70, @0.82, @0.92, @1.0];
-    sweep.duration = 3.8;
+    sweep.fromValue = @[@0.0, @0.10, @0.18, @0.32];
+    sweep.toValue = @[@0.68, @0.82, @0.92, @1.0];
+    sweep.duration = 3.15;
     sweep.repeatCount = HUGE_VALF;
-    sweep.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    sweep.beginTime = CACurrentMediaTime();
+    sweep.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
+    sweep.removedOnCompletion = NO;
+    sweep.fillMode = kCAFillModeBoth;
     [_mastheadSheen addAnimation:sweep forKey:@"taurus.masthead.prismSweep"];
 
     CABasicAnimation *breath = [CABasicAnimation animationWithKeyPath:@"shadowOpacity"];
-    breath.fromValue = @0.20;
-    breath.toValue = @0.48;
-    breath.duration = 2.6;
+    breath.fromValue = @0.16;
+    breath.toValue = @0.58;
+    breath.duration = 2.25;
     breath.autoreverses = YES;
     breath.repeatCount = HUGE_VALF;
+    breath.beginTime = CACurrentMediaTime();
     breath.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    breath.removedOnCompletion = NO;
+    breath.fillMode = kCAFillModeBoth;
     [_mastheadTitle.layer addAnimation:breath forKey:@"taurus.masthead.softPulse"];
 }
 
