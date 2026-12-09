@@ -484,6 +484,7 @@ static void sg_attachVisualizerToView(UIView *view) {
     _swiftUIHost.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.tableView.scrollEnabled = NO;
     self.tableView.tableHeaderView = _swiftUIHost.view;
+    self.tableView.tableFooterView = nil;
     [_swiftUIHost didMoveToParentViewController:self];
 }
 
@@ -535,7 +536,7 @@ static void sg_attachVisualizerToView(UIView *view) {
 }
 
 - (void)viewWillAppear:(BOOL)animated {
-    [super viewWillAppear:animated];
+    [SGPage viewWillAppear:animated];
     _masthead.backgroundColor = SGPageBackground();
     _mastheadEyebrow.textColor = SGGreen();
     _mastheadEyebrow.attributedText = [[NSAttributedString alloc] initWithString:_mastheadEyebrow.text
