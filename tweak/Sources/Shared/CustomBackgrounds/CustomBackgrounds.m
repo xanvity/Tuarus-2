@@ -10,6 +10,7 @@ NSString *const SGCustomBackgroundDidChangeNotification = @"com.taurus.customBac
 NSString *const SGCustomBackgroundThemeKey = @"taurus.customBackground.theme";
 NSString *const SGCustomBackgroundVideoKey = @"taurus.customBackground.video";
 NSString *const SGCustomBackgroundMatchColorsKey = @"taurus.customBackground.matchColors";
+NSString *const SGCustomBackgroundDimKey = @"taurus.customBackground.dim";
 static char kSurfaceKey, kPickerKey;
 
 static NSArray<NSString *> *SGCBThemes(void) {
@@ -70,6 +71,7 @@ static void SGCBUpdateSharedPlayback(void) {
 
 @interface SGCustomBackgroundSurface : UIView
 @property(nonatomic,strong) AVPlayerLayer *playerLayer;
+@property(nonatomic,strong) CALayer *dimLayer;
 - (void)refresh;
 - (void)updatePlayback;
 @end
@@ -83,6 +85,9 @@ static void SGCBUpdateSharedPlayback(void) {
     _playerLayer = [AVPlayerLayer layer];
     _playerLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
     [self.layer addSublayer:_playerLayer];
+    _dimLayer = [CALayer layer];
+    _dimLayer.backgroundColor = UIColor.blackColor.CGColor;
+    [self.layer addSublayer:_dimLayer];
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(updatePlayback) name:UIApplicationDidBecomeActiveNotification object:nil];
     [center addObserver:self selector:@selector(updatePlayback) name:UIApplicationWillResignActiveNotification object:nil];
@@ -95,11 +100,13 @@ static void SGCBUpdateSharedPlayback(void) {
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
-- (void)layoutSubviews { [super layoutSubviews]; _playerLayer.frame = self.bounds; }
+- (void)layoutSubviews { [super layoutSubviews]; _playerLayer.frame = self.bounds; _dimLayer.frame = self.bounds; }
 - (void)refresh {
     _playerLayer.player = SGCBSharedPlayer();
     BOOL enabled = SGCustomBackgroundIsEnabled();
     self.hidden = !enabled;
+    CGFloat dim = [NSUserDefaults.standardUserDefaults objectForKey:SGCustomBackgroundDimKey] ? [NSUserDefaults.standardUserDefaults floatForKey:SGCustomBackgroundDimKey] : 0.34;
+    _dimLayer.opacity = enabled ? (float)MAX(0, MIN(0.8, dim)) : 0;
     if (self.superview) self.superview.backgroundColor = enabled ? UIColor.clearColor : SGPageBackground();
     [self updatePlayback];
 }
@@ -180,9 +187,15 @@ UIViewController *SGCustomBackgroundSettingsPage(void) {
         }
     });
     current.info = @"Tap this row to remove the currently imported video.";
+    SGModRow *dim = SGSliderRow(@"Background dim", @"Darken bright footage to keep interface text readable", 0.10, 0.75, 0.05, ^double {
+        return [NSUserDefaults.standardUserDefaults objectForKey:SGCustomBackgroundDimKey] ? [NSUserDefaults.standardUserDefaults doubleForKey:SGCustomBackgroundDimKey] : 0.34;
+    }, ^(double value) {
+        [NSUserDefaults.standardUserDefaults setDouble:value forKey:SGCustomBackgroundDimKey];
+        [NSNotificationCenter.defaultCenter postNotificationName:SGCustomBackgroundDidChangeNotification object:nil];
+    }, ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%%", value * 100]; });
     SGModRow *quality = SGStatRow(@"Video playback", ^NSString *{ return @"4K source supported"; });
     quality.info = @"4K source videos can be imported. Actual playback resolution and frame rate depend on the source codec and device capabilities.";
-    SGModSection *section = SGNotedSection(nil, @[theme, match, import, current, quality],
+    SGModSection *section = SGNotedSection(nil, @[theme, match, import, current, dim, quality],
         @"Videos are muted and looped. Playback pauses in the background, Low Power Mode and Reduce Motion. Built-in 4K theme packs will be added separately.");
     return [[SGModPage alloc] initWithTitle:@"Custom Backgrounds" intro:@"Give Spotify a moving visual theme." sections:@[section] footer:nil];
 }
