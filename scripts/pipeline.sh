@@ -98,12 +98,43 @@ if ! xcrun -sdk iphoneos --find clang >/dev/null 2>&1; then
   export TARGET_CC=clang TARGET_CXX=clang++ TARGET_LD=clang++ \
          TARGET_STRIP=strip TARGET_LIPO=lipo TARGET_CODESIGN_ALLOCATE=codesign_allocate TARGET_LIBTOOL=libtool
 fi
+# Keep the complete Theos/Swift compiler output as a build artifact and stream it
+# into Codemagic's live log. The old >/dev/null redirection hid the actual Swift error.
+BUILD_LOG="$ROOT/out/pipeline-build.log"
+DIAGNOSTICS="$ROOT/out/build-diagnostics.txt"
+: > "$BUILD_LOG"
+{
+  echo "Taurus 2 Theos build diagnostics"
+  echo "Commit: ${CM_COMMIT:-unknown}"
+  echo "Xcode: $(xcodebuild -version 2>&1 | tr '\\n' ' ')"
+  echo "Swift: $(xcrun --sdk iphoneos swiftc --version 2>&1 | head -1)"
+  echo "Theos: $(git -C "$THEOS" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  echo "Incremental: ${TAURUS_INCREMENTAL_BUILD:-0}"
+} > "$DIAGNOSTICS"
+
 # Theos builds its Swift support tools only at MAKELEVEL 0, and `make release` hands this script MAKELEVEL 1.
+# Preserve the existing incremental/clean selection, but never discard compiler output.
+set +e
 if [ "${TAURUS_INCREMENTAL_BUILD:-0}" = "1" ]; then
   echo "    using cached Theos objects for an incremental build"
-  env -u MAKELEVEL gmake -C "$ROOT/tweak" package >/dev/null
+  env -u MAKELEVEL gmake -C "$ROOT/tweak" package 2>&1 | tee "$BUILD_LOG"
 else
-  env -u MAKELEVEL gmake -C "$ROOT/tweak" clean package >/dev/null
+  env -u MAKELEVEL gmake -C "$ROOT/tweak" clean package 2>&1 | tee "$BUILD_LOG"
+fi
+BUILD_STATUS=${PIPESTATUS[0]}
+set -e
+{
+  echo
+  echo "Theos build exit status: $BUILD_STATUS"
+  echo
+  echo "Swift/compiler errors:"
+  grep -n -B 8 -A 12 -E '(^|: )(error:|fatal error:)|SwiftCompile|swift-frontend' "$BUILD_LOG" || true
+} >> "$DIAGNOSTICS"
+if [ "$BUILD_STATUS" -ne 0 ]; then
+  echo "Theos build failed. Full compiler output follows:"
+  cat "$BUILD_LOG"
+  echo "Compiler diagnostics saved to $DIAGNOSTICS"
+  exit "$BUILD_STATUS"
 fi
 TWEAK_DEB="$(ls -t "$ROOT"/tweak/packages/*.deb | head -1)"
 echo "    $TWEAK_DEB"
