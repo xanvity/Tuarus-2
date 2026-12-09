@@ -178,6 +178,44 @@ static void SGCBImport(void) {
     picker.delegate = delegate; picker.allowsMultipleSelection = NO;
     [presenter presentViewController:picker animated:YES completion:nil];
 }
+static void SGCBOpenGallerySource(UIViewController *presenter, NSString *title, NSString *url) {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
+        message:@"Open the creator's original page, download a video to Files, then return here and tap Import background video. Choose a 4K MP4 where available and check the Pixabay Content License before using it. Do not redistribute the original file separately." 
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Open source" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        NSURL *target = [NSURL URLWithString:url];
+        if (target) [UIApplication.sharedApplication openURL:target options:@{} completionHandler:nil];
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [presenter presentViewController:alert animated:YES completion:nil];
+}
+static void SGCBShowGallery(void) {
+    UIViewController *presenter = SGTopController();
+    if ([presenter isKindOfClass:UINavigationController.class]) presenter = ((UINavigationController *)presenter).topViewController ?: presenter;
+    if (!presenter) return;
+    UIAlertController *gallery = [UIAlertController alertControllerWithTitle:@"4K Background Gallery"
+        message:@"Curated moving backgrounds. Download from the original creator, then import the video into Taurus." 
+        preferredStyle:UIAlertControllerStyleActionSheet];
+    NSArray<NSArray<NSString *> *> *items = @[
+        @[@"Laser & Energy Waves", @"https://pixabay.com/videos/search/laser%20lights/"],
+        @[@"Christmas & Winter", @"https://pixabay.com/videos/search/christmas%204k/"],
+        @[@"Fireworks", @"https://pixabay.com/videos/search/fireworks%204k/"],
+        @[@"Cyberpunk Geometry", @"https://pixabay.com/videos/search/cyberpunk/"],
+        @[@"Golden Light / Sunset Style", @"https://pixabay.com/videos/search/sunset%204k/"],
+        @[@"Original CC0 4K Abstract Pack", @"https://lampe332.itch.io/flowing-light-backgrounds"],
+        @[@"Browse More 4K Backgrounds", @"https://pixabay.com/videos/"]
+    ];
+    for (NSArray<NSString *> *item in items) {
+        [gallery addAction:[UIAlertAction actionWithTitle:item[0] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+            SGCBOpenGallerySource(presenter, item[0], item[1]);
+        }]];
+    }
+    [gallery addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    UIPopoverPresentationController *popover = gallery.popoverPresentationController;
+    if (popover) { popover.sourceView = presenter.view; popover.sourceRect = CGRectMake(CGRectGetMidX(presenter.view.bounds), CGRectGetMidY(presenter.view.bounds), 1, 1); }
+    [presenter presentViewController:gallery animated:YES completion:nil];
+}
+
 UIViewController *SGCustomBackgroundSettingsPage(void) {
     SGModRow *theme = SGMenuRow(@"Color theme", SGCBThemes(), ^NSString *{ return SGCBThemes()[SGCBTheme()]; }, ^(NSInteger index) {
         SGSetInt(SGCustomBackgroundThemeKey, MAX(0, MIN((NSInteger)SGCBThemes().count - 1, index)));
@@ -188,6 +226,8 @@ UIViewController *SGCustomBackgroundSettingsPage(void) {
     SGModRow *match = SGOptionRow(@"Match interface colors", @"Coordinate Taurus accents and surfaces with the selected background", SGCustomBackgroundMatchColorsKey);
     match.defaultOn = YES;
     SGModRow *import = SGActionRow(@"Import background video", @"Choose a video from Files. Muted playback loops while Spotify is open.", ^{ SGCBImport(); });
+    SGModRow *gallery = SGActionRow(@"Browse 4K Background Gallery", @"Explore curated laser, Christmas, fireworks, sunset-style and abstract video collections.", ^{ SGCBShowGallery(); });
+    gallery.symbol = @"sparkles.rectangle.stack";
     import.symbol = @"video.badge.plus";
     SGModRow *current = SGStatActionRow(@"Current video", @"Imported video used as the moving background", ^NSString *{
         NSString *path = [NSUserDefaults.standardUserDefaults stringForKey:SGCustomBackgroundVideoKey];
@@ -210,7 +250,7 @@ UIViewController *SGCustomBackgroundSettingsPage(void) {
     }, ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%%", value * 100]; });
     SGModRow *quality = SGStatRow(@"Video playback", ^NSString *{ return @"4K source supported"; });
     quality.info = @"4K source videos can be imported. Actual playback resolution and frame rate depend on the source codec and device capabilities.";
-    SGModSection *section = SGNotedSection(nil, @[theme, match, import, current, dim, quality],
-        @"Videos are muted and looped. Playback pauses in the background, Low Power Mode and Reduce Motion. Built-in 4K theme packs will be added separately.");
+    SGModSection *section = SGNotedSection(nil, @[theme, match, gallery, import, current, dim, quality],
+        @"Videos are muted and looped. Playback pauses in the background, Low Power Mode and Reduce Motion. Gallery links open original creator listings; downloaded videos are imported from Files and remain on-device.");
     return [[SGModPage alloc] initWithTitle:@"Custom Backgrounds" intro:@"Give Spotify a moving visual theme." sections:@[section] footer:nil];
 }
