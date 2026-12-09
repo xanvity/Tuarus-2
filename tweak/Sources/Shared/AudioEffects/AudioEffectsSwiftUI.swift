@@ -186,9 +186,7 @@ private struct AudioEffectsRootView: View {
             .padding(.bottom, 34)
         }
         .background(Color(uiColor: SGPageBackground()).ignoresSafeArea())
-        .navigationTitle("Audio Effects")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
+                .onAppear {
             for effect in dspEffects() where effect.key.map({ SGDSPSwitch($0) }) == true {
                 expanded.insert(effect.id)
             }
@@ -313,8 +311,8 @@ private struct AudioEffectsRootView: View {
 }
 
 private struct ControllerItem: Identifiable {
-    let id = UUID()
     let controller: UIViewController
+    var id: ObjectIdentifier { ObjectIdentifier(controller) }
     init(_ controller: UIViewController) { self.controller = controller }
 }
 
@@ -547,14 +545,10 @@ private struct CoreAnimationCardSurface: UIViewRepresentable {
 
 private final class CardSurfaceView: UIView {
     private let edge = CAGradientLayer()
-    private var currentTint = UIColor.systemTeal
-    private var isActive = false
-    private var motionReduced = false
-
     override init(frame: CGRect) {
         super.init(frame: frame)
         isOpaque = false
-        backgroundColor = UIColor.secondarySystemBackground.withAlphaComponent(0.76)
+        backgroundColor = SGCardBackground()
         layer.cornerRadius = 19
         layer.cornerCurve = .continuous
         layer.borderWidth = 1
@@ -577,9 +571,7 @@ private final class CardSurfaceView: UIView {
     }
 
     func update(tint: UIColor, active: Bool, reduceMotion: Bool) {
-        currentTint = tint
-        isActive = active
-        motionReduced = reduceMotion
+        backgroundColor = SGCardBackground()
         let alpha: CGFloat = active ? 0.32 : 0.12
         edge.colors = [
             tint.withAlphaComponent(alpha).cgColor,
@@ -616,9 +608,9 @@ private final class CardSurfaceView: UIView {
 @objc(SGAudioEffectsSwiftUIFactory)
 public final class SGAudioEffectsSwiftUIFactory: NSObject {
     @objc public static func makePage() -> UIViewController {
-        let root = NavigationStack {
-            AudioEffectsRootView()
-        }
-        return UIHostingController(rootView: root)
+        let controller = UIHostingController(rootView: AudioEffectsRootView())
+        controller.title = "Audio Effects"
+        controller.view.backgroundColor = SGPageBackground()
+        return controller
     }
 }
