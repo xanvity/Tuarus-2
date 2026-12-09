@@ -22,6 +22,7 @@ public final class SGTaurusSettingsSwiftUIFactory: NSObject {
 private struct SGTaurusToggleStyle: ToggleStyle {
     let accent: Color
     let reduceMotion: Bool
+    let label: String
 
     func makeBody(configuration: Configuration) -> some View {
         Button {
@@ -44,7 +45,7 @@ private struct SGTaurusToggleStyle: ToggleStyle {
             .frame(width: 49, height: 27)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(configuration.label)
+        .accessibilityLabel(label)
         .accessibilityValue(configuration.isOn ? "On" : "Off")
         .accessibilityAddTraits(.isButton)
     }
@@ -199,7 +200,7 @@ private struct SGTaurusSettingsRoot: View {
                         get: { rowIsOn(row, key: key) },
                         set: { setRow(row, key: key, on: $0) }
                     ))
-                    .labelsHidden().toggleStyle(SGTaurusToggleStyle(accent: accent, reduceMotion: reduceMotion)).disabled(isLocked(row, key: key) || waiting)
+                    .labelsHidden().toggleStyle(SGTaurusToggleStyle(accent: accent, reduceMotion: reduceMotion, label: row.title ?? "Setting")).disabled(isLocked(row, key: key) || waiting)
                     if let info = row.info, !info.isEmpty {
                         Button { presentAlert(row.title ?? "About", info) } label: {
                             Image(systemName: "info.circle").foregroundStyle(.secondary).font(.system(size: 17))
