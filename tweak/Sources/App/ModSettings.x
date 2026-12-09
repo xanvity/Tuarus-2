@@ -312,6 +312,7 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
 
 @interface SGTaurusVisDriver : NSObject
 + (instancetype)shared;
+- (void)resume;
 - (void)tick:(CADisplayLink *)link;
 @end
 
@@ -332,25 +333,52 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
     _link.preferredFrameRateRange = CAFrameRateRangeMake(24, 30, 30);
     [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sg_pause)
+        name:UIApplicationWillResignActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(resume)
+        name:UIApplicationDidBecomeActiveNotification object:nil];
     return self;
 }
 
+- (void)sg_pause {
+    _link.paused = YES;
+    _last = 0;
+}
+
+- (void)resume {
+    if (!_link) {
+        _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
+        _link.preferredFrameRateRange = CAFrameRateRangeMake(24, 30, 30);
+        [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    }
+    _link.paused = NO;
+    _last = 0;
+}
+
 - (void)tick:(CADisplayLink *)link {
-    CFTimeInterval dt = _last > 0 ? MIN(link.timestamp - _last, 0.1) : (1.0 / 30.0);
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    CFTimeInterval dt = _last > 0 ? MIN(MAX(link.timestamp - _last, 0), 1.0 / 20.0) : (1.0 / 30.0);
     _last = link.timestamp;
+    if (!sg_activeVisLayers) return;
     for (SGTaurusVisualizerLayer *layer in sg_activeVisLayers.allObjects) {
-        if (layer.superlayer) {
+        if (layer.superlayer && !layer.hidden && layer.opacity > 0.001) {
             [layer stepFrame:dt];
-        } else {
+        } else if (!layer.superlayer) {
             [sg_activeVisLayers removeObject:layer];
         }
     }
+}
+
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+    [_link invalidate];
 }
 @end
 
 static void sg_attachVisualizerToView(UIView *view) {
     if (!view || view.bounds.size.width < 120 || view.bounds.size.height < 60) return;
-    [SGTaurusVisDriver shared];
+    SGTaurusVisDriver *driver = [SGTaurusVisDriver shared];
+    [driver resume];
     if (!sg_activeVisLayers) {
         sg_activeVisLayers = [NSHashTable weakObjectsHashTable];
     }
@@ -537,6 +565,8 @@ static void sg_attachVisualizerToView(UIView *view) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    if (_masthead) sg_attachVisualizerToView(_masthead);
+    [[SGTaurusVisDriver shared] resume];
     _masthead.backgroundColor = SGPageBackground();
     _mastheadEyebrow.textColor = SGGreen();
     _mastheadEyebrow.attributedText = [[NSAttributedString alloc] initWithString:_mastheadEyebrow.text
