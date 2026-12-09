@@ -104,6 +104,7 @@ private struct SGTaurusSettingsRoot: View {
             }
         }
         .background(background.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 76) }
         .preferredColorScheme(.dark)
         .alert(alertTitle, isPresented: $showingAlert) {
             Button("OK", role: .cancel) {}

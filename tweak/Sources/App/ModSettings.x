@@ -8,6 +8,7 @@
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Settings/SGModPage.h"
+#import "spotifyglass-Swift.h"
 #import "Settings/SGGlowSwitch.h"
 #import "Native/Home/Home.h"
 #import "Shared/AdBlock/AdBlock.h"
@@ -382,11 +383,14 @@ static void sg_attachVisualizerToView(UIView *view) {
     UIView *_mastheadOrb;
     CATextLayer *_mastheadSheenMask;
     BOOL _compactTitleVisible;
+    NSArray<SGModSection *> *_taurusSections;
     UIViewController *_swiftUIHost;
 }
 
 - (instancetype)initWithSections:(NSArray<SGModSection *> *)sections {
-    return [super initWithTitle:@"taurus" intro:nil sections:sections footer:@"Taurus 2  ·  Built by the contributors"];
+    if (!(self = [super initWithTitle:@"taurus" intro:nil sections:sections footer:@"Taurus 2  ·  Built by the contributors"])) return nil;
+    _taurusSections = [sections copy];
+    return self;
 }
 
 - (void)viewDidLoad {
@@ -473,7 +477,7 @@ static void sg_attachVisualizerToView(UIView *view) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sg_visualizerUpdated:)
         name:SGVisDidChangeNotification object:nil];
 
-    _swiftUIHost = [SGTaurusSettingsSwiftUIFactory makeControllerWithSections:self.sections owner:self hero:_masthead];
+    _swiftUIHost = [SGTaurusSettingsSwiftUIFactory makeControllerWithSections:_taurusSections owner:self hero:_masthead];
     [self addChildViewController:_swiftUIHost];
     _swiftUIHost.view.backgroundColor = SGPageBackground();
     _swiftUIHost.view.frame = self.tableView.bounds;
