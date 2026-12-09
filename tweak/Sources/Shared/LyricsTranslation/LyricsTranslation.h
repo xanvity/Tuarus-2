@@ -2,6 +2,9 @@
 // lyrics' corner menu. The key lives in the Keychain, not in the settings, so a settings export never
 // carries it. Only the lyrics' text and the language go out, to Google's Gemini API.
 #import <UIKit/UIKit.h>
+// Exposes the Swift implementation of SGOnDeviceTranslation to Objective-C callers.
+// The generated header owns the interface; do not redeclare the Swift class below.
+#import "spotifyglass-Swift.h"
 
 @class SGKaraokeLine, SGModRow;
 
@@ -33,18 +36,7 @@ NSArray<NSString *> *SGGeminiTranslationsIn(id root, NSInteger status, NSError *
 // The Lyrics page's row: shows whether a key is set, and sets or removes it.
 SGModRow *SGGeminiKeyRow(void);
 
-// On the iPhone itself (OnDeviceTranslation.swift): Apple's Translate, with both languages downloaded in the
-// Translate app, and Apple Intelligence's model. Each gives one translation per line ("" for a line with no
-// words), or nil and a message to show, on the main queue.
-@interface SGOnDeviceTranslation : NSObject
-@property (class, readonly) BOOL translationAvailable;
-+ (BOOL)appleIntelligenceAvailable:(NSString *)languageTag;
-+ (void)translate:(NSArray<NSString *> *)lines to:(NSString *)languageTag done:(void (^)(NSArray<NSString *> *lines, NSString *error))done;
-// Apple Intelligence works through the song a batch at a time: `progress` gets the lines so far, "" for the rest.
-+ (void)translateWithAppleIntelligence:(NSArray<NSString *> *)lines to:(NSString *)languageTag song:(NSString *)song
-                              progress:(void (^)(NSArray<NSString *> *lines))progress
-                                  done:(void (^)(NSArray<NSString *> *lines, NSString *error))done;
-@end
+// SGOnDeviceTranslation is declared by spotifyglass-Swift.h (OnDeviceTranslation.swift).
 
 // SavedTranslations.m: a song's translations kept on disk by track and language, matched to lines by their text.
 // The saved ones are the truth for translations made here: syncing fills the lines with no translation from them,
