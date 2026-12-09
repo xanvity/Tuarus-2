@@ -214,6 +214,7 @@ private struct AudioEffectsRootView: View {
         )) { item in
             LegacyDSPController(controller: item.controller)
                 .ignoresSafeArea()
+                .presentationDetents([.large])
         }
     }
 
