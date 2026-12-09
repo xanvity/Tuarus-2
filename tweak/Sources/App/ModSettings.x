@@ -508,6 +508,9 @@ static void sg_attachVisualizerToView(UIView *view) {
     _mastheadMeta.font = [UIFont monospacedSystemFontOfSize:9 weight:UIFontWeightMedium];
     _mastheadMeta.textColor = [UIColor colorWithWhite:1 alpha:0.42];
     _mastheadMeta.textAlignment = NSTextAlignmentRight;
+    _mastheadMeta.adjustsFontSizeToFitWidth = YES;
+    _mastheadMeta.minimumScaleFactor = 0.75;
+    _mastheadMeta.lineBreakMode = NSLineBreakByClipping;
 
     _mastheadRule = [UIView new];
     _mastheadRule.backgroundColor = [UIColor colorWithWhite:1 alpha:0.10];
@@ -639,7 +642,7 @@ static void sg_attachVisualizerToView(UIView *view) {
         _mastheadSheen.frame = _mastheadTitle.bounds;
         _mastheadSheenMask.frame = _mastheadTitle.bounds;
         _mastheadByline.frame = CGRectMake(22, 94, width - 44, 20);
-        _mastheadMeta.frame = CGRectMake(22, 145, width - 44, 13);
+        _mastheadMeta.frame = CGRectMake(22, 145, MAX(0, width - 68), 13);
         _mastheadRule.frame = CGRectMake(20, height - 1, width - 40, 1);
         sg_attachVisualizerToView(_masthead);
         SGTaurusVisualizerLayer *layer = objc_getAssociatedObject(_masthead, &kVisualizerLayerKey);
