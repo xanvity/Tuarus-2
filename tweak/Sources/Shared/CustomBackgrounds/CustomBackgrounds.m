@@ -164,23 +164,30 @@ void SGCustomBackgroundApplyToView(UIView *view) {
     if (scoped) [source stopAccessingSecurityScopedResource];
 }
 @end
-static void SGCBImport(UIViewController *owner) {
+static void SGCBImport(void) {
+    UIViewController *presenter = SGTopController();
+    if ([presenter isKindOfClass:UINavigationController.class]) {
+        presenter = ((UINavigationController *)presenter).topViewController ?: presenter;
+    } else if (presenter.navigationController) {
+        presenter = presenter.navigationController.topViewController ?: presenter;
+    }
+    if (!presenter) return;
     SGCustomBackgroundPicker *delegate = [SGCustomBackgroundPicker new];
-    objc_setAssociatedObject(owner, &kPickerKey, delegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(presenter, &kPickerKey, delegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTType.movie, UTType.video] asCopy:NO];
     picker.delegate = delegate; picker.allowsMultipleSelection = NO;
-    [owner presentViewController:picker animated:YES completion:nil];
+    [presenter presentViewController:picker animated:YES completion:nil];
 }
 UIViewController *SGCustomBackgroundSettingsPage(void) {
-    __weak UIViewController *owner = SGTopController();
     SGModRow *theme = SGMenuRow(@"Color theme", SGCBThemes(), ^NSString *{ return SGCBThemes()[SGCBTheme()]; }, ^(NSInteger index) {
         SGSetInt(SGCustomBackgroundThemeKey, MAX(0, MIN((NSInteger)SGCBThemes().count - 1, index)));
         [NSNotificationCenter.defaultCenter postNotificationName:SGCustomBackgroundDidChangeNotification object:nil];
     });
     theme.info = @"Choose the accent palette used by Taurus cards, controls and text when Match interface colors is enabled.";
+    theme.refreshOn = SGCustomBackgroundDidChangeNotification;
     SGModRow *match = SGOptionRow(@"Match interface colors", @"Coordinate Taurus accents and surfaces with the selected background", SGCustomBackgroundMatchColorsKey);
     match.defaultOn = YES;
-    SGModRow *import = SGActionRow(@"Import background video", @"Choose a video from Files. Muted playback loops while Spotify is open.", ^{ if (owner) SGCBImport(owner); });
+    SGModRow *import = SGActionRow(@"Import background video", @"Choose a video from Files. Muted playback loops while Spotify is open.", ^{ SGCBImport(); });
     import.symbol = @"video.badge.plus";
     SGModRow *current = SGStatActionRow(@"Current video", @"Imported video used as the moving background", ^NSString *{
         NSString *path = [NSUserDefaults.standardUserDefaults stringForKey:SGCustomBackgroundVideoKey];
@@ -194,6 +201,7 @@ UIViewController *SGCustomBackgroundSettingsPage(void) {
         }
     });
     current.info = @"Tap this row to remove the currently imported video.";
+    current.refreshOn = SGCustomBackgroundDidChangeNotification;
     SGModRow *dim = SGSliderRow(@"Background dim", @"Darken bright footage to keep interface text readable", 0.10, 0.75, 0.05, ^double {
         return [NSUserDefaults.standardUserDefaults objectForKey:SGCustomBackgroundDimKey] ? [NSUserDefaults.standardUserDefaults doubleForKey:SGCustomBackgroundDimKey] : 0.34;
     }, ^(double value) {
