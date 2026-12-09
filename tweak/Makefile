@@ -15,7 +15,7 @@ spotifyglass_FRAMEWORKS := Foundation UIKit SwiftUI QuartzCore UniformTypeIdenti
 spotifyglass_SWIFT_BRIDGING_HEADER := Sources/Shared/AudioEffects/spotifyglass-Bridging-Header.h
 spotifyglass_SWIFT_VERSION := 5
 # Surface the underlying Clang/bridging-header diagnostic when Swift PCH generation fails.
-spotifyglass_SWIFTFLAGS += -v -Xcc -ferror-limit=0 -Xcc -fdiagnostics-show-option
+spotifyglass_SWIFTFLAGS += -disable-bridging-pch -v -Xcc -v -Xcc -ferror-limit=0 -Xcc -fdiagnostics-show-option
 
 spotifyglass_LOGOS_DEFAULT_GENERATOR := internal
 
