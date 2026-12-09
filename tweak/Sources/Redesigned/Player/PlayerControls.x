@@ -14,7 +14,7 @@ static CGFloat playGlyphSize(void) {
 static const NSTimeInterval kTapTrust = 0.6;
 
 static char kPreviousKey, kNextKey, kPlayKey, kGlyphKey, kTakeKey, kRemainingKey, kAddToKey, kShuffleKey, kRepeatKey;
-static char kSkipGlassKey, kShuffleGlassKey, kRepeatGlassKey;
+static char kShuffleGlassKey, kRepeatGlassKey;
 static __weak UIView *sg_playView;
 static __weak UIButton *sg_playButton;
 static CFTimeInterval sg_tappedUntil;
