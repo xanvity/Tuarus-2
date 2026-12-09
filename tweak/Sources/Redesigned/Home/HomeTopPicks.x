@@ -37,6 +37,7 @@ static NSIndexPath *sg_headingPath;
 static __weak UICollectionViewLayout *sg_pageLayout;
 static _Thread_local BOOL sg_reordering;
 static void stripBase(UIView *cell, NSUInteger depth);
+static void normalizeHomeShortcuts(UIView *section);
 static UIColor *homeThemeCanvasColor(void);
 
 // The layout a wrapped provider belongs to, set once the layout is made.
