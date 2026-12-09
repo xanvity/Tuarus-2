@@ -42,7 +42,9 @@ private struct DSPControl: Identifiable {
         case curve(key: String, limit: Double)
         case page(detail: String, destination: DSPDestination)
     }
-    let id = UUID()
+    // Stable identity is essential: slider updates refresh the parent view while dragging.
+    // A fresh UUID here recreated the Slider on every value change and interrupted the gesture.
+    var id: String { title }
     let title: String
     let kind: Kind
 }
