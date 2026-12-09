@@ -9,19 +9,19 @@ private struct SGTaurusHero: UIViewRepresentable {
 
 @objc(SGTaurusSettingsSwiftUIFactory)
 public final class SGTaurusSettingsSwiftUIFactory: NSObject {
-    @objc(makeViewWithSections:owner:hero:)
-    public static func makeView(sections: [SGModSection], owner: UIViewController, hero: UIView) -> UIView {
+    @objc(makeControllerWithSections:owner:hero:)
+    public static func makeController(sections: [SGModSection], owner: UIViewController, hero: UIView) -> UIViewController {
         let root = SGTaurusSettingsRoot(sections: sections, owner: owner, hero: hero)
         let host = UIHostingController(rootView: root)
         host.view.backgroundColor = SGPageBackground()
         host.view.overrideUserInterfaceStyle = .dark
-        return host.view
+        return host
     }
 }
 
 private struct SGTaurusSettingsRoot: View {
     let sections: [SGModSection]
-    weak var owner: UIViewController?
+    let owner: UIViewController
     let hero: UIView
     @State private var search = ""
     @State private var revision = 0
@@ -70,7 +70,9 @@ private struct SGTaurusSettingsRoot: View {
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.07), lineWidth: 1))
                 .padding(.horizontal, 16)
 
-                ForEach(visibleSections, id: \.0) { _, section, rows in
+                ForEach(visibleSections, id: \.0) { item in
+                    let section = item.1
+                    let rows = item.2
                     VStack(alignment: .leading, spacing: 9) {
                         if let title = section.title, !title.isEmpty {
                             Text(title.uppercased())
@@ -109,83 +111,82 @@ private struct SGTaurusSettingsRoot: View {
                 Button("Open GitHub") { SGOpenURL(SGRepoURL) }
             }
         } message: { Text(alertMessage) }
-        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.reduceMotionStatusDidChangeNotification)) { _ in
-            revision += 1
-        }
     }
 
     @ViewBuilder private func settingsRow(_ row: SGModRow) -> some View {
-        let waiting = !(row.waitsOn ?? "").isEmpty && !SGFlag(row.waitsOn, false)
-        HStack(spacing: 12) {
-            if let image = row.image {
-                Image(uiImage: image).resizable().scaledToFit().frame(width: 30, height: 30)
-            } else if let symbol = row.symbol, !symbol.isEmpty {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 9).fill(Color(uiColor: row.color ?? SGGreen()).opacity(0.17))
-                    Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color(uiColor: row.color ?? SGGreen()))
-                }.frame(width: 32, height: 32)
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(row.title ?? "")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(row.color.map { Color(uiColor: $0) } ?? .white)
+        if row.number != nil {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(row.title ?? "").font(.system(size: 14, weight: .medium))
+                    Spacer()
+                    Text(row.format?(row.number?() ?? 0) ?? "")
+                        .font(.system(size: 12, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
                 if let subtitle = row.subtitle, !subtitle.isEmpty {
-                    Text(subtitle).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(subtitle).font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
-                if let progress = row.progress, progress() >= 0 {
-                    ProgressView(value: min(1, progress())).tint(accent).padding(.top, 4)
-                }
-            }
-            Spacer(minLength: 4)
-            if let key = row.key, !key.isEmpty {
-                Toggle(row.title ?? "Setting", isOn: Binding(
-                    get: { rowIsOn(row, key: key) },
-                    set: { setRow(row, key: key, on: $0) }
-                ))
-                .labelsHidden().tint(accent).disabled(isLocked(row, key: key) || waiting)
-                if let info = row.info, !info.isEmpty {
-                    Button { presentAlert(row.title ?? "About", info) } label: {
-                        Image(systemName: "info.circle").foregroundStyle(.secondary).font(.system(size: 17))
-                    }.padding(.leading, 2)
-                }
-            } else {
-                if let value = row.value, !value().isEmpty {
-                    Text(value()).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
-                }
-                if row.page != nil || row.action != nil {
-                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
-                }
-            }
-        }
-        .padding(.horizontal, 15)
-        .padding(.vertical, row.number == nil ? 13 : 15)
-        .opacity(waiting ? 0.38 : 1)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard !waiting, row.key == nil else { return }
-            activate(row)
-        }
-        .overlay(alignment: .bottom) {
-            if row.number != nil {
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack {
-                        Text(row.title ?? "").font(.system(size: 14, weight: .medium))
-                        Spacer()
-                        Text(row.format?(row.number?() ?? 0) ?? "").font(.system(size: 12, design: .rounded).monospacedDigit()).foregroundStyle(.secondary)
+                Slider(value: Binding(
+                    get: { row.number?() ?? row.minimum },
+                    set: { value in
+                        let snapped = row.step > 0 ? row.minimum + ((value - row.minimum) / row.step).rounded() * row.step : value
+                        row.setNumber?(min(row.maximum, max(row.minimum, snapped)))
+                        revision += 1
                     }
-                    Slider(value: Binding(
-                        get: { row.number?() ?? row.minimum },
-                        set: { value in
-                            let snapped = row.step > 0 ? row.minimum + ((value - row.minimum) / row.step).rounded() * row.step : value
-                            row.setNumber?(min(row.maximum, max(row.minimum, snapped)))
-                            revision += 1
-                        }
-                    ), in: row.minimum...max(row.minimum, row.maximum), step: row.step > 0 ? row.step : 0.01)
-                    .tint(accent)
+                ), in: row.minimum...max(row.minimum, row.maximum), step: row.step > 0 ? row.step : 0.01)
+                .tint(accent)
+            }
+            .padding(.horizontal, 15).padding(.vertical, 13)
+        } else {
+            let waiting = !(row.waitsOn ?? "").isEmpty && !SGFlag(row.waitsOn, false)
+            HStack(spacing: 12) {
+                if let image = row.image {
+                    Image(uiImage: image).resizable().scaledToFit().frame(width: 30, height: 30)
+                } else if let symbol = row.symbol, !symbol.isEmpty {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 9).fill(Color(uiColor: row.color ?? SGGreen()).opacity(0.17))
+                        Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color(uiColor: row.color ?? SGGreen()))
+                    }.frame(width: 32, height: 32)
                 }
-                .padding(.horizontal, 15).padding(.vertical, 12)
-                .background(card)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(row.title ?? "")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(row.color.map { Color(uiColor: $0) } ?? .white)
+                    if let subtitle = row.subtitle, !subtitle.isEmpty {
+                        Text(subtitle).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let progress = row.progress, progress() >= 0 {
+                        ProgressView(value: min(1, progress())).tint(accent).padding(.top, 4)
+                    }
+                }
+                Spacer(minLength: 4)
+                if let key = row.key, !key.isEmpty {
+                    Toggle(row.title ?? "Setting", isOn: Binding(
+                        get: { rowIsOn(row, key: key) },
+                        set: { setRow(row, key: key, on: $0) }
+                    ))
+                    .labelsHidden().tint(accent).disabled(isLocked(row, key: key) || waiting)
+                    if let info = row.info, !info.isEmpty {
+                        Button { presentAlert(row.title ?? "About", info) } label: {
+                            Image(systemName: "info.circle").foregroundStyle(.secondary).font(.system(size: 17))
+                        }.padding(.leading, 2)
+                    }
+                } else {
+                    if let value = row.value, !value().isEmpty {
+                        Text(value()).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    if row.page != nil || row.action != nil {
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                    }
+                }
+            }
+            .padding(.horizontal, 15).padding(.vertical, 13)
+            .opacity(waiting ? 0.38 : 1)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard !waiting, row.key == nil else { return }
+                activate(row)
             }
         }
     }
