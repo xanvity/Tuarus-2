@@ -14,7 +14,6 @@ public final class SGAutoMixSettingsSwiftUIFactory: NSObject {
 }
 
 private struct MixStudioRootView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var revision = 0
     @State private var masterOn = SGFlag(SGKeyAutoMix, true)
     @State private var style = Int(SGInt(SGKeyAutoMixStyle, 0))
