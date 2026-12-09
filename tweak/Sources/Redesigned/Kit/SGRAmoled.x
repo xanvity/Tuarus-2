@@ -40,9 +40,22 @@ static CGColorRef copyThemeBackground(CGColorRef color) {
                                    (rgb & 0xFF) / 255.0, alpha);
 }
 
+static BOOL isTaurusThemeSurface(CALayer *layer) {
+    UIView *view = (UIView *)layer.delegate;
+    if (![view isKindOfClass:UIView.class] || view.layer != layer) return NO;
+    for (UIView *parent = view; parent; parent = parent.superview) {
+        NSString *name = NSStringFromClass(parent.class);
+        if ([name containsString:@"BrowsePageImpl"] ||
+            [name containsString:@"YourLibraryView"] ||
+            [name containsString:@"FolderView"] ||
+            [name containsString:@"YourLibrarySearchView"]) return YES;
+    }
+    return NO;
+}
+
 %hook CALayer
 - (void)setBackgroundColor:(CGColorRef)color {
-    if (!isBaseGrey(color)) {
+    if (!isBaseGrey(color) || !isTaurusThemeSurface(self)) {
         %orig;
         return;
     }
@@ -54,6 +67,10 @@ static CGColorRef copyThemeBackground(CGColorRef color) {
 
 %hook CAGradientLayer
 - (void)setColors:(NSArray *)colors {
+    if (!isTaurusThemeSurface(self)) {
+        %orig(colors);
+        return;
+    }
     NSMutableArray *mapped = [[NSMutableArray alloc] initWithCapacity:colors.count];
     for (id entry in colors) {
         CGColorRef color = (__bridge CGColorRef)entry;

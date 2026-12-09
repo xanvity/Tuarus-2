@@ -558,7 +558,7 @@ static void clearHomeAura(UICollectionView *list) {
 
 static UIColor *homeThemeCanvasColor(void) {
     // Use the same resolved page colour as every other Taurus page, including custom themes.
-    return SGPageBackground();
+    return [UIColor colorWithWhite:(18.0 / 255.0) alpha:1];
 }
 
 static BOOL isHomeCanvasFill(CGColorRef color) {
