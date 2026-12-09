@@ -106,7 +106,6 @@ UIColor *SGOnAccent(void) {
 UIColor *SGRed(void) { return [UIColor colorWithRed:0xF1 / 255.0 green:0x5E / 255.0 blue:0x6B / 255.0 alpha:1]; }
 UIColor *SGDiscordColor(void) { return [UIColor colorWithRed:0x58 / 255.0 green:0x65 / 255.0 blue:0xF2 / 255.0 alpha:1]; }
 UIColor *SGPageBackground(void) {
-    if (SGCustomBackgroundIsEnabled()) return UIColor.clearColor;
     if (lookBlack()) return UIColor.blackColor;
     NSInteger preset = themePreset();
     if (preset == 5) {
