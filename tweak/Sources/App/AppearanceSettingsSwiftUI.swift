@@ -38,7 +38,6 @@ private struct SGAppearanceRoot: View {
     @State private var alertTitle = ""
     @State private var alertMessage = ""
     @State private var showingAlert = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var accent: Color { Color(uiColor: SGGreen()) }
     private var background: Color { Color(uiColor: SGPageBackground()) }
@@ -101,6 +100,7 @@ private struct SGAppearanceRoot: View {
             }
         }
         .background(background.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 76) }
         .preferredColorScheme(.dark)
         .accessibilityIdentifier("taurus.appearance.\(revision)")
         .task {
@@ -130,7 +130,8 @@ private struct SGAppearanceRoot: View {
             sliderRow(row)
         } else {
             let key = row.key ?? ""
-            let waiting = !(row.waitsOn ?? "").isEmpty && !SGFlag(row.waitsOn!, false)
+            let waitKey = row.waitsOn ?? ""
+            let waiting = !waitKey.isEmpty && !SGFlag(waitKey, false)
             HStack(spacing: 12) {
                 leadingIcon(row)
                 VStack(alignment: .leading, spacing: 3) {
