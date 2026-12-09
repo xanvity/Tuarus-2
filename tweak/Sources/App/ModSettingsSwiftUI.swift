@@ -69,7 +69,7 @@ private struct SGTaurusSettingsRoot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var accent: Color { Color(uiColor: SGGreen()) }
-    controller.view.backgroundColor = SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()
+    private var background: Color { Color(uiColor: SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()) }
     private var card: Color { Color(uiColor: SGCardBackground()) }
 
     private var visibleSections: [SGTaurusSectionDisplay] {
