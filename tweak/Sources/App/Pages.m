@@ -28,6 +28,7 @@
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Kit/SGRAccent.h"
+#import "Shared/CustomBackgrounds/CustomBackgrounds.h"
 
 NSString *const SGRedesignedUIInfo = @"Switch between Spotify's original interface and Taurus's redesigned interface. Apple Music and MP3 Player styles are available in Appearance.";
 

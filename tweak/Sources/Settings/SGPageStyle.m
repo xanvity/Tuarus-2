@@ -2,6 +2,7 @@
 #import "SGPageStyle.h"
 #import "Core/SGCore.h"
 #import "Core/SGGlass.h"
+#import "Shared/CustomBackgrounds/CustomBackgrounds.h"
 
 static UIFont *sg_titleFont, *sg_subtitleFont;
 
@@ -94,7 +95,7 @@ static BOOL lookBlack(void) {
     return SGFlag(kAmoledKey, NO);
 }
 
-UIColor *SGGreen(void) { return lookAccent(); }
+UIColor *SGGreen(void) { return SGCustomBackgroundAccent() ?: lookAccent(); }
 UIColor *SGAccentMark(void) { return SGGreen(); }
 UIColor *SGOnAccent(void) {
     CGFloat r, g, b, a;
@@ -105,6 +106,7 @@ UIColor *SGOnAccent(void) {
 UIColor *SGRed(void) { return [UIColor colorWithRed:0xF1 / 255.0 green:0x5E / 255.0 blue:0x6B / 255.0 alpha:1]; }
 UIColor *SGDiscordColor(void) { return [UIColor colorWithRed:0x58 / 255.0 green:0x65 / 255.0 blue:0xF2 / 255.0 alpha:1]; }
 UIColor *SGPageBackground(void) {
+    if (SGCustomBackgroundIsEnabled()) return UIColor.clearColor;
     if (lookBlack()) return UIColor.blackColor;
     NSInteger preset = themePreset();
     if (preset == 5) {
@@ -116,6 +118,12 @@ UIColor *SGPageBackground(void) {
 }
 // Raise the custom surface slightly above its chosen canvas while preserving its hue.
 UIColor *SGCardBackground(void) {
+    UIColor *customAccent = SGCustomBackgroundAccent();
+    if (customAccent) {
+        CGFloat r = 0, g = 0, b = 0, a = 0;
+        [customAccent getRed:&r green:&g blue:&b alpha:&a];
+        return [UIColor colorWithRed:r * 0.12 green:g * 0.12 blue:b * 0.12 alpha:0.88];
+    }
     if (lookBlack()) return [UIColor colorWithWhite:0x1C / 255.0 alpha:1];
     NSInteger preset = themePreset();
     if (preset == 5) {
