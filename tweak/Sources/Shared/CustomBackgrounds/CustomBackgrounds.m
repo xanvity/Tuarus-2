@@ -180,7 +180,7 @@ static void SGCBImport(void) {
 }
 static void SGCBOpenGallerySource(UIViewController *presenter, NSString *title, NSString *url) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
-        message:@"Open the creator's original page, download a video to Files, then return here and tap Import background video. Check each creator's license before using a clip." 
+        message:@"Open the creator's original page, download a video to Files, then return here and tap Import background video. Choose a 4K MP4 where available and check the Pixabay Content License before using it. Do not redistribute the original file separately." 
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"Open source" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
         NSURL *target = [NSURL URLWithString:url];
@@ -197,13 +197,13 @@ static void SGCBShowGallery(void) {
         message:@"Curated moving backgrounds. Download from the original creator, then import the video into Taurus." 
         preferredStyle:UIAlertControllerStyleActionSheet];
     NSArray<NSArray<NSString *> *> *items = @[
-        @[@"Laser & Energy Waves", @"https://movietools.info/2026/12/04/loop-600-4k-plasma-waves/"],
-        @[@"Christmas & Winter", @"https://movietools.info/christmas-video-loops/"],
-        @[@"Fireworks", @"https://movietools.info/2026/12/09/loop-607-4k-new-year-fireworks-glow/"],
-        @[@"Cyberpunk Geometry", @"https://movietools.info/2026/11/21/loop-596-4k-glowing-hexagons/"],
-        @[@"Golden Light / Sunset Style", @"https://movietools.info/2026/10/18/loop-540-4k-golden-light-waves/"],
+        @[@"Laser & Energy Waves", @"https://pixabay.com/videos/search/laser%20lights/"],
+        @[@"Christmas & Winter", @"https://pixabay.com/videos/search/christmas%204k/"],
+        @[@"Fireworks", @"https://pixabay.com/videos/search/fireworks%204k/"],
+        @[@"Cyberpunk Geometry", @"https://pixabay.com/videos/search/cyberpunk/"],
+        @[@"Golden Light / Sunset Style", @"https://pixabay.com/videos/search/sunset%204k/"],
         @[@"Original CC0 4K Abstract Pack", @"https://lampe332.itch.io/flowing-light-backgrounds"],
-        @[@"Browse More 4K Backgrounds", @"https://movietools.info/free-video-loops/"]
+        @[@"Browse More 4K Backgrounds", @"https://pixabay.com/videos/"]
     ];
     for (NSArray<NSString *> *item in items) {
         [gallery addAction:[UIAlertAction actionWithTitle:item[0] style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
@@ -251,6 +251,6 @@ UIViewController *SGCustomBackgroundSettingsPage(void) {
     SGModRow *quality = SGStatRow(@"Video playback", ^NSString *{ return @"4K source supported"; });
     quality.info = @"4K source videos can be imported. Actual playback resolution and frame rate depend on the source codec and device capabilities.";
     SGModSection *section = SGNotedSection(nil, @[theme, match, gallery, import, current, dim, quality],
-        @"Videos are muted and looped. Playback pauses in the background, Low Power Mode and Reduce Motion. Built-in 4K theme packs will be added separately.");
+        @"Videos are muted and looped. Playback pauses in the background, Low Power Mode and Reduce Motion. Gallery links open original creator listings; downloaded videos are imported from Files and remain on-device.");
     return [[SGModPage alloc] initWithTitle:@"Custom Backgrounds" intro:@"Give Spotify a moving visual theme." sections:@[section] footer:nil];
 }
