@@ -289,7 +289,7 @@ private struct MixStudioRootView: View {
     private func configLines() -> String {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
         let url = caches?.appendingPathComponent("spoti.pw/AdBlock", isDirectory: true).appendingPathComponent("live-config.txt")
-        guard let text = try? String(contentsOf: url!, encoding: .utf8), !text.isEmpty else {
+        guard let url, let text = try? String(contentsOf: url, encoding: .utf8), !text.isEmpty else {
             return "No config recorded yet: Spoof Premium off, or nothing fetched this launch."
         }
         let lines = text.components(separatedBy: "\n").filter {
