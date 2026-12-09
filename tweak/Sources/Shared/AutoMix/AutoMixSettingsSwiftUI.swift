@@ -7,7 +7,7 @@ public final class SGAutoMixSettingsSwiftUIFactory: NSObject {
         let controller = UIHostingController(rootView: MixStudioRootView())
         controller.title = "Mix Studio"
         controller.navigationItem.largeTitleDisplayMode = .never
-        controller.view.backgroundColor = SGPageBackground()
+        controller.view.backgroundColor = SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()
         controller.view.overrideUserInterfaceStyle = .dark
         return controller
     }
@@ -51,7 +51,7 @@ private struct MixStudioRootView: View {
             .padding(.top, 14)
             .padding(.bottom, 30)
         }
-        .background(Color(uiColor: SGPageBackground()).ignoresSafeArea())
+        .background(Color(uiColor: SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()).ignoresSafeArea())
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 76) }
         .preferredColorScheme(.dark)
         .task {

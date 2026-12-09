@@ -4,6 +4,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
 #import "Settings/SGPageStyle.h"
+#import "Shared/CustomBackgrounds/CustomBackgrounds.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Core/SGGlass.h"
 
@@ -293,6 +294,7 @@ static NSArray<UIView *> *placeFolder(UIView *header) {
 static void layoutRoot(UIView *page) {
     // Theme the Library canvas only; row artwork and individual cards remain unchanged.
     page.backgroundColor = SGPageBackground();
+    SGCustomBackgroundApplyToView(page);
     UIView *header = childNamed(page, @"YourLibraryHeaderView");
     if (!header) return;
     [header layoutIfNeeded];

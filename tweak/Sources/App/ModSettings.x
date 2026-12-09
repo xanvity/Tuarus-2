@@ -37,6 +37,7 @@
 #import "Shared/NOVA/NOVA.h"
 #import "Shared/PlayerEffects/PlayerEffects.h"
 #import "Shared/Ambient/SGAmbientAudio.h"
+#import "Shared/CustomBackgrounds/CustomBackgrounds.h"
 #import "Shared/TaurusIntro/TaurusOnboarding.h"
 
 static const CGFloat kRowHeight = 56;
@@ -778,6 +779,7 @@ static UIViewController *modSettingsPage(void) {
 
     NSMutableArray<SGModRow *> *mainPages = [NSMutableArray arrayWithArray:@[
         coloredPageRow(@"Home", @"house", orange, ^UIViewController *{ return SGHomeSettingsPage(); }),
+        coloredPageRow(@"Custom Backgrounds", @"rectangle.stack.badge.play", purple, ^UIViewController *{ return SGCustomBackgroundSettingsPage(); }),
         coloredPageRow(@"Player", @"play.circle", red, ^UIViewController *{ return SGPlayerSettingsPage(); }),
         visualizerStyle,
         coloredPageRow(@"Lyrics", @"quote.bubble", amber, ^UIViewController *{ return SGLyricsSettingsPage(); }),

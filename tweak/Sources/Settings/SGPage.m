@@ -3,6 +3,7 @@
 #import "SGPage.h"
 #import "SGPageStyle.h"
 #import "Core/SGCore.h"
+#import "Shared/CustomBackgrounds/CustomBackgrounds.h"
 
 static BOOL sg_pagesConform;
 static char kSGPageAnimatedIndexPathKey;
@@ -15,7 +16,8 @@ static char kSGPagePressAnimatorKey;
 // Refresh the shared page surface when returning from a theme selection.
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    self.tableView.backgroundColor = SGPageBackground();
+    SGCustomBackgroundApplyToView(self.tableView);
+    self.tableView.backgroundColor = SGCustomBackgroundIsEnabled() ? UIColor.clearColor : SGPageBackground();
     self.tableView.separatorColor = [UIColor colorWithWhite:1 alpha:0.1];
 
     // Theme/accent presets can change while another settings page is pushed.

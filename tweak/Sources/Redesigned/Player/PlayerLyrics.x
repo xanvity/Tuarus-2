@@ -4,6 +4,7 @@
 #import "Redesigned/Lyrics/SGRKaraokeView.h"
 #import "Redesigned/Lyrics/SGRSingControl.h"
 #import "Settings/SGPageStyle.h"
+#import "Shared/CustomBackgrounds/CustomBackgrounds.h"
 #import "Shared/Sing/SGSingController.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LocalFiles/LocalFiles.h"
@@ -825,6 +826,7 @@ static void replace(void) {
   %orig;
   UIView *host = ((UIViewController *)self).viewIfLoaded;
   if (!host || host.bounds.size.height < kLivingHeight) return;
+  SGCustomBackgroundApplyToView(host);
   sg_player = (UIViewController *)self;
   if (sg_host != host) {
     sg_host = host;

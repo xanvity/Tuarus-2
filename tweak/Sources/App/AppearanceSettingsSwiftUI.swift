@@ -16,7 +16,7 @@ public final class SGAppearanceSettingsSwiftUIFactory: NSObject {
         ))
         host.title = title
         host.navigationItem.largeTitleDisplayMode = .never
-        host.view.backgroundColor = SGPageBackground()
+        host.view.backgroundColor = SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()
         host.view.overrideUserInterfaceStyle = .dark
         return host
     }
@@ -40,7 +40,7 @@ private struct SGAppearanceRoot: View {
     @State private var showingAlert = false
 
     private var accent: Color { Color(uiColor: SGGreen()) }
-    private var background: Color { Color(uiColor: SGPageBackground()) }
+    private var background: Color { Color(uiColor: SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()) }
     private var card: Color { Color(uiColor: SGCardBackground()) }
 
     private var visibleSections: [SGAppearanceSectionDisplay] {
