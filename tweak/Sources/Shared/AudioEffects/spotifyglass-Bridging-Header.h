@@ -5,3 +5,5 @@
 #import "Settings/SGModPage.h"
 #import "Core/SGPrefs.h"
 #import "Core/SGFlagForce.h"
+
+#import "Shared/AutoMix/AutoMix.h"
