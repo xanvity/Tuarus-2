@@ -5,6 +5,7 @@
 #import "Settings/SGPageStyle.h"
 #import "AudioEffectsPage.h"
 #import "SGDSPCurveView.h"
+#import "spotifyglass-Swift.h"
 
 typedef NS_ENUM(NSInteger, SGDSPRowKind) {
     SGDSPRowSlider, // a number, stored as the slider moves
@@ -911,5 +912,5 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
 @end
 
 UIViewController *SGDSPSettingsPage(void) {
-    return [SGDSPPage new];
+    return [SGAudioEffectsSwiftUIFactory makePage];
 }
