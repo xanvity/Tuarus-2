@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Combine
+import QuartzCore
 
 private enum DSPKey {
     static let master = "spotifyglass.dsp"
@@ -101,7 +102,7 @@ private func dspEffects() -> [DSPEffect] {
             DSPControl(title: "Wet amount", kind: .slider(key: DSPKey.reverbAmount, unit: "%", multiplier: 1))
         ]),
         DSPEffect(id: DSPKey.stereo, key: DSPKey.stereo, title: "Stereo widening", subtitle: "Adjust the width of the stereo image", symbol: "arrow.left.and.right", tint: Color(red: 0.02, green: 0.72, blue: 0.83), controls: [
-            DSPControl(title: "Width", kind: .slider(key: DSPKey.stereoLevel, unit: "%", multiplier: 1))
+            DSPControl(title: "Width", kind: .slider(key: DSPKey.stereoLevel, unit: "%", multiplier: 2))
         ]),
         DSPEffect(id: DSPKey.eightD, key: DSPKey.eightD, title: "8D audio", subtitle: "Move the stereo image around your head", symbol: "arrow.triangle.2.circlepath", tint: Color(red: 0.94, green: 0.28, blue: 0.61), controls: [
             DSPControl(title: "Rotation speed", kind: .slider(key: DSPKey.eightDSpeed, unit: " Hz", multiplier: 1)),
@@ -187,6 +188,7 @@ private struct AudioEffectsRootView: View {
         }
         .background(Color(uiColor: SGPageBackground()).ignoresSafeArea())
                 .onAppear {
+            expanded.insert("output")
             for effect in dspEffects() where effect.key.map({ SGDSPSwitch($0) }) == true {
                 expanded.insert(effect.id)
             }
@@ -198,7 +200,7 @@ private struct AudioEffectsRootView: View {
         .alert("Reset all effects?", isPresented: $showResetConfirmation) {
             Button("Reset", role: .destructive) {
                 SGDSPResetAll()
-                expanded.removeAll()
+                expanded = ["output"]
                 masterOn = SGDSPSwitch(DSPKey.master)
                 refresh()
             }
@@ -386,6 +388,19 @@ private struct EffectCard: View {
                             Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1).padding(.leading, 14)
                         }
                     }
+                    if let key = effect.key,
+                       [DSPKey.graphicEQ, DSPKey.convolver, DSPKey.ddc, DSPKey.liveprog].contains(key),
+                       let error = SGDSPError(key), !error.isEmpty {
+                        HStack(alignment: .top, spacing: 7) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                            Text("Not applied · \(error)")
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color(uiColor: SGRed()))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 9)
+                    }
                 }
                 .padding(.horizontal, 13)
                 .padding(.vertical, 8)
@@ -451,7 +466,7 @@ private struct DSPControlView: View {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(control.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.primary)
-                        Text(detail).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                        Text(pageDetail(destination, fallback: detail)).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(tint)
@@ -467,6 +482,22 @@ private struct DSPControlView: View {
         let shown = value * multiplier
         let decimals = abs(shown.rounded() - shown) < 0.001 ? 0 : 1
         return String(format: "%.*f%@", decimals, shown, unit)
+    }
+}
+
+
+private func pageDetail(_ destination: DSPDestination, fallback: String) -> String {
+    switch destination {
+    case .graphicEQ:
+        let source = SGDSPString("spotifyglass.dsp.geq.nodes") ?? ""
+        let count = source.components(separatedBy: ";").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
+        return count > 1 ? "\(count) response points" : fallback
+    case .impulseResponse:
+        return SGDSPChosenFile(SGDSPFileKind(rawValue: 0)!) ?? fallback
+    case .ddc:
+        return SGDSPChosenFile(SGDSPFileKind(rawValue: 1)!) ?? fallback
+    case .liveprog:
+        return SGDSPChosenFile(SGDSPFileKind(rawValue: 2)!) ?? fallback
     }
 }
 
