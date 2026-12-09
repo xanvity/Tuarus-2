@@ -24,6 +24,7 @@ static UIColor *SGCBColor(uint32_t rgb) {
 }
 UIColor *SGCustomBackgroundAccent(void) {
     if (!SGFlag(SGCustomBackgroundMatchColorsKey, YES)) return nil;
+    if (SGCBTheme() == 0 && !SGCustomBackgroundIsEnabled()) return nil;
     static const uint32_t colors[] = {0x1ED760, 0x9B7BFF, 0xE7B85C, 0xFF9A62, 0x38D8F2};
     return SGCBColor(colors[SGCBTheme()]);
 }
@@ -179,8 +180,8 @@ UIViewController *SGCustomBackgroundSettingsPage(void) {
         }
     });
     current.info = @"Tap this row to remove the currently imported video.";
-    SGModRow *quality = SGStatRow(@"Video playback", ^NSString *{ return @"Source quality · display optimized"; });
-    quality.info = @"4K files can be imported. iPhone playback is rendered at the device's display resolution to reduce unnecessary decoding and battery use.";
+    SGModRow *quality = SGStatRow(@"Video playback", ^NSString *{ return @"4K source supported"; });
+    quality.info = @"4K source videos can be imported. Actual playback resolution and frame rate depend on the source codec and device capabilities.";
     SGModSection *section = SGNotedSection(nil, @[theme, match, import, current, quality],
         @"Videos are muted and looped. Playback pauses in the background, Low Power Mode and Reduce Motion. Built-in 4K theme packs will be added separately.");
     return [[SGModPage alloc] initWithTitle:@"Custom Backgrounds" intro:@"Give Spotify a moving visual theme." sections:@[section] footer:nil];

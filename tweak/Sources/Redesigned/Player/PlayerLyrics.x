@@ -826,6 +826,7 @@ static void replace(void) {
   %orig;
   UIView *host = ((UIViewController *)self).viewIfLoaded;
   if (!host || host.bounds.size.height < kLivingHeight) return;
+  SGCustomBackgroundApplyToView(host);
   sg_player = (UIViewController *)self;
   if (sg_host != host) {
     sg_host = host;
