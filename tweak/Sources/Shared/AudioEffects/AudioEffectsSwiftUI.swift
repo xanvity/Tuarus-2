@@ -187,7 +187,8 @@ private struct AudioEffectsRootView: View {
             .padding(.bottom, 34)
         }
         .background(Color(uiColor: SGPageBackground()).ignoresSafeArea())
-                .onAppear {
+        .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 76) }
+        .onAppear {
             expanded.insert("output")
             for effect in dspEffects() where effect.key.map({ SGDSPSwitch($0) }) == true {
                 expanded.insert(effect.id)
