@@ -1,3 +1,4 @@
+#import "spotifyglass-Swift.h"
 #import "Core/SGCore.h"
 #import "Core/SGUIMode.h"
 #import "Settings/SGModPage.h"
@@ -85,7 +86,8 @@ UIViewController *SGAppearanceSettingsPage(void) {
     [rows addObjectsFromArray:SGAppFontRows()];
 
     SGModSection *section = SGNotedSection(nil, rows, @"Appearance controls are separate from Taurus theme presets.");
-    return [[SGModPage alloc] initWithTitle:@"Appearance" intro:nil sections:@[section] footer:nil];
+    return [SGAppearanceSettingsSwiftUIFactory makePageWithSections:@[section]
+        owner:SGTopController() title:@"Appearance" intro:nil footer:nil];
 }
 
 UIViewController *SGNavbarPage(void) {
