@@ -22,6 +22,12 @@ public final class SGAppearanceSettingsSwiftUIFactory: NSObject {
     }
 }
 
+private struct SGAppearanceSectionDisplay: Identifiable {
+    let id: Int
+    let section: SGModSection
+    let rows: [SGModRow]
+}
+
 private struct SGAppearanceRoot: View {
     let sections: [SGModSection]
     let owner: UIViewController
@@ -38,10 +44,10 @@ private struct SGAppearanceRoot: View {
     private var background: Color { Color(uiColor: SGPageBackground()) }
     private var card: Color { Color(uiColor: SGCardBackground()) }
 
-    private var visibleSections: [(id: Int, section: SGModSection, rows: [SGModRow])] {
+    private var visibleSections: [SGAppearanceSectionDisplay] {
         sections.enumerated().compactMap { index, section in
             let rows = (section.rows ?? []).filter { $0.visible == nil || $0.visible?() == true }
-            return rows.isEmpty ? nil : (index, section, rows)
+            return rows.isEmpty ? nil : SGAppearanceSectionDisplay(id: index, section: section, rows: rows)
         }
     }
 
@@ -54,7 +60,7 @@ private struct SGAppearanceRoot: View {
                     Color.clear.frame(height: 4)
                 }
 
-                ForEach(visibleSections, id: \.id) { item in
+                ForEach(visibleSections) { item in
                     VStack(alignment: .leading, spacing: 8) {
                         if let heading = item.section.title, !heading.isEmpty {
                             Text(heading.uppercased())
