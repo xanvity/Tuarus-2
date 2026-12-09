@@ -224,8 +224,8 @@ private struct SGTaurusSettingsRoot: View {
                         }.padding(.leading, 2)
                     }
                 } else {
-                    if let value = row.value, !value().isEmpty {
-                        Text(value()).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                    if let value = row.value?(), !value.isEmpty {
+                        Text(value).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     if row.page != nil || row.action != nil {
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
@@ -280,8 +280,8 @@ private struct SGTaurusSettingsRoot: View {
     }
 
     private func activate(_ row: SGModRow) {
-        if let page = row.page {
-            owner.navigationController?.pushViewController(page(), animated: true)
+        if let page = row.page?() {
+            owner.navigationController?.pushViewController(page, animated: true)
             return
         }
         row.action?()
