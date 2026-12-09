@@ -152,58 +152,81 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
     }
 
     if ([_styleName isEqualToString:@"Bars Shader"]) {
-        int bars = 16;
-        CGFloat gap = 4.0;
-        CGFloat barW = MAX(4.0, (b.size.width - gap * (bars + 1)) / bars);
+        const int bars = 24;
+        CGFloat gap = 3.0;
+        CGFloat barW = MAX(2.5, (b.size.width - gap * (bars + 1)) / bars);
+        CGContextSetShadowWithColor(ctx, CGSizeZero, 7.0, [UIColor colorWithRed:r green:g blue:bl alpha:0.48].CGColor);
         for (int i = 0; i < bars; i++) {
-            CGFloat h = MAX(10.0, (b.size.height * 0.72) * _levels[i]);
+            CGFloat sample = _levels[(i * 16) / bars];
+            CGFloat h = MAX(7.0, (b.size.height * 0.70) * sample);
             CGFloat x = gap + i * (barW + gap);
             CGFloat y = b.size.height - h - 8.0;
             UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(x, y, barW, h) cornerRadius:barW * 0.5];
-            CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:r green:g blue:bl alpha:0.78].CGColor);
+            CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:r green:g blue:bl alpha:0.82].CGColor);
             CGContextAddPath(ctx, pill.CGPath);
             CGContextFillPath(ctx);
         }
+        CGContextSetShadowWithColor(ctx, CGSizeZero, 0, NULL);
     } else if ([_styleName isEqualToString:@"Halo Shader"]) {
         CGPoint center = CGPointMake(CGRectGetMidX(b), CGRectGetMidY(b));
-        CGFloat baseRadius = MIN(b.size.width, b.size.height) * 0.20;
+        CGFloat baseRadius = MIN(b.size.width, b.size.height) * 0.19;
+        CGContextSaveGState(ctx);
+        CGContextTranslateCTM(ctx, center.x, center.y);
+        CGContextRotateCTM(ctx, _phase * 0.12);
         for (int ring = 0; ring < 3; ring++) {
-            CGFloat pulse = _levels[(ring * 4) % 16] * 16.0;
+            CGFloat pulse = _levels[(ring * 5) % 16] * 18.0;
             CGFloat rad = baseRadius + ring * 15.0 + pulse;
-            CGRect circleRect = CGRectMake(center.x - rad, center.y - rad, rad * 2.0, rad * 2.0);
+            CGRect circleRect = CGRectMake(-rad, -rad, rad * 2.0, rad * 2.0);
             CGContextSetStrokeColorWithColor(ctx, [UIColor colorWithRed:r green:g blue:bl alpha:0.78 - ring * 0.18].CGColor);
             CGContextSetLineWidth(ctx, 3.2 - ring * 0.6);
+            CGContextSetShadowWithColor(ctx, CGSizeZero, 8.0, [UIColor colorWithRed:r green:g blue:bl alpha:0.45].CGColor);
             CGContextStrokeEllipseInRect(ctx, circleRect);
         }
+        CGContextRestoreGState(ctx);
+        CGContextSetShadowWithColor(ctx, CGSizeZero, 0, NULL);
     } else if ([_styleName isEqualToString:@"Spectrum Wave"]) {
-        CGContextBeginPath(ctx);
         CGFloat baseY = b.size.height * 0.72;
-        CGContextMoveToPoint(ctx, 0, b.size.height);
-        for (int i = 0; i <= 15; i++) {
-            CGFloat x = (b.size.width / 15.0) * i;
-            CGFloat y = baseY - (_levels[i] * b.size.height * 0.42);
-            CGContextAddLineToPoint(ctx, x, y);
+        CGPoint points[16];
+        for (int i = 0; i < 16; i++) {
+            points[i] = CGPointMake((b.size.width / 15.0) * i, baseY - (_levels[i] * b.size.height * 0.42));
         }
-        CGContextAddLineToPoint(ctx, b.size.width, b.size.height);
-        CGContextClosePath(ctx);
+        CGMutablePathRef wave = CGPathCreateMutable();
+        CGPathMoveToPoint(wave, NULL, 0, b.size.height);
+        CGPathAddLineToPoint(wave, NULL, points[0].x, points[0].y);
+        for (int i = 0; i < 15; i++) {
+            CGPoint mid = CGPointMake((points[i].x + points[i + 1].x) * 0.5, (points[i].y + points[i + 1].y) * 0.5);
+            CGPathAddQuadCurveToPoint(wave, NULL, points[i].x, points[i].y, mid.x, mid.y);
+        }
+        CGPathAddLineToPoint(wave, NULL, points[15].x, points[15].y);
+        CGPathAddLineToPoint(wave, NULL, b.size.width, b.size.height);
+        CGPathCloseSubpath(wave);
+        CGContextAddPath(ctx, wave);
         CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:r green:g blue:bl alpha:0.55].CGColor);
+        CGContextSetShadowWithColor(ctx, CGSizeZero, 9.0, [UIColor colorWithRed:r green:g blue:bl alpha:0.32].CGColor);
         CGContextFillPath(ctx);
+        CGPathRelease(wave);
+        CGContextSetShadowWithColor(ctx, CGSizeZero, 0, NULL);
     } else {
-        CGContextBeginPath(ctx);
         CGFloat midY = b.size.height * 0.76;
-        CGContextMoveToPoint(ctx, 0, b.size.height);
-        int steps = 28;
+        CGMutablePathRef wave = CGPathCreateMutable();
+        CGPathMoveToPoint(wave, NULL, 0, b.size.height);
+        CGPathAddLineToPoint(wave, NULL, 0, midY);
+        const int steps = 40;
         for (int i = 0; i <= steps; i++) {
             CGFloat frac = (CGFloat)i / (CGFloat)steps;
             CGFloat x = frac * b.size.width;
-            CGFloat amp = _levels[i % 16] * 26.0;
-            CGFloat y = midY - amp * sin(frac * M_PI * 2.0 + _phase);
-            CGContextAddLineToPoint(ctx, x, y);
+            CGFloat amp = _levels[(i * 16) / (steps + 1)] * 28.0;
+            CGFloat y = midY - amp * (0.72 * sin(frac * M_PI * 2.0 + _phase) + 0.28 * sin(frac * M_PI * 4.0 - _phase * 0.63));
+            CGPathAddLineToPoint(wave, NULL, x, y);
         }
-        CGContextAddLineToPoint(ctx, b.size.width, b.size.height);
-        CGContextClosePath(ctx);
+        CGPathAddLineToPoint(wave, NULL, b.size.width, b.size.height);
+        CGPathCloseSubpath(wave);
+        CGContextAddPath(ctx, wave);
         CGContextSetFillColorWithColor(ctx, [UIColor colorWithRed:r green:g blue:bl alpha:0.58].CGColor);
+        CGContextSetShadowWithColor(ctx, CGSizeZero, 10.0, [UIColor colorWithRed:r green:g blue:bl alpha:0.34].CGColor);
         CGContextFillPath(ctx);
+        CGPathRelease(wave);
+        CGContextSetShadowWithColor(ctx, CGSizeZero, 0, NULL);
     }
 }
 @end
@@ -312,6 +335,7 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
 
 @interface SGTaurusVisDriver : NSObject
 + (instancetype)shared;
+- (void)resume;
 - (void)tick:(CADisplayLink *)link;
 @end
 
@@ -332,25 +356,52 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
     _link.preferredFrameRateRange = CAFrameRateRangeMake(24, 30, 30);
     [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sg_pause)
+        name:UIApplicationWillResignActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(resume)
+        name:UIApplicationDidBecomeActiveNotification object:nil];
     return self;
 }
 
+- (void)sg_pause {
+    _link.paused = YES;
+    _last = 0;
+}
+
+- (void)resume {
+    if (!_link) {
+        _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick:)];
+        _link.preferredFrameRateRange = CAFrameRateRangeMake(24, 30, 30);
+        [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    }
+    _link.paused = NO;
+    _last = 0;
+}
+
 - (void)tick:(CADisplayLink *)link {
-    CFTimeInterval dt = _last > 0 ? MIN(link.timestamp - _last, 0.1) : (1.0 / 30.0);
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    CFTimeInterval dt = _last > 0 ? MIN(MAX(link.timestamp - _last, 0), 1.0 / 20.0) : (1.0 / 30.0);
     _last = link.timestamp;
+    if (!sg_activeVisLayers) return;
     for (SGTaurusVisualizerLayer *layer in sg_activeVisLayers.allObjects) {
-        if (layer.superlayer) {
+        if (layer.superlayer && !layer.hidden && layer.opacity > 0.001) {
             [layer stepFrame:dt];
-        } else {
+        } else if (!layer.superlayer) {
             [sg_activeVisLayers removeObject:layer];
         }
     }
+}
+
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+    [_link invalidate];
 }
 @end
 
 static void sg_attachVisualizerToView(UIView *view) {
     if (!view || view.bounds.size.width < 120 || view.bounds.size.height < 60) return;
-    [SGTaurusVisDriver shared];
+    SGTaurusVisDriver *driver = [SGTaurusVisDriver shared];
+    [driver resume];
     if (!sg_activeVisLayers) {
         sg_activeVisLayers = [NSHashTable weakObjectsHashTable];
     }
@@ -537,6 +588,8 @@ static void sg_attachVisualizerToView(UIView *view) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    if (_masthead) sg_attachVisualizerToView(_masthead);
+    [[SGTaurusVisDriver shared] resume];
     _masthead.backgroundColor = SGPageBackground();
     _mastheadEyebrow.textColor = SGGreen();
     _mastheadEyebrow.attributedText = [[NSAttributedString alloc] initWithString:_mastheadEyebrow.text
