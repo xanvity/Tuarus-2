@@ -51,6 +51,12 @@ private struct SGTaurusToggleStyle: ToggleStyle {
     }
 }
 
+private struct SGTaurusSectionDisplay: Identifiable {
+    let id: Int
+    let section: SGModSection
+    let rows: [SGModRow]
+}
+
 private struct SGTaurusSettingsRoot: View {
     let sections: [SGModSection]
     let owner: UIViewController
@@ -66,7 +72,7 @@ private struct SGTaurusSettingsRoot: View {
     private var background: Color { Color(uiColor: SGPageBackground()) }
     private var card: Color { Color(uiColor: SGCardBackground()) }
 
-    private var visibleSections: [(Int, SGModSection, [SGModRow])] {
+    private var visibleSections: [SGTaurusSectionDisplay] {
         sections.enumerated().compactMap { index, section in
             let rows = (section.rows ?? []).filter { row in
                 let visible = row.visible == nil || row.visible?() == true
@@ -74,7 +80,7 @@ private struct SGTaurusSettingsRoot: View {
                     (row.subtitle ?? "").localizedCaseInsensitiveContains(search)
                 return visible && matches
             }
-            return rows.isEmpty ? nil : (index, section, rows)
+            return rows.isEmpty ? nil : SGTaurusSectionDisplay(id: index, section: section, rows: rows)
         }
     }
 
@@ -102,9 +108,9 @@ private struct SGTaurusSettingsRoot: View {
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.07), lineWidth: 1))
                 .padding(.horizontal, 16)
 
-                ForEach(visibleSections, id: \.0) { item in
-                    let section = item.1
-                    let rows = item.2
+                ForEach(visibleSections) { item in
+                    let section = item.section
+                    let rows = item.rows
                     VStack(alignment: .leading, spacing: 9) {
                         if let title = section.title, !title.isEmpty {
                             Text(title.uppercased())
@@ -135,9 +141,16 @@ private struct SGTaurusSettingsRoot: View {
                     .padding(.top, 2).padding(.bottom, 32)
             }
         }
+        .accessibilityIdentifier("taurus.settings.\(revision)")
         .background(background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 76) }
         .preferredColorScheme(.dark)
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                revision += 1
+            }
+        }
         .alert(alertTitle, isPresented: $showingAlert) {
             Button("OK", role: .cancel) {}
             if alertTitle.contains("unstable") {
@@ -148,6 +161,8 @@ private struct SGTaurusSettingsRoot: View {
 
     @ViewBuilder private func settingsRow(_ row: SGModRow) -> some View {
         if row.number != nil {
+            let waitKey = row.waitsOn ?? ""
+            let waiting = !waitKey.isEmpty && !SGFlag(waitKey, false)
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(row.title ?? "").font(.system(size: 14, weight: .medium))
@@ -170,6 +185,8 @@ private struct SGTaurusSettingsRoot: View {
                 .tint(accent)
             }
             .padding(.horizontal, 15).padding(.vertical, 13)
+            .opacity(waiting ? 0.38 : 1)
+            .disabled(waiting)
         } else {
             let waitKey = row.waitsOn ?? ""
             let waiting = !waitKey.isEmpty && !SGFlag(waitKey, false)
@@ -219,7 +236,12 @@ private struct SGTaurusSettingsRoot: View {
             .opacity(waiting ? 0.38 : 1)
             .contentShape(Rectangle())
             .onTapGesture {
-                guard !waiting, row.key == nil else { return }
+                guard !waiting else { return }
+                if let key = row.key, isLocked(row, key: key) {
+                    presentAlert("Overridden by another setting", "Another switch is forcing this flag, so this row cannot change it.")
+                    return
+                }
+                guard row.key == nil else { return }
                 activate(row)
             }
         }
