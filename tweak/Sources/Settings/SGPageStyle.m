@@ -137,16 +137,8 @@ UIColor *SGCardBackground(void) {
 }
 
 UIImage *SGTileImage(NSString *symbol) {
-    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightMedium];
-    UIImage *glyph = [[UIImage systemImageNamed:symbol withConfiguration:config] imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
-    CGRect box = CGRectMake(0, 0, 28, 28);
-    UIImage *tile = [[[UIGraphicsImageRenderer alloc] initWithSize:box.size] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-        [[UIColor colorWithWhite:1 alpha:0.12] setFill];
-        [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:7] fill];
-        CGSize size = glyph.size;
-        [glyph drawInRect:CGRectMake((box.size.width - size.width) / 2, (box.size.height - size.height) / 2, size.width, size.height)];
-    }];
-    return [tile imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
+    return [UIImage systemImageNamed:symbol withConfiguration:config];
 }
 
 // Keep the shared page cells deliberately native: no per-row glow, gradient or glass overlay.
