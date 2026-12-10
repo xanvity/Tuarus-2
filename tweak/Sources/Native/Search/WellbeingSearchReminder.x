@@ -30,7 +30,7 @@ static NSString *SGNormalizedSearchText(NSString *text) {
     NSString *value = [[text ?: @"" lowercaseString]
         stringByFoldingWithOptions:(NSDiacriticInsensitiveSearch | NSWidthInsensitiveSearch)
         locale:[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]];
-    value = [value stringByReplacingOccurrencesOfString:@"’" withString:@"'"];
+    value = [value stringByReplacingOccurrencesOfString:@"â" withString:@"'"];
     return [value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 }
 
@@ -48,18 +48,36 @@ static BOOL SGContainsWellbeingPhrase(NSString *query) {
 // The field must belong to Spotify's full-screen Search controller. This excludes
 // the Library tab and Taurus settings even if they contain their own search fields.
 static BOOL SGIsSpotifySearchField(UITextField *field) {
+    if (!field || !field.window) return NO;
+
+    // Prefer the owning controller when Spotify exposes a recognizable Search controller.
     UIResponder *responder = field;
-    BOOL foundSearchController = NO;
     for (NSUInteger depth = 0; responder && depth < 40; depth++, responder = responder.nextResponder) {
         if (![responder isKindOfClass:UIViewController.class]) continue;
         NSString *className = NSStringFromClass(responder.class);
         if ([className rangeOfString:@"Library" options:NSCaseInsensitiveSearch].location != NSNotFound) return NO;
-        if ([className rangeOfString:@"Search" options:NSCaseInsensitiveSearch].location != NSNotFound) {
-            foundSearchController = YES;
-            break;
-        }
+        if ([className rangeOfString:@"Search" options:NSCaseInsensitiveSearch].location != NSNotFound) return YES;
     }
-    return foundSearchController && field.window != nil;
+
+    // Spotify has used different controller wrappers across app versions. Fall back to
+    // the actual field/view hierarchy instead of silently rejecting an otherwise valid
+    // full-screen Search field because its controller class was renamed.
+    UIView *view = field;
+    for (NSUInteger depth = 0; view && depth < 30; depth++, view = view.superview) {
+        NSString *className = NSStringFromClass(view.class);
+        if ([className rangeOfString:@"Library" options:NSCaseInsensitiveSearch].location != NSNotFound) return NO;
+        if ([className rangeOfString:@"Search" options:NSCaseInsensitiveSearch].location != NSNotFound) return YES;
+    }
+
+    NSArray<NSString *> *accessibilityHints = @[
+        field.placeholder ?: @"",
+        field.accessibilityLabel ?: @"",
+        field.accessibilityIdentifier ?: @""
+    ];
+    for (NSString *hint in accessibilityHints) {
+        if ([hint rangeOfString:@"search" options:NSCaseInsensitiveSearch].location != NSNotFound) return YES;
+    }
+    return NO;
 }
 
 static UIViewController *SGVisiblePresenter(UITextField *field) {
@@ -94,7 +112,7 @@ static void SGShowWellbeingReminder(UITextField *field, NSString *query) {
 
     UIAlertController *alert = [UIAlertController
         alertControllerWithTitle:@"A reminder, just in case"
-        message:@"If you’re ever feeling down, just know people care about you. They might not always show it, but they really do.\n\nYou don’t have to handle a hard moment on your own. If you can, reach out to someone you trust.\n\nIn the U.S., call or text 988 any time to reach the Suicide & Crisis Lifeline."
+        message:@"If youâre ever feeling down, just know people care about you. They might not always show it, but they really do.\n\nYou donât have to handle a hard moment on your own. If you can, reach out to someone you trust.\n\nIn the U.S., call or text 988 any time to reach the Suicide & Crisis Lifeline."
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"I'm okay" style:UIAlertActionStyleDefault handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Call 988" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
