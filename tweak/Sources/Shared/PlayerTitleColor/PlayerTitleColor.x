@@ -14,6 +14,7 @@ static char kSGTitleEffectModeKey;
 static __weak UIViewController *sg_playerInfoUnit;
 static __weak UILabel *sg_playerTitleLabel;
 static __weak UILabel *sg_nowPlayingBarTitleLabel;
+static __weak UIView *sg_nowPlayingBarTitleHost;
 static BOOL sg_settingTitleColor = NO;
 
 static UIColor *sgSelectedTitleColor(void) {
@@ -269,6 +270,16 @@ void SGTrackNowPlayingBarTitleLabel(UILabel *label) {
     sgApplyTitleStyle(label);
 }
 
+void SGSetNowPlayingBarTitleHost(UIView *host) {
+    if (sg_nowPlayingBarTitleHost == host) return;
+    UILabel *tracked = sg_nowPlayingBarTitleLabel;
+    if (tracked && !sgViewIsInside(tracked, host)) {
+        sgResetTitleLabel(tracked);
+        sg_nowPlayingBarTitleLabel = nil;
+    }
+    sg_nowPlayingBarTitleHost = host;
+}
+
 static void sgRefreshPlayerTitleColor(void) {
     if (!NSThread.isMainThread) {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -338,6 +349,21 @@ static void sgRefreshPlayerTitleColor(void) {
         UILabel *current = sgFindCurrentTitleLabel(host);
         isCurrentTitle = (current == (UILabel *)self);
         if (isCurrentTitle) sg_playerTitleLabel = (UILabel *)self;
+    }
+
+    // Spotify can replace the native Now Playing card's title label during the
+    // dock/undock animation. Resolve it inside the explicitly registered card
+    // host before Spotify's native white can overwrite the Taurus effect.
+    UIView *barHost = sg_nowPlayingBarTitleHost;
+    if (!isCurrentTitle && barHost && sgViewIsInside(self, barHost)) {
+        UILabel *current = sgFindCurrentTitleLabel(barHost);
+        isCurrentTitle = (current == (UILabel *)self);
+        if (isCurrentTitle) {
+            if (sg_nowPlayingBarTitleLabel != (UILabel *)self) {
+                sgResetTitleLabel(sg_nowPlayingBarTitleLabel);
+                sg_nowPlayingBarTitleLabel = (UILabel *)self;
+            }
+        }
     }
 
     if (!isCurrentTitle) {
