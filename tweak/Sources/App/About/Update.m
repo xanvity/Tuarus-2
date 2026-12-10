@@ -191,7 +191,6 @@ void SGCheckForUpdate(void) {
     eyebrow.text = @"TAURUS 2  /  RELEASES";
     eyebrow.font = [UIFont systemFontOfSize:10 weight:UIFontWeightBold];
     eyebrow.textColor = [UIColor colorWithRed:0.28 green:0.86 blue:0.49 alpha:1];
-    eyebrow.characterSpacing = 1.15;
     [surface addSubview:eyebrow];
 
     _versionLabel = [[UILabel alloc] initWithFrame:CGRectMake(18, 42, width - 68, 38)];
@@ -219,20 +218,18 @@ void SGCheckForUpdate(void) {
     [super viewDidLayoutSubviews];
     CGFloat width = self.tableView.bounds.size.width;
     if (fabs(_hero.bounds.size.width - width) > 1) {
-        CGRect frame = _hero.frame;
-        frame.size.width = width;
-        _hero.frame = frame;
-        for (UIView *subview in _hero.subviews) {
-            CGRect f = subview.frame;
-            if (subview == _timelineLayer.delegate) continue;
-            f.size.width = width - 32;
-            subview.frame = f;
+        _hero.frame = CGRectMake(0, 0, width, 184);
+        UIView *surface = _hero.subviews.firstObject;
+        surface.frame = CGRectMake(16, 12, width - 32, 156);
+        for (NSUInteger index = 0; index < surface.subviews.count; index++) {
+            UIView *subview = surface.subviews[index];
+            CGRect frame = subview.frame;
+            frame.size.width = width - (index == 2 ? 70 : 68);
+            subview.frame = frame;
         }
         _timelineLayer.frame = CGRectMake(18, 139, width - 68, 2);
         _timelineLayer.path = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, width - 68, 2) cornerRadius:1].CGPath;
     }
-    CGSize fitting = [_hero systemLayoutSizeFittingSize:CGSizeMake(width, UIViewNoIntrinsicMetric)];
-    (void)fitting;
 }
 
 - (void)viewDidAppear:(BOOL)animated {
