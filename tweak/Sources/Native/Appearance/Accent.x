@@ -122,6 +122,44 @@ static CGColorRef accentCGColorForAssignment(CGColorRef color, BOOL home) {
     return CGColorCreateGenericRGB(r, g, b, components[3]);
 }
 
+
+static void accentExistingLayerTree(CALayer *layer) {
+    if (!layer || isHomeLayer(layer)) return;
+    CGColorRef changed = accentCGColorForAssignment(layer.backgroundColor, NO);
+    if (changed) { layer.backgroundColor = changed; CGColorRelease(changed); }
+    if ([layer isKindOfClass:CAShapeLayer.class]) {
+        CAShapeLayer *shape = (CAShapeLayer *)layer;
+        changed = accentCGColorForAssignment(shape.fillColor, NO);
+        if (changed) { shape.fillColor = changed; CGColorRelease(changed); }
+        changed = accentCGColorForAssignment(shape.strokeColor, NO);
+        if (changed) { shape.strokeColor = changed; CGColorRelease(changed); }
+    }
+    if ([layer isKindOfClass:CAGradientLayer.class]) {
+        CAGradientLayer *gradient = (CAGradientLayer *)layer;
+        NSMutableArray *mapped = nil;
+        for (NSUInteger i = 0; i < gradient.colors.count; i++) {
+            CGColorRef color = accentCGColorForAssignment((__bridge CGColorRef)gradient.colors[i], NO);
+            if (!color) continue;
+            if (!mapped) mapped = [gradient.colors mutableCopy];
+            mapped[i] = (__bridge id)color;
+            CGColorRelease(color);
+        }
+        if (mapped) gradient.colors = mapped;
+    }
+    for (CALayer *child in layer.sublayers) accentExistingLayerTree(child);
+}
+
+static void accentExistingView(UIView *view) {
+    if (!view || isHomeView(view)) return;
+    if ([view isKindOfClass:UILabel.class]) {
+        UILabel *label = (UILabel *)view;
+        label.textColor = accentColorForAssignment(label.textColor, NO);
+    }
+    view.tintColor = accentColorForAssignment(view.tintColor, NO);
+    view.backgroundColor = accentColorForAssignment(view.backgroundColor, NO);
+    accentExistingLayerTree(view.layer);
+}
+
 %hook UILabel
 - (void)setTextColor:(UIColor *)color {
     %orig(accentColorForAssignment(color, isHomeView((UIView *)self)));
@@ -129,6 +167,10 @@ static CGColorRef accentCGColorForAssignment(CGColorRef color, BOOL home) {
 %end
 
 %hook UIView
+- (void)didMoveToWindow {
+    %orig;
+    accentExistingView(self);
+}
 - (void)setTintColor:(UIColor *)color {
     %orig(accentColorForAssignment(color, isHomeView(self)));
 }
