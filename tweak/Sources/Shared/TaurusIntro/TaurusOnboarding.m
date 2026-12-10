@@ -3,6 +3,7 @@
 #import <QuartzCore/QuartzCore.h>
 
 extern void SGOpenModSettings(UIView *source);
+extern void SGChristmasGiveawayShowAfterTour(void);
 
 static NSString * const kTaurusOnboardingCompleted =
     @"com.taurus2.onboarding.completed";
@@ -545,6 +546,7 @@ static NSString * const kTaurusOnboardingCompleted =
         self.transform = CGAffineTransformMakeScale(1.025, 1.025);
     } completion:^(BOOL finished) {
         [self removeFromSuperview];
+        SGChristmasGiveawayShowAfterTour();
     }];
 }
 
