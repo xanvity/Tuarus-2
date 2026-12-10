@@ -573,3 +573,60 @@ static NSString * const kTaurusOnboardingCompleted =
 }
 
 @end
+
+#pragma mark - First-launch presentation
+
+static BOOL sgTaurusOnboardingPresentedThisRun = NO;
+
+static UIWindow *SGTaurusOnboardingLaunchWindow(void) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (window.isKeyWindow && !window.hidden && window.alpha > 0.01) return window;
+        }
+    }
+    return nil;
+}
+
+static void SGTaurusOnboardingAttemptLaunchPresentation(void) {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ SGTaurusOnboardingAttemptLaunchPresentation(); });
+        return;
+    }
+    if (sgTaurusOnboardingPresentedThisRun ||
+        [NSUserDefaults.standardUserDefaults boolForKey:kTaurusOnboardingCompleted]) return;
+
+    UIWindow *window = SGTaurusOnboardingLaunchWindow();
+    if (!window || !window.rootViewController || window.bounds.size.width < 100 || window.bounds.size.height < 100) return;
+
+    sgTaurusOnboardingPresentedThisRun = YES;
+    [TaurusOnboarding showIfNeededInWindow:window];
+}
+
+static void SGTaurusOnboardingScheduleLaunchPresentation(void) {
+    NSArray<NSNumber *> *delays = @[@1.0, @2.5, @4.5];
+    for (NSNumber *delayNumber in delays) {
+        NSTimeInterval delay = delayNumber.doubleValue;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            SGTaurusOnboardingAttemptLaunchPresentation();
+        });
+    }
+}
+
+__attribute__((constructor))
+static void SGTaurusOnboardingInstallLaunchPresentation(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                          object:nil
+                                                           queue:NSOperationQueue.mainQueue
+                                                      usingBlock:^(__unused NSNotification *note) {
+            SGTaurusOnboardingScheduleLaunchPresentation();
+        }];
+
+        if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+            SGTaurusOnboardingScheduleLaunchPresentation();
+        }
+    });
+}
+
