@@ -21,6 +21,7 @@ static NSString *SGNOVACurrentStatus = @"Waiting to set up";
 static double SGNOVACurrentProgress = 0.0;
 static BOOL SGNOVADownloadRunning = NO;
 static BOOL SGNOVAModelLoadRunning = NO;
+static BOOL SGNOVAModelDeleteRequested = NO;
 static dispatch_queue_t SGNOVAManagerQueue;
 static dispatch_once_t SGNOVAManagerQueueOnce;
 
@@ -38,6 +39,7 @@ static NSString *SGNOVAModelStatusText(void);
 
 @interface SGNOVAModelDownloader : NSObject <NSURLSessionDownloadDelegate>
 @property (nonatomic, strong) NSURLSession *session;
+@property (nonatomic, strong) NSURLSessionDownloadTask *downloadTask;
 @end
 
 static NSString *SGNOVAModelPath(void) {
@@ -79,6 +81,14 @@ static void SGNOVALoadModel(NSString *path) {
             BOOL loaded = SGNOVAEngineLoadModelAtPath(path.fileSystemRepresentation);
             dispatch_async(SGNOVAManagerQueueGet(), ^{
                 SGNOVAModelLoadRunning = NO;
+                if (SGNOVAModelDeleteRequested) {
+                    SGNOVAEngineUnloadModel();
+                    NSError *deleteError = nil;
+                    [NSFileManager.defaultManager removeItemAtPath:SGNOVAModelPath() error:&deleteError];
+                    SGNOVAModelDeleteRequested = NO;
+                    SGNOVASetStatus(deleteError ? @"Could not delete AI model" : @"AI model deleted · storage freed", 0.0);
+                    return;
+                }
                 SGNOVASetStatus(loaded ? @"AI model ready" : @"Model load failed — retrying setup", loaded ? 1.0 : 0.0);
             });
         });
@@ -93,26 +103,45 @@ static void SGNOVALoadModel(NSString *path) {
     SGNOVASetStatus([NSString stringWithFormat:@"Downloading AI model · %.0f%%", progress * 100.0], progress);
 }
 - (void)URLSession:(NSURLSession *)session downloadTask:(NSURLSessionDownloadTask *)downloadTask didFinishDownloadingToURL:(NSURL *)location {
-    NSHTTPURLResponse *response = (NSHTTPURLResponse *)downloadTask.response;
-    if (![response isKindOfClass:NSHTTPURLResponse.class] || response.statusCode != 200) {
-        SGNOVASetStatus(@"Download failed — tap to retry", 0.0);
-        return;
-    }
-    NSString *destination = SGNOVAModelPath();
-    [NSFileManager.defaultManager removeItemAtPath:destination error:nil];
-    NSError *moveError = nil;
-    [NSFileManager.defaultManager moveItemAtURL:location toURL:[NSURL fileURLWithPath:destination] error:&moveError];
-    if (moveError || !SGNOVAModelFileIsValid(destination)) {
+    dispatch_async(SGNOVAManagerQueueGet(), ^{
+        if (SGNOVAModelDeleteRequested) {
+            [NSFileManager.defaultManager removeItemAtURL:location error:nil];
+            return;
+        }
+        NSHTTPURLResponse *response = (NSHTTPURLResponse *)downloadTask.response;
+        if (![response isKindOfClass:NSHTTPURLResponse.class] || response.statusCode != 200) {
+            SGNOVASetStatus(@"Download failed — tap to retry", 0.0);
+            return;
+        }
+        NSString *destination = SGNOVAModelPath();
         [NSFileManager.defaultManager removeItemAtPath:destination error:nil];
-        SGNOVASetStatus(@"Downloaded model failed verification — tap to retry", 0.0);
-        return;
-    }
-    SGNOVASetStatus(@"Download complete · preparing AI", 1.0);
-    SGNOVALoadModel(destination);
+        NSError *moveError = nil;
+        [NSFileManager.defaultManager moveItemAtURL:location toURL:[NSURL fileURLWithPath:destination] error:&moveError];
+        if (moveError || !SGNOVAModelFileIsValid(destination)) {
+            [NSFileManager.defaultManager removeItemAtPath:destination error:nil];
+            SGNOVASetStatus(@"Downloaded model failed verification — tap to retry", 0.0);
+            return;
+        }
+        SGNOVASetStatus(@"Download complete · preparing AI", 1.0);
+        SGNOVALoadModel(destination);
+    });
 }
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
     dispatch_async(SGNOVAManagerQueueGet(), ^{
         SGNOVADownloadRunning = NO;
+        if (SGNOVADownloader().downloadTask.taskIdentifier == task.taskIdentifier) {
+            SGNOVADownloader().downloadTask = nil;
+        }
+        if (SGNOVAModelDeleteRequested) {
+            if (!SGNOVAModelLoadRunning) {
+                SGNOVAEngineUnloadModel();
+                NSError *deleteError = nil;
+                [NSFileManager.defaultManager removeItemAtPath:SGNOVAModelPath() error:&deleteError];
+                SGNOVAModelDeleteRequested = NO;
+                SGNOVASetStatus(deleteError ? @"Could not delete AI model" : @"AI model deleted · storage freed", 0.0);
+            }
+            return;
+        }
         if (error) SGNOVASetStatus(@"Download interrupted — retrying setup", 0.0);
     });
 }
@@ -123,6 +152,31 @@ static SGNOVAModelDownloader *SGNOVADownloader(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{ downloader = [SGNOVAModelDownloader new]; });
     return downloader;
+}
+
+void SGNOVADeleteModel(void) {
+    dispatch_async(SGNOVAManagerQueueGet(), ^{
+        SGNOVAModelDeleteRequested = YES;
+        SGNOVASetStatus(@"Deleting AI model…", 0.0);
+        if (SGNOVADownloader().downloadTask) {
+            [SGNOVADownloader().downloadTask cancel];
+            SGNOVADownloader().downloadTask = nil;
+        }
+        SGNOVADownloadRunning = NO;
+        if (SGNOVAModelLoadRunning) {
+            SGNOVASetStatus(@"Finishing model load before deletion…", 0.0);
+            return;
+        }
+        BOOL unloaded = SGNOVAEngineUnloadModel();
+        NSError *deleteError = nil;
+        [NSFileManager.defaultManager removeItemAtPath:SGNOVAModelPath() error:&deleteError];
+        SGNOVAModelDeleteRequested = NO;
+        if (!unloaded && !deleteError) {
+            SGNOVASetStatus(@"AI model deleted · storage freed", 0.0);
+        } else {
+            SGNOVASetStatus(deleteError ? @"Could not delete AI model" : @"AI model deleted · storage freed", 0.0);
+        }
+    });
 }
 
 void SGNOVAStartSetup(void) {
@@ -142,7 +196,8 @@ void SGNOVAStartSetup(void) {
         configuration.allowsCellularAccess = YES;
         configuration.waitsForConnectivity = YES;
         SGNOVADownloader().session = [NSURLSession sessionWithConfiguration:configuration delegate:SGNOVADownloader() delegateQueue:nil];
-        [[SGNOVADownloader().session downloadTaskWithURL:url] resume];
+        SGNOVADownloader().downloadTask = [SGNOVADownloader().session downloadTaskWithURL:url];
+        [SGNOVADownloader().downloadTask resume];
     });
 }
 
@@ -1222,6 +1277,25 @@ UIViewController *SGNOVAPage(void) {
     SGModRow *retry = SGActionRow(@"Set up / retry NOVA", @"Download or load the local AI model", ^{ SGNOVAStartSetup(); });
     retry.symbol = @"arrow.down.circle";
 
+    SGModRow *deleteModel = SGActionRow(@"Delete downloaded model", @"Remove NOVA's on-device model and free storage", ^{
+        UIViewController *host = SGNOVATopController();
+        if (!host || host.presentedViewController) return;
+        UIAlertController *confirm = [UIAlertController alertControllerWithTitle:@"Delete NOVA model?"
+            message:@"This removes the downloaded AI model from this iPhone and frees its storage. NOVA will need to download it again before it can chat or create playlists."
+            preferredStyle:UIAlertControllerStyleAlert];
+        [confirm addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [confirm addAction:[UIAlertAction actionWithTitle:@"Delete model" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+            SGNOVADeleteModel();
+        }]];
+        [host presentViewController:confirm animated:YES completion:nil];
+    });
+    deleteModel.symbol = @"trash";
+    deleteModel.value = ^NSString *{
+        if (SGNOVADownloadRunning) return @"Cancels download";
+        if (SGNOVAModelLoadRunning) return @"Waits for loading";
+        return @"";
+    };
+
     SGModRow *chat = SGActionRow(@"Open NOVA chat", @"Open your full-screen AI chat", ^{ SGNOVAPresentChat(); });
     chat.symbol = @"message.fill";
 
@@ -1255,7 +1329,7 @@ UIViewController *SGNOVAPage(void) {
     preview.symbol = @"play.circle";
 
     SGModSection *setup = SGNotedSection(@"NOVA",
-        @[engine, retry, chat, playlist, floating, intro, voice, personality, preview],
+        @[engine, retry, deleteModel, chat, playlist, floating, intro, voice, personality, preview],
         @"NOVA runs its language model locally on this iPhone. The first download is about 731 MB. Playlist creation uses your signed-in Spotify session and requires playlist-editing permission. Cover art is uploaded when your Spotify session allows it.");
     SGModPage *page = [[SGModPage alloc] initWithTitle:@"NOVA"
         intro:@"Your personal AI DJ. A full chat experience with a floating shortcut and playlist creation."
