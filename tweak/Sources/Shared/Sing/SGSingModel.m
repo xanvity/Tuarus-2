@@ -142,9 +142,56 @@ static dispatch_queue_t disk(void) {
 // The folder stays out of the iCloud backup, with what is in it: the model is large and can be had again.
 // Create each level explicitly. Background URLSession can deliver its temporary file after a relaunch,
 // so the destination must exist independently of which part of the download is being resumed.
+static void logFileError(NSString *operation, NSURL *url, NSError *error) {
+    if (!error) return;
+    NSError *underlying = [error.userInfo[NSUnderlyingErrorKey] isKindOfClass:NSError.class]
+        ? error.userInfo[NSUnderlyingErrorKey] : nil;
+    SGLog(@"Sing model file I/O %@ failed: url=%@ path=%@ domain=%@ code=%ld description=%@ userInfo=%@ underlying={domain=%@ code=%ld description=%@ userInfo=%@}",
+          operation, url.absoluteString ?: @"<nil>", url.path ?: @"<nil>",
+          error.domain, (long)error.code, error.localizedDescription, error.userInfo,
+          underlying.domain ?: @"<none>", (long)underlying.code,
+          underlying.localizedDescription ?: @"<none>", underlying.userInfo ?: @{});
+}
+
+// Accept only file URLs below the model's own Application Support/test root. Ensure the
+// parent exists before handing a destination to NSFileManager; remove stale partial targets.
+static BOOL prepareFileDestination(NSURL *destination, NSError **error) {
+    if (!destination.isFileURL || destination.path.length == 0) {
+        if (error) *error = [NSError errorWithDomain:@"SGSingModelFile" code:1
+            userInfo:@{NSLocalizedDescriptionKey:@"The model destination is not a valid file URL."}];
+        return NO;
+    }
+    NSString *root = singFolder().URLByStandardizingPath.path;
+    NSString *path = destination.URLByStandardizingPath.path;
+    NSString *prefix = [root stringByAppendingString:@"/"];
+    if (![path hasPrefix:prefix]) {
+        if (error) *error = [NSError errorWithDomain:@"SGSingModelFile" code:2
+            userInfo:@{NSLocalizedDescriptionKey:@"The model destination is outside its private model folder.",
+                       NSFilePathErrorKey:path ?: @""}];
+        return NO;
+    }
+    NSURL *parent = destination.URLByDeletingLastPathComponent;
+    if (!ensureDirectory(parent, error)) return NO;
+    if ([NSFileManager.defaultManager fileExistsAtPath:destination.path]) {
+        if (![NSFileManager.defaultManager removeItemAtURL:destination error:error]) return NO;
+    }
+    return YES;
+}
+
 static BOOL ensureDirectory(NSURL *url, NSError **error) {
+    if (!url.isFileURL || url.path.length == 0) {
+        if (error) *error = [NSError errorWithDomain:@"SGSingModelFile" code:3
+            userInfo:@{NSLocalizedDescriptionKey:@"The model directory is not a valid file URL."}];
+        return NO;
+    }
     BOOL isDirectory = NO;
-    if ([NSFileManager.defaultManager fileExistsAtPath:url.path isDirectory:&isDirectory] && isDirectory) return YES;
+    if ([NSFileManager.defaultManager fileExistsAtPath:url.path isDirectory:&isDirectory]) {
+        if (isDirectory) return YES;
+        if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileWriteFileExistsError
+            userInfo:@{NSLocalizedDescriptionKey:@"A file exists where a model directory is required.",
+                       NSFilePathErrorKey:url.path}];
+        return NO;
+    }
     return [NSFileManager.defaultManager createDirectoryAtURL:url
                                   withIntermediateDirectories:YES
                                                    attributes:nil
@@ -156,7 +203,9 @@ static BOOL makeFolders(NSError **error) {
     if (!ensureDirectory(staging(), error)) return NO;
     if (!ensureDirectory(stagedModel(), error)) return NO;
     NSURL *folder = singFolder();
-    [folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
+    NSError *backupError = nil;
+    if (![folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:&backupError])
+        logFileError(@"exclude model folder from backup", folder, backupError);
     return YES;
 }
 
@@ -395,22 +444,24 @@ static int indexOf(NSURLSessionTask *task) {
     }
     NSFileManager *files = NSFileManager.defaultManager;
     NSError *error = nil;
-    if (!ensureDirectory(staging(), &error)) {
-        sg_rejected[i] = [NSString stringWithFormat:@"The download folder could not be created: %@", error.localizedDescription ?: @"unknown file-system error"];
+    NSURL *destination = arrivedFile(i);
+    if (!prepareFileDestination(destination, &error)) {
+        logFileError(@"prepare downloaded-file destination", destination, error);
+        sg_rejected[i] = [NSString stringWithFormat:@"The download folder could not be prepared (%@, %ld): %@",
+                          error.domain, (long)error.code, error.localizedDescription ?: @"unknown file-system error"];
         return;
     }
-    [files removeItemAtURL:arrivedFile(i) error:nil];
-    if (![files moveItemAtURL:location toURL:arrivedFile(i) error:&error]) {
+    if (![files moveItemAtURL:location toURL:destination error:&error]) {
         // A background-session temporary file can live on a different filesystem volume.
         // Fall back to copying it into the app's persistent model folder before it is cleaned up.
         NSError *copyError = nil;
-        if (![files copyItemAtURL:location toURL:arrivedFile(i) error:&copyError]) {
+        if (![files copyItemAtURL:location toURL:destination error:&copyError]) {
             NSError *reported = copyError ?: error;
+            logFileError(@"move temporary download into staging", destination, error);
+            logFileError(@"copy temporary download into staging", destination, copyError);
             sg_rejected[i] = [NSString stringWithFormat:@"The downloaded file could not be saved (%@, %ld): %@. File: %@.",
                               reported.domain ?: @"unknown domain", (long)reported.code,
                               reported.localizedDescription ?: @"unknown file-system error", repoPathOf(i)];
-            SGLog(@"Sing voice model: saving %@ failed (move: %@; copy: %@)",
-                  repoPathOf(i), error.localizedDescription, copyError.localizedDescription);
             return;
         }
     }
@@ -432,19 +483,29 @@ static int indexOf(NSURLSessionTask *task) {
     sg_rejected[i] = nil;
     if (!ours || !sg_want) { post(NO); return; }   // stopped here, which kept or dropped its resume itself
     if (error) {
-        keepResume(i, error.userInfo[NSURLSessionDownloadTaskResumeData], model());
+        // Log the original error before retrying: -3000 can be raised by URLSession while
+        // creating its own temporary download file, before didFinishDownloadingToURL runs.
+        // NSFilePathErrorKey and NSUnderlyingErrorKey identify the actual failing path/cause.
+        logFileError(@"URLSession download", nil, error);
         BOOL cancelled = [error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled;
         BOOL cannotCreateFile = [error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCannotCreateFile;
         BOOL retryFromBeginning = cannotCreateFile && !sg_restarted[i];
         if (cancelled || (sg_fromResume[i] && !sg_restarted[i]) || retryFromBeginning) {
             if (!cancelled) sg_restarted[i] = YES;
             if (cannotCreateFile) {
-                // Resume data can point at a temporary file URL that the background session
-                // can no longer create after relaunch or a storage-pressure event. Do not
-                // feed that same resume blob straight back to URLSession: discard it and
-                // retry this file once from byte zero.
+                // Do not reuse a resume blob or stale partial file after URLSession reports
+                // that it cannot create its temporary file. Rebuild the app-owned folders,
+                // validate the persistent staging target, then retry once from byte zero.
+                NSError *folderError = nil;
                 [NSFileManager.defaultManager removeItemAtURL:resumeFile(i) error:nil];
                 [NSFileManager.defaultManager removeItemAtURL:arrivedFile(i) error:nil];
+                if (!makeFolders(&folderError) ||
+                    !prepareFileDestination(arrivedFile(i), &folderError)) {
+                    logFileError(@"prepare destination before -3000 retry", arrivedFile(i), folderError);
+                    fail([NSString stringWithFormat:@"The model download folder is not writable (%@, %ld): %@",
+                          folderError.domain, (long)folderError.code, folderError.localizedDescription ?: @"unknown file-system error"]);
+                    return;
+                }
                 sg_bytes[i] = 0;
             }
             SGLog(@"Sing voice model: %s retrying %@ after %@ (domain %@, code %ld)",
