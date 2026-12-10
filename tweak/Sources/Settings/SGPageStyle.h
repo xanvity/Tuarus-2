@@ -10,6 +10,11 @@ UIColor *SGRed(void);
 UIColor *SGDiscordColor(void);
 UIColor *SGPageBackground(void);
 UIColor *SGCardBackground(void);
+
+// Custom Backgrounds bridge: declarations only, keeping Settings independent of Shared headers.
+void SGCustomBackgroundApplyToView(UIView *view);
+UIColor *SGCustomBackgroundAccent(void);
+BOOL SGCustomBackgroundIsEnabled(void);
 UIFont *SGTitleFont(void);
 UIFont *SGSubtitleFont(void);
 // Takes the 13pt and 11pt fonts off Spotify's own settings list, once, so the pages match it.
