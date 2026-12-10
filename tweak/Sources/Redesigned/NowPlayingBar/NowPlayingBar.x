@@ -264,7 +264,7 @@ static void updateMiniProgress(void) {
     if (!custom || !custom.window) return;
 
     BOOL enabled = progressBarEnabled();
-    BOOL transitioning = !SGIsInside(custom, sgr_nowPlayingRoot) || SGPlayerTransitionEnds() > 0;
+    BOOL transitioning = SGPlayerTransitionEnds() > 0;
     CGFloat thick = progressThickness();
     BOOL showCustom = enabled && !transitioning && thick > 0;
 
@@ -534,6 +534,7 @@ static const CGFloat kPillHeight = 48, kPillInset = 4, kPillGap = 10, kToggleWid
 @property (nonatomic, readonly) UIImageView *cover;
 @property (nonatomic, readonly) UILabel *title;
 @property (nonatomic, readonly) UIView *titleClip;
+@property (nonatomic, readonly) UILabel *artist;
 @property (nonatomic, readonly) UIButton *toggle;
 @property (nonatomic, readonly) UIButton *open;
 @property (nonatomic) BOOL paused;
@@ -547,6 +548,8 @@ static void togglePlayback(void);
 
 @implementation SGRMiniPlayer {
     NSString *_marqueeKey;
+    NSString *_trackTitle;
+    NSString *_trackArtist;
 }
 
 - (instancetype)init {
@@ -555,6 +558,7 @@ static void togglePlayback(void);
     if (!(self = [super initWithEffect:effect])) return nil;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     SGShapeGlass(self, kPillHeight / 2, YES);
+    self.clipsToBounds = YES;
     _open = [UIButton buttonWithType:UIButtonTypeCustom];
     [_open addTarget:self action:@selector(opened) forControlEvents:UIControlEventTouchUpInside];
     _open.accessibilityTraits = UIAccessibilityTraitButton;
@@ -576,6 +580,14 @@ static void togglePlayback(void);
     _title.numberOfLines = 1;
     _title.userInteractionEnabled = NO;
     [_titleClip addSubview:_title];
+    _artist = [UILabel new];
+    _artist.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
+    _artist.textColor = [UIColor colorWithWhite:1 alpha:0.72];
+    _artist.lineBreakMode = NSLineBreakByTruncatingTail;
+    _artist.numberOfLines = 1;
+    _artist.hidden = YES;
+    _artist.userInteractionEnabled = NO;
+    [self.contentView addSubview:_artist];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(resumeMarquee) name:UIApplicationDidBecomeActiveNotification object:nil];
     _toggle = [UIButton buttonWithType:UIButtonTypeCustom];
     _toggle.tintColor = SGRPrimary();
@@ -588,20 +600,37 @@ static void togglePlayback(void);
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect bounds = self.bounds;
-    CGFloat side = bounds.size.height - 2 * kPillInset;
+    BOOL expanded = bounds.size.height > 56;
+    CGFloat side = expanded ? MIN(52, MAX(0, bounds.size.height - 20)) : bounds.size.height - 2 * kPillInset;
     _open.frame = bounds;
     BOOL appleMusic = SGAppearanceModeStored() == SGAppearanceModeAppleMusic;
     BOOL rounded = SGFlag(SGRKeyNowPlayingRoundedArtwork, NO) || appleMusic;
-    CGFloat coverX = kPillInset + (rounded ? 2 : 0);
-    _cover.frame = CGRectMake(coverX, kPillInset, side, side);
+    CGFloat coverX = expanded ? 12 : kPillInset + (rounded ? 2 : 0);
+    CGFloat coverY = (bounds.size.height - side) / 2;
+    _cover.frame = CGRectMake(coverX, coverY, side, side);
     _cover.layer.cornerRadius = rounded ? (appleMusic ? 7.0 : MIN(9, side * 0.22)) : side / 2;
     _cover.layer.cornerCurve = kCACornerCurveContinuous;
-    CGFloat toggleWidth = MIN(kToggleWidth, bounds.size.width / 3);
-    _toggle.frame = CGRectMake(bounds.size.width - toggleWidth - 6, 0, toggleWidth, bounds.size.height);
-    CGFloat left = CGRectGetMaxX(_cover.frame) + kPillGap;
-    _titleClip.frame = CGRectMake(left, 0, MAX(0, CGRectGetMinX(_toggle.frame) - kPillGap - left), bounds.size.height);
+    CGFloat toggleWidth = MIN(expanded ? 48 : kToggleWidth, bounds.size.width / 3);
+    _toggle.frame = CGRectMake(bounds.size.width - toggleWidth - (expanded ? 8 : 6), 0, toggleWidth, bounds.size.height);
+    CGFloat left = CGRectGetMaxX(_cover.frame) + (expanded ? 12 : kPillGap);
+    CGFloat textWidth = MAX(0, CGRectGetMinX(_toggle.frame) - (expanded ? 12 : kPillGap) - left);
+    _titleClip.frame = expanded ? CGRectMake(left, 13, textWidth, 22) : CGRectMake(left, 0, textWidth, bounds.size.height);
+    _artist.hidden = !expanded;
+    _artist.frame = expanded ? CGRectMake(left, 36, textWidth, 18) : CGRectZero;
+    NSString *displayTitle = expanded ? (_trackTitle ?: @"") : sg_resolvedTrackDisplayTitle(nil);
+    if (!expanded) {
+        NSString *title = _trackTitle ?: @"";
+        NSString *artist = _trackArtist ?: @"";
+        displayTitle = title.length && artist.length ? [NSString stringWithFormat:@"%@ • %@", title, artist] : (title.length ? title : artist);
+    }
+    if (![_title.text isEqualToString:displayTitle]) _title.text = displayTitle;
+    if (![_artist.text isEqualToString:_trackArtist ?: @""]) _artist.text = _trackArtist ?: @"";
+    CGFloat radius = expanded ? MIN(20, bounds.size.height / 2) : bounds.size.height / 2;
+    SGShapeGlass(self, radius, !expanded);
+    roundView(self, radius);
     [self layoutTitle];
     SGApplyPlayerTitleColorToLabel(_title);
+    if (sg_miniProgressView) sg_miniProgressView.frame = self.bounds;
 }
 
 static const CGFloat kMarqueeSpeed = 32, kMarqueePause = 1.4, kMarqueeFade = 18;
@@ -664,13 +693,11 @@ static const CGFloat kMarqueeSpeed = 32, kMarqueePause = 1.4, kMarqueeFade = 18;
     _toggle.accessibilityLabel = paused ? @"Play" : @"Pause";
 }
 
-- (void)showTitle:(NSString *)title cover:(UIImage *)cover paused:(BOOL)paused {
-    if (title.length && ![_title.text isEqualToString:title]) {
-        _title.text = title;
-        SGApplyPlayerTitleColorToLabel(_title);
-        [self setNeedsLayout];
-    }
-    _open.accessibilityLabel = _title.text ?: @"";
+- (void)showTitle:(NSString *)title artist:(NSString *)artist cover:(UIImage *)cover paused:(BOOL)paused {
+    _trackTitle = [title copy] ?: @"";
+    _trackArtist = [artist copy] ?: @"";
+    _open.accessibilityLabel = _trackTitle.length ? _trackTitle : _trackArtist;
+    [self setNeedsLayout];
     if (_cover.image != cover) _cover.image = cover;
     if (_paused != paused) {
         [UIView transitionWithView:_toggle duration:SGRReduceMotion() ? 0 : 0.15 options:UIViewAnimationOptionTransitionCrossDissolve animations:^{
@@ -758,7 +785,7 @@ static void refreshMini(void) {
     id state = sg_safePlayerState();
     id track = sg_safeTrack(state);
     BOOL isPaused = (state && [state respondsToSelector:@selector(isPaused)]) ? [state isPaused] : YES;
-    [mini showTitle:sg_resolvedTrackDisplayTitle(track) cover:currentCover() paused:isPaused];
+    [mini showTitle:sg_resolvedTrackTitle(track) artist:sg_resolvedTrackArtist(track) cover:currentCover() paused:isPaused];
 }
 
 static void togglePlayback(void) {
@@ -825,6 +852,7 @@ static void applyDock(BOOL animated) {
     UIVisualEffectView *glass = sg_cardGlass;
     if (!view || !view.window || !host || !host.window || !glass || glass.superview != view) return;
     BOOL docked = sg_docked && hasTrack();
+    BOOL useTaurusPlayer = hasTrack();
     SGRMiniPlayer *mini = miniPlayer();
     if (mini.superview != host) [host addSubview:mini];
     refreshMini();
@@ -832,10 +860,11 @@ static void applyDock(BOOL animated) {
     CGRect row = [host convertRect:sg_dockRow fromView:nil];
     CGRect pill = CGRectMake(row.origin.x, CGRectGetMidY(row) - kPillHeight / 2, row.size.width, kPillHeight);
     CGRect target = docked ? pill : card;
-    CGFloat pillAlpha = docked ? 1 : 0, cardAlpha = docked ? 0 : 1;
+    CGFloat pillAlpha = useTaurusPlayer ? 1 : 0, cardAlpha = useTaurusPlayer ? 0 : 1;
     BOOL settled = CGRectEqualToRect(mini.frame, target) && mini.alpha == pillAlpha && view.alpha == cardAlpha;
-    mini.userInteractionEnabled = docked;
-    view.userInteractionEnabled = !docked;
+    mini.userInteractionEnabled = useTaurusPlayer;
+    view.userInteractionEnabled = !useTaurusPlayer;
+    if (sg_miniProgressView && sg_miniProgressView.superview != mini) [mini addSubview:sg_miniProgressView];
     if (settled) return;
     if (mini.alpha < 0.01 && docked) {
         [mini resumeMarquee];
@@ -891,8 +920,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     sg_cardGlass = glass;
     glass.frame = frame;
     SGShapeGlass(glass, radius, NO);
-    if (sg_docked) applyDock(NO);
-    else refreshMini();
+    applyDock(NO);
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         SGLog(@"now playing card %@ at %@ (bar %@, container %@)", card.class, NSStringFromCGRect(frame), NSStringFromCGRect(bar.frame), NSStringFromCGRect(container.view.bounds));
