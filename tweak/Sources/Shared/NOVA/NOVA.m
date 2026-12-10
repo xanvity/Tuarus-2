@@ -42,6 +42,8 @@ static NSString *SGNOVAModelStatusText(void);
 @property (nonatomic, strong) NSURLSessionDownloadTask *downloadTask;
 @end
 
+static SGNOVAModelDownloader *SGNOVADownloader(void);
+
 static NSString *SGNOVAModelPath(void) {
     NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
     NSURL *directory = [support URLByAppendingPathComponent:@"Taurus/NOVA" isDirectory:YES];
