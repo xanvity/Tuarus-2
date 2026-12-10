@@ -67,6 +67,8 @@ static NSURLSession *sg_session;
 static void (^sg_sessionCompletion)(void);
 static NSTimeInterval sg_lastPost;
 
+static void startMissing(void);
+
 #pragma mark - the files
 
 static SGSingModelKind chosenKind(void) {
@@ -277,8 +279,12 @@ static void startFile(int i) {
 }
 
 static void startMissing(void) {
-    for (int i = 0; i < kFileCount; i++)
-        if (!sg_done[i] && !sg_checking[i] && !sg_tasks[@(i)]) startFile(i);
+    if (!sg_want || sg_tasks.count) return;
+    for (int i = 0; i < kFileCount; i++) {
+        if (sg_done[i] || sg_checking[i]) continue;
+        startFile(i);
+        return; // One background download at a time; the next starts after hash verification.
+    }
 }
 
 // Every file checked: the staged model takes the installed one's place in one rename.
@@ -338,6 +344,10 @@ static void check(int i) {
                 if (sg_want) fail(@"A downloaded file didn't match Sing's voice model, so it wasn't kept.");
                 return;
             }
+            // Keep background URLSession file creation strictly serial. Starting all five
+            // model members together can make iOS fail to create its temporary download file
+            // (NSURLErrorCannotCreateFile) before any bytes arrive.
+            startMissing();
             installIfComplete();
             post(NO);
         });
@@ -448,7 +458,11 @@ static int indexOf(NSURLSessionTask *task) {
         return;
     }
     if (rejected) fail(rejected);
-    else post(NO);
+    else {
+        // Also advance here if hashing the previous file finished before this delegate callback.
+        startMissing();
+        post(NO);
+    }
 }
 
 - (void)URLSessionDidFinishEventsForBackgroundURLSession:(NSURLSession *)session {
