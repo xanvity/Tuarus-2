@@ -672,6 +672,8 @@ static void makeRoom(UIViewController *container) {
 
 static void syncBar(UIView *stockBar) {
     sg_stockBar = stockBar;
+    // The expanded Taurus now-playing surface extends above the tab-bar bounds.
+    stockBar.clipsToBounds = NO;
 
     SGRSystemTabBar *bar = objc_getAssociatedObject(stockBar, &kBarKey);
     if (!bar) {
