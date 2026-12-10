@@ -4,7 +4,7 @@
 static NSString * const kSGChristmasGiveawayLastShownDay = @"com.taurus2.christmasGiveaway.lastShownDay.v2";
 static NSString * const kSGChristmasGiveawayURL = @"https://discord.gg/KKVrbtSQXE";
 static const NSInteger kSGChristmasGiveawayOverlayTag = 0x54425559;
-static NSString * const kSGOnboardingCompletedKey = @"com.taurus2.onboarding.completed";
+static NSString * const kSGOnboardingCompletedKey = @"com.taurus2.onboarding.completed.v2";
 
 static UIWindow *SGChristmasActiveWindow(void) {
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
