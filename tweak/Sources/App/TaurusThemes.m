@@ -8,7 +8,7 @@
 
 static NSString *const kSGThemePresetKey = @"spotifyglass.theme.preset";
 static NSString *const kSGThemeAtmosphereKey = @"spotifyglass.theme.atmosphere";
-static NSString *const kSGThemeRestartNote = @"Your selected palette is applied throughout Taurus and Spotify. Restart Spotify to refresh every native surface.";
+static NSString *const kSGThemeRestartNote = @"Your selected palette styles Taurus and supported Spotify surfaces. Spotify Home keeps its native colours. Restart Spotify to refresh supported surfaces.";
 
 static NSString *const kSGThemeNames[] = {
     @"Taurus", @"Midnight Rain", @"Ocean Abyss", @"Christmas",
