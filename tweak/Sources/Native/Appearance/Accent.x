@@ -82,11 +82,12 @@ static BOOL isHomePageVisible(void) {
 }
 
 static BOOL swap(CGFloat *r, CGFloat *g, CGFloat *b) {
-    if (isHomePageVisible()) return NO;
     for (size_t i = 0; i < sizeof(kGreens) / sizeof(kGreens[0]); i++) {
         CGFloat gr, gg, gb;
         unpack(kGreens[i], &gr, &gg, &gb);
         if (fabs(*r - gr) > 0.01 || fabs(*g - gg) > 0.01 || fabs(*b - gb) > 0.01) continue;
+        // Only scan the visible hierarchy for actual Spotify-green matches.
+        if (isHomePageVisible()) return NO;
         NSInteger accent = chosen();
         if (accent < 0 || accent > 0xFFFFFF) return NO;
         CGFloat ar, ag, ab;
