@@ -13,6 +13,7 @@ static char kSGTitleEffectModeKey;
 
 static __weak UIViewController *sg_playerInfoUnit;
 static __weak UILabel *sg_playerTitleLabel;
+static __weak UILabel *sg_nowPlayingBarTitleLabel;
 static BOOL sg_settingTitleColor = NO;
 
 static UIColor *sgSelectedTitleColor(void) {
@@ -259,6 +260,15 @@ void SGApplyPlayerTitleColorToLabel(UILabel *label) {
     if (label) sgApplyTitleStyle(label);
 }
 
+void SGTrackNowPlayingBarTitleLabel(UILabel *label) {
+    if (!label) return;
+    if (sg_nowPlayingBarTitleLabel != label) {
+        sgResetTitleLabel(sg_nowPlayingBarTitleLabel);
+        sg_nowPlayingBarTitleLabel = label;
+    }
+    sgApplyTitleStyle(label);
+}
+
 static void sgRefreshPlayerTitleColor(void) {
     if (!NSThread.isMainThread) {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -284,7 +294,7 @@ static void sgRefreshPlayerTitleColor(void) {
 
 - (void)layoutSubviews {
     %orig;
-    if (self == sg_playerTitleLabel) {
+    if (self == sg_playerTitleLabel || self == sg_nowPlayingBarTitleLabel) {
         sgApplyTitleStyle(self);
     }
 }
@@ -293,7 +303,9 @@ static void sgRefreshPlayerTitleColor(void) {
     %orig;
 
     UIView *host = sg_playerInfoUnit.viewIfLoaded;
-    if (self == sg_playerTitleLabel || sgViewIsInside(self, host)) {
+    if (self == sg_nowPlayingBarTitleLabel) {
+        sgApplyTitleStyle((UILabel *)self);
+    } else if (self == sg_playerTitleLabel || sgViewIsInside(self, host)) {
         sgRefreshPlayerTitleColor();
     }
 }
@@ -302,7 +314,9 @@ static void sgRefreshPlayerTitleColor(void) {
     %orig;
 
     UIView *host = sg_playerInfoUnit.viewIfLoaded;
-    if (self == sg_playerTitleLabel || sgViewIsInside(self, host)) {
+    if (self == sg_nowPlayingBarTitleLabel) {
+        sgApplyTitleStyle((UILabel *)self);
+    } else if (self == sg_playerTitleLabel || sgViewIsInside(self, host)) {
         sgRefreshPlayerTitleColor();
     }
 }
@@ -318,7 +332,7 @@ static void sgRefreshPlayerTitleColor(void) {
     // not rely only on the previously cached weak label: resolve the live title
     // inside Spotify's title host before allowing its native white to overwrite
     // the Taurus effect.
-    BOOL isCurrentTitle = (self == sg_playerTitleLabel);
+    BOOL isCurrentTitle = (self == sg_playerTitleLabel || self == sg_nowPlayingBarTitleLabel);
     UIView *host = sg_playerInfoUnit.viewIfLoaded;
     if (!isCurrentTitle && host && sgViewIsInside(self, host)) {
         UILabel *current = sgFindCurrentTitleLabel(host);
