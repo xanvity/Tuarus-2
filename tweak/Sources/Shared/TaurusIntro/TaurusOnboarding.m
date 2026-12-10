@@ -6,7 +6,7 @@ extern void SGOpenModSettings(UIView *source);
 extern void SGChristmasGiveawayShowAfterTour(void);
 
 static NSString * const kTaurusOnboardingCompleted =
-    @"com.taurus2.onboarding.completed";
+    @"com.taurus2.onboarding.completed.v2";
 
 @interface TaurusOnboarding ()
 
