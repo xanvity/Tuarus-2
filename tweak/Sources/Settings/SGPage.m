@@ -2,7 +2,6 @@
 #import "SGPage.h"
 #import "SGPageStyle.h"
 #import "Core/SGCore.h"
-#import "Shared/CustomBackgrounds/CustomBackgrounds.h"
 
 static BOOL sg_pagesConform;
 @implementation SGPage

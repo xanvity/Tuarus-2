@@ -1,6 +1,5 @@
 #import "SGPageStyle.h"
 #import "Core/SGCore.h"
-#import "Shared/CustomBackgrounds/CustomBackgrounds.h"
 
 static UIFont *sg_titleFont, *sg_subtitleFont;
 
