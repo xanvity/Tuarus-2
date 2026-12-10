@@ -43,6 +43,10 @@ BOOL SGGeminiKeySet(void) {
     return storedKey() != nil;
 }
 
+NSString *SGGeminiAPIKey(void) {
+    return storedKey();
+}
+
 #pragma mark - asking
 
 NSString *SGLyricsSongName(NSString *trackID) {
@@ -207,7 +211,7 @@ void SGLyricsTranslateWithGemini(NSString *trackID, NSArray<SGKaraokeLine *> *li
 static void askForKey(void) {
     // Says what leaves the phone, not only where the key stays: each song translated goes to Google whole.
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Gemini API key"
-        message:@"Translate with Gemini sends the song's lyrics to Google, on your own key from Google AI Studio. The key stays on this iPhone."
+        message:@"Taurus translation features send the text you ask to translate to Google Gemini, using your own Google AI Studio key. The key stays in this iPhone's Keychain."
         preferredStyle:UIAlertControllerStyleAlert];
     // An empty field would store nothing and take the key away, which only Remove is for: Save waits for text.
     __weak UIAlertController *weakAlert = alert;
@@ -254,4 +258,10 @@ SGModRow *SGTranslateEverySongRow(void) {
 SGModRow *SGGeminiKeyRow(void) {
     return SGStatActionRow(@"Gemini API key", @"Translate any song from the lyrics' corner menu",
                            ^NSString *{ return SGGeminiKeySet() ? @"Set" : @"Off"; }, ^{ askForKey(); });
+}
+
+
+SGModRow *SGGeminiSharedKeyRow(void) {
+    return SGStatActionRow(@"Gemini API key", @"Shared by Lyrics Translation and App Translator",
+                           ^NSString *{ return SGGeminiKeySet() ? @"Set" : @"Not set"; }, ^{ askForKey(); });
 }

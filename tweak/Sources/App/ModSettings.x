@@ -39,6 +39,7 @@
 #import "Shared/Ambient/SGAmbientAudio.h"
 #import "Shared/CustomBackgrounds/CustomBackgrounds.h"
 #import "Shared/TaurusIntro/TaurusOnboarding.h"
+#import "Shared/AppTranslator/SGAppTranslator.h"
 
 static const CGFloat kRowHeight = 56;
 static char kInsetKey, kRowKey, kVisualizerLayerKey, kSettingsRowGlassKey;
@@ -771,6 +772,7 @@ static UIViewController *modSettingsPage(void) {
         coloredPageRow(@"Taurus Themes", @"paintpalette", purple, ^UIViewController *{ return SGTaurusThemesPage(); }),
         coloredPageRow(@"Appearance", @"slider.horizontal.3", blue, ^UIViewController *{ return SGAppearanceSettingsPage(); }),
         coloredPageRow(@"Tab bar", @"dock.rectangle", blue, ^UIViewController *{ return SGNavbarPage(); }),
+        coloredPageRow(@"App Translator", @"character.bubble", teal, ^UIViewController *{ return SGTranslatorSettingsPage(); }),
     ]];
     [sections addObject:SGNotedSection(@"INTERFACE", topUiRows, @"Changes apply after you restart Spotify.")];
 

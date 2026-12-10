@@ -9,6 +9,8 @@
 @class SGKaraokeLine, SGModRow;
 
 BOOL SGGeminiKeySet(void);
+NSString *SGGeminiAPIKey(void);
+SGModRow *SGGeminiSharedKeyRow(void);
 
 // Posted on the main thread when the saved translations are deleted or Translate any song changes: the lyrics
 // page syncs its song again and redraws.
