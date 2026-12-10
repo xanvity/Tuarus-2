@@ -67,6 +67,8 @@ static NSURLSession *sg_session;
 static void (^sg_sessionCompletion)(void);
 static NSTimeInterval sg_lastPost;
 
+static void startMissing(void);
+
 #pragma mark - the files
 
 static SGSingModelKind chosenKind(void) {
