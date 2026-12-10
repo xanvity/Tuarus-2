@@ -768,6 +768,7 @@ static BOOL hasTrack(void) {
 void SGRNowPlayingBarRefresh(void) {
     if (![NSThread isMainThread]) return;
     if (sg_cardContent && sg_cardContent.window && SGIsInside(sg_cardContent, sgr_nowPlayingRoot)) restyleCardContent(sg_cardContent);
+    if (sg_miniProgressView && sg_mini && sg_miniProgressView.superview != sg_mini) [sg_mini addSubview:sg_miniProgressView];
     updateMiniProgress();
     [sg_mini setNeedsLayout];
     [sg_mini layoutIfNeeded];
