@@ -318,7 +318,9 @@ static UIImage *SGChristmasSnowflakeImage(void) {
         [self.contentStack.trailingAnchor constraintEqualToAnchor:self.scrollView.frameLayoutGuide.trailingAnchor constant:0],
         [self.contentStack.bottomAnchor constraintEqualToAnchor:self.scrollView.contentLayoutGuide.bottomAnchor constant:0]
     ]];
-    [self.card.widthAnchor constraintEqualToAnchor:self.widthAnchor constant:-36].active = YES;
+    NSLayoutConstraint *preferredCardWidth = [self.card.widthAnchor constraintEqualToAnchor:self.widthAnchor constant:-36];
+    preferredCardWidth.priority = UILayoutPriorityDefaultHigh;
+    preferredCardWidth.active = YES;
 }
 
 - (void)buildSnow {
