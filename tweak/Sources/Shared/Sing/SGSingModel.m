@@ -268,15 +268,6 @@ static NSURLSession *session(void) {
     return sg_session;
 }
 
-static void keepResume(int i, NSData *data, const SGSingModelDescriptor *downloadModel) {
-    if (!data) {
-        if (downloadModel == model()) sg_bytes[i] = 0;
-        return;
-    }
-    NSURL *resume = resumeFileFor(i, downloadModel);
-    [@{@"data": data, @"bytes": @(sg_bytes[i]), @"metered": @(sg_metered)} writeToURL:resume error:nil];
-}
-
 // Stops every task: kept for a resume when `keep`, dropped otherwise.
 static void stopTasks(BOOL keep) {
     sg_want = NO;
