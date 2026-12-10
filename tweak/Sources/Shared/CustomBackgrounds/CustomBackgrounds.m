@@ -174,7 +174,9 @@ static void SGCBImport(void) {
     if (!presenter) return;
     SGCustomBackgroundPicker *delegate = [SGCustomBackgroundPicker new];
     objc_setAssociatedObject(presenter, &kPickerKey, delegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTType.movie, UTType.video] asCopy:NO];
+    UTType *movieType = [UTType typeWithIdentifier:@"public.movie"];
+    UTType *videoType = [UTType typeWithIdentifier:@"public.video"];
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[movieType, videoType] asCopy:NO];
     picker.delegate = delegate; picker.allowsMultipleSelection = NO;
     [presenter presentViewController:picker animated:YES completion:nil];
 }
