@@ -35,9 +35,14 @@ static void SGFlushTranslations(void) {
     NSArray<NSDictionary *> *batch = nil;
     BOOL more = NO;
     @synchronized ([NSBundle class]) {
-        NSUInteger count = MIN((NSUInteger)16, sg_pending.count);
-        if (count) batch = [sg_pending subarrayWithRange:NSMakeRange(0, count)];
-        if (count) [sg_pending removeObjectsInRange:NSMakeRange(0, count)];
+        NSString *batchLanguage = sg_pending.firstObject[@"language"];
+        NSMutableArray<NSDictionary *> *selected = [NSMutableArray array];
+        for (NSDictionary *item in sg_pending) {
+            if (selected.count >= 16) break;
+            if ([item[@"language"] isEqualToString:batchLanguage]) [selected addObject:item];
+        }
+        batch = [selected copy];
+        if (selected.count) [sg_pending removeObjectsInArray:selected];
         more = sg_pending.count > 0;
         sg_flushScheduled = more;
     }

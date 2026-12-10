@@ -772,9 +772,9 @@ static UIViewController *modSettingsPage(void) {
         coloredPageRow(@"Taurus Themes", @"paintpalette", purple, ^UIViewController *{ return SGTaurusThemesPage(); }),
         coloredPageRow(@"Appearance", @"slider.horizontal.3", blue, ^UIViewController *{ return SGAppearanceSettingsPage(); }),
         coloredPageRow(@"Tab bar", @"dock.rectangle", blue, ^UIViewController *{ return SGNavbarPage(); }),
-        coloredPageRow(@"App Translator", @"character.bubble", teal, ^UIViewController *{ return SGTranslatorSettingsPage(); }),
     ]];
     [sections addObject:SGNotedSection(@"INTERFACE", topUiRows, @"Changes apply after you restart Spotify.")];
+    [sections addObject:SGSection(@"LANGUAGE", @[coloredPageRow(@"App Translator", @"character.bubble", teal, ^UIViewController *{ return SGTranslatorSettingsPage(); })])];
 
     SGModRow *visualizerStyle = coloredPageRow(@"Visualizer style", @"sparkles", teal, ^UIViewController *{
         return [[SGVisualizerStylePickerController alloc] init];
