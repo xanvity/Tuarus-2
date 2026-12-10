@@ -6,6 +6,10 @@ static NSString * const kSGChristmasGiveawayURL = @"https://discord.gg/KKVrbtSQX
 static const NSInteger kSGChristmasGiveawayOverlayTag = 0x54425559;
 static NSString * const kSGOnboardingCompletedKey = @"com.taurus2.onboarding.completed.v2";
 
+static UIColor *SGChristmasColor(CGFloat r, CGFloat g, CGFloat b) {
+    return [UIColor colorWithRed:r green:g blue:b alpha:1.0];
+}
+
 static UIWindow *SGChristmasActiveWindow(void) {
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class]) continue;
@@ -37,7 +41,10 @@ static UIImage *SGChristmasSnowflakeImage(void) {
 
 @interface SGChristmasGiveawayView : UIView
 @property (nonatomic, strong) UIView *card;
+@property (nonatomic, strong) UIScrollView *scrollView;
+@property (nonatomic, strong) UIStackView *contentStack;
 @property (nonatomic, strong) CAEmitterLayer *snowLayer;
+@property (nonatomic, strong) CAGradientLayer *heroGradient;
 @end
 
 @implementation SGChristmasGiveawayView
@@ -45,111 +52,273 @@ static UIImage *SGChristmasSnowflakeImage(void) {
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (self) {
-        self.backgroundColor = [UIColor colorWithWhite:0 alpha:0.76];
+        self.backgroundColor = [UIColor colorWithWhite:0 alpha:0.82];
         self.alpha = 0;
-        [self buildCard];
         [self buildSnow];
+        [self buildCard];
     }
     return self;
 }
 
-- (UILabel *)label:(NSString *)text size:(CGFloat)size weight:(UIFontWeight)weight color:(UIColor *)color {
+- (UILabel *)label:(NSString *)text size:(CGFloat)size weight:(UIFontWeight)weight color:(UIColor *)color alignment:(NSTextAlignment)alignment {
     UILabel *label = [UILabel new];
+    label.translatesAutoresizingMaskIntoConstraints = NO;
     label.text = text;
     label.font = [UIFont systemFontOfSize:size weight:weight];
     label.textColor = color;
     label.numberOfLines = 0;
-    label.textAlignment = NSTextAlignmentCenter;
+    label.textAlignment = alignment;
+    label.adjustsFontSizeToFitWidth = YES;
+    label.minimumScaleFactor = 0.82;
     return label;
+}
+
+- (void)styleEyebrow:(UILabel *)label {
+    label.attributedText = [[NSAttributedString alloc] initWithString:label.text ?: @"" attributes:@{
+        NSFontAttributeName:[UIFont systemFontOfSize:9 weight:UIFontWeightBold],
+        NSKernAttributeName:@1.8,
+        NSForegroundColorAttributeName:SGChristmasColor(0.82, 0.78, 0.58)
+    }];
+}
+
+- (UIView *)makePrizeRowWithSymbol:(NSString *)symbol title:(NSString *)title detail:(NSString *)detail {
+    UIView *row = [UIView new];
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    row.backgroundColor = SGChristmasColor(0.10, 0.16, 0.13);
+    row.layer.cornerRadius = 15;
+    row.layer.cornerCurve = kCACornerCurveContinuous;
+    row.layer.borderWidth = 1;
+    row.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.055].CGColor;
+
+    UIView *iconPlate = [UIView new];
+    iconPlate.translatesAutoresizingMaskIntoConstraints = NO;
+    iconPlate.backgroundColor = [UIColor colorWithRed:0.72 green:0.62 blue:0.34 alpha:0.14];
+    iconPlate.layer.cornerRadius = 12;
+    UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol]];
+    icon.translatesAutoresizingMaskIntoConstraints = NO;
+    icon.tintColor = SGChristmasColor(0.88, 0.76, 0.48);
+    icon.contentMode = UIViewContentModeScaleAspectFit;
+    [iconPlate addSubview:icon];
+    [row addSubview:iconPlate];
+
+    UILabel *heading = [self label:title size:13 weight:UIFontWeightSemibold color:SGChristmasColor(0.95, 0.94, 0.87) alignment:NSTextAlignmentLeft];
+    UILabel *caption = [self label:detail size:11 weight:UIFontWeightRegular color:SGChristmasColor(0.66, 0.72, 0.67) alignment:NSTextAlignmentLeft];
+    UIStackView *labels = [[UIStackView alloc] initWithArrangedSubviews:@[heading, caption]];
+    labels.translatesAutoresizingMaskIntoConstraints = NO;
+    labels.axis = UILayoutConstraintAxisVertical;
+    labels.spacing = 3;
+    [row addSubview:labels];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [row.heightAnchor constraintGreaterThanOrEqualToConstant:66],
+        [iconPlate.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:12],
+        [iconPlate.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [iconPlate.widthAnchor constraintEqualToConstant:42],
+        [iconPlate.heightAnchor constraintEqualToConstant:42],
+        [icon.centerXAnchor constraintEqualToAnchor:iconPlate.centerXAnchor],
+        [icon.centerYAnchor constraintEqualToAnchor:iconPlate.centerYAnchor],
+        [icon.widthAnchor constraintEqualToConstant:19],
+        [icon.heightAnchor constraintEqualToConstant:19],
+        [labels.leadingAnchor constraintEqualToAnchor:iconPlate.trailingAnchor constant:12],
+        [labels.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-12],
+        [labels.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [labels.topAnchor constraintGreaterThanOrEqualToAnchor:row.topAnchor constant:10],
+        [labels.bottomAnchor constraintLessThanOrEqualToAnchor:row.bottomAnchor constant:-10]
+    ]];
+    return row;
+}
+
+- (UIView *)makeHero {
+    UIView *hero = [UIView new];
+    hero.translatesAutoresizingMaskIntoConstraints = NO;
+    hero.clipsToBounds = YES;
+    hero.layer.cornerRadius = 20;
+    hero.layer.cornerCurve = kCACornerCurveContinuous;
+
+    self.heroGradient = [CAGradientLayer layer];
+    self.heroGradient.colors = @[
+        (id)SGChristmasColor(0.16, 0.28, 0.21).CGColor,
+        (id)SGChristmasColor(0.07, 0.15, 0.12).CGColor,
+        (id)SGChristmasColor(0.08, 0.11, 0.10).CGColor
+    ];
+    self.heroGradient.startPoint = CGPointMake(0.0, 0.0);
+    self.heroGradient.endPoint = CGPointMake(1.0, 1.0);
+    [hero.layer insertSublayer:self.heroGradient atIndex:0];
+
+    UIView *orb = [UIView new];
+    orb.translatesAutoresizingMaskIntoConstraints = NO;
+    orb.backgroundColor = [UIColor colorWithRed:0.83 green:0.70 blue:0.39 alpha:0.10];
+    orb.layer.cornerRadius = 90;
+    [hero addSubview:orb];
+
+    UILabel *eyebrow = [self label:@"TAURUS 2  •  HOLIDAY EVENT" size:9 weight:UIFontWeightBold color:SGChristmasColor(0.82, 0.78, 0.58) alignment:NSTextAlignmentCenter];
+    [self styleEyebrow:eyebrow];
+    [hero addSubview:eyebrow];
+
+    UIImageView *gift = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"gift.fill"]];
+    gift.translatesAutoresizingMaskIntoConstraints = NO;
+    gift.tintColor = SGChristmasColor(0.88, 0.76, 0.48);
+    gift.contentMode = UIViewContentModeScaleAspectFit;
+    [hero addSubview:gift];
+
+    UILabel *title = [self label:@"A brighter kind\nof Christmas." size:30 weight:UIFontWeightBold color:SGChristmasColor(0.97, 0.95, 0.87) alignment:NSTextAlignmentCenter];
+    title.font = [UIFont systemFontOfSize:30 weight:UIFontWeightBold];
+    [hero addSubview:title];
+
+    UILabel *subtitle = [self label:@"A holiday thank-you to the Taurus community." size:12 weight:UIFontWeightMedium color:SGChristmasColor(0.76, 0.82, 0.76) alignment:NSTextAlignmentCenter];
+    [hero addSubview:subtitle];
+
+    UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
+    close.translatesAutoresizingMaskIntoConstraints = NO;
+    [close setImage:[UIImage systemImageNamed:@"xmark"] forState:UIControlStateNormal];
+    close.tintColor = [UIColor colorWithWhite:1 alpha:0.72];
+    close.backgroundColor = [UIColor colorWithWhite:1 alpha:0.09];
+    close.layer.cornerRadius = 16;
+    [close addTarget:self action:@selector(dismiss) forControlEvents:UIControlEventTouchUpInside];
+    [hero addSubview:close];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [orb.widthAnchor constraintEqualToConstant:180],
+        [orb.heightAnchor constraintEqualToConstant:180],
+        [orb.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor constant:55],
+        [orb.topAnchor constraintEqualToAnchor:hero.topAnchor constant:-85],
+        [eyebrow.topAnchor constraintEqualToAnchor:hero.topAnchor constant:23],
+        [eyebrow.centerXAnchor constraintEqualToAnchor:hero.centerXAnchor],
+        [gift.topAnchor constraintEqualToAnchor:eyebrow.bottomAnchor constant:14],
+        [gift.centerXAnchor constraintEqualToAnchor:hero.centerXAnchor],
+        [gift.widthAnchor constraintEqualToConstant:25],
+        [gift.heightAnchor constraintEqualToConstant:25],
+        [title.topAnchor constraintEqualToAnchor:gift.bottomAnchor constant:9],
+        [title.leadingAnchor constraintEqualToAnchor:hero.leadingAnchor constant:18],
+        [title.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor constant:-18],
+        [subtitle.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:7],
+        [subtitle.leadingAnchor constraintEqualToAnchor:hero.leadingAnchor constant:14],
+        [subtitle.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor constant:-14],
+        [subtitle.bottomAnchor constraintEqualToAnchor:hero.bottomAnchor constant:-20],
+        [close.topAnchor constraintEqualToAnchor:hero.topAnchor constant:12],
+        [close.trailingAnchor constraintEqualToAnchor:hero.trailingAnchor constant:-12],
+        [close.widthAnchor constraintEqualToConstant:32],
+        [close.heightAnchor constraintEqualToConstant:32],
+        [hero.heightAnchor constraintEqualToConstant:220]
+    ]];
+    return hero;
 }
 
 - (void)buildCard {
     self.card = [UIView new];
     self.card.translatesAutoresizingMaskIntoConstraints = NO;
-    self.card.backgroundColor = [UIColor colorWithRed:0.055 green:0.082 blue:0.075 alpha:0.98];
-    self.card.layer.cornerRadius = 23;
+    self.card.backgroundColor = SGChristmasColor(0.045, 0.075, 0.065);
+    self.card.layer.cornerRadius = 25;
     self.card.layer.cornerCurve = kCACornerCurveContinuous;
     self.card.layer.borderWidth = 1;
-    self.card.layer.borderColor = [UIColor colorWithRed:0.70 green:0.80 blue:0.70 alpha:0.24].CGColor;
+    self.card.layer.borderColor = [UIColor colorWithRed:0.77 green:0.72 blue:0.51 alpha:0.24].CGColor;
     self.card.layer.shadowColor = UIColor.blackColor.CGColor;
-    self.card.layer.shadowOpacity = 0.35;
-    self.card.layer.shadowRadius = 28;
-    self.card.layer.shadowOffset = CGSizeMake(0, 14);
+    self.card.layer.shadowOpacity = 0.48;
+    self.card.layer.shadowRadius = 30;
+    self.card.layer.shadowOffset = CGSizeMake(0, 16);
+    self.card.layer.zPosition = 2;
     [self addSubview:self.card];
 
-    UIStackView *stack = [UIStackView new];
-    stack.translatesAutoresizingMaskIntoConstraints = NO;
-    stack.axis = UILayoutConstraintAxisVertical;
-    stack.alignment = UIStackViewAlignmentFill;
-    stack.spacing = 0;
-    [self.card addSubview:stack];
+    self.scrollView = [UIScrollView new];
+    self.scrollView.translatesAutoresizingMaskIntoConstraints = NO;
+    self.scrollView.alwaysBounceVertical = YES;
+    self.scrollView.showsVerticalScrollIndicator = NO;
+    self.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    [self.card addSubview:self.scrollView];
 
-    UILabel *eyebrow = [self label:@"TAURUS 2  /  HOLIDAY EVENT" size:10 weight:UIFontWeightBold color:[UIColor colorWithRed:0.72 green:0.83 blue:0.73 alpha:1]];
-    eyebrow.attributedText = [[NSAttributedString alloc] initWithString:@"TAURUS 2  /  HOLIDAY EVENT" attributes:@{
-        NSFontAttributeName:[UIFont systemFontOfSize:10 weight:UIFontWeightBold],
-        NSKernAttributeName:@1.8,
-        NSForegroundColorAttributeName:[UIColor colorWithRed:0.72 green:0.83 blue:0.73 alpha:1]
-    }];
-    [stack addArrangedSubview:eyebrow];
-    [stack setCustomSpacing:18 afterView:eyebrow];
+    self.contentStack = [UIStackView new];
+    self.contentStack.translatesAutoresizingMaskIntoConstraints = NO;
+    self.contentStack.axis = UILayoutConstraintAxisVertical;
+    self.contentStack.alignment = UIStackViewAlignmentFill;
+    self.contentStack.spacing = 0;
+    [self.scrollView addSubview:self.contentStack];
 
-    UIView *rule = [UIView new];
-    rule.backgroundColor = [UIColor colorWithRed:0.70 green:0.80 blue:0.70 alpha:0.28];
-    [rule.heightAnchor constraintEqualToConstant:1].active = YES;
-    [stack addArrangedSubview:rule];
-    [stack setCustomSpacing:21 afterView:rule];
+    UIView *hero = [self makeHero];
+    [self.contentStack addArrangedSubview:hero];
+    [self.contentStack setCustomSpacing:22 afterView:hero];
 
-    UILabel *title = [self label:@"Christmas\nGiveaway" size:32 weight:UIFontWeightBold color:[UIColor colorWithRed:0.96 green:0.97 blue:0.93 alpha:1]];
-    title.font = [UIFont systemFontOfSize:32 weight:UIFontWeightBold];
-    [stack addArrangedSubview:title];
-    [stack setCustomSpacing:11 afterView:title];
+    UILabel *section = [self label:@"WHAT'S UP FOR GRABS" size:9 weight:UIFontWeightBold color:SGChristmasColor(0.75, 0.72, 0.57) alignment:NSTextAlignmentLeft];
+    [self styleEyebrow:section];
+    [self.contentStack addArrangedSubview:section];
+    [self.contentStack setCustomSpacing:11 afterView:section];
 
-    UILabel *subtitle = [self label:@"A little something for the holidays." size:15 weight:UIFontWeightMedium color:[UIColor colorWithRed:0.79 green:0.84 blue:0.79 alpha:1]];
-    [stack addArrangedSubview:subtitle];
-    [stack setCustomSpacing:13 afterView:subtitle];
+    [self.contentStack addArrangedSubview:[self makePrizeRowWithSymbol:@"sparkles" title:@"DISCORD NITRO" detail:@"A little premium upgrade for the holidays."]];
+    [self.contentStack setCustomSpacing:8 afterView:self.contentStack.arrangedSubviews.lastObject];
+    [self.contentStack addArrangedSubview:[self makePrizeRowWithSymbol:@"giftcard.fill" title:@"CASH PRIZES" detail:@"A chance to take home a little extra."]];
+    [self.contentStack setCustomSpacing:17 afterView:self.contentStack.arrangedSubviews.lastObject];
 
-    UILabel *details = [self label:@"We're giving away free Discord Nitro and cash prizes on December 25." size:14 weight:UIFontWeightRegular color:[UIColor colorWithWhite:0.78 alpha:1]];
-    details.textAlignment = NSTextAlignmentCenter;
-    [stack addArrangedSubview:details];
-    [stack setCustomSpacing:22 afterView:details];
+    UIView *datePanel = [UIView new];
+    datePanel.translatesAutoresizingMaskIntoConstraints = NO;
+    datePanel.backgroundColor = [UIColor colorWithRed:0.55 green:0.18 blue:0.17 alpha:0.16];
+    datePanel.layer.cornerRadius = 14;
+    datePanel.layer.borderWidth = 1;
+    datePanel.layer.borderColor = [UIColor colorWithRed:0.78 green:0.40 blue:0.34 alpha:0.20].CGColor;
+
+    UILabel *date = [self label:@"DECEMBER 25" size:15 weight:UIFontWeightBold color:SGChristmasColor(0.94, 0.79, 0.58) alignment:NSTextAlignmentCenter];
+    UILabel *dateCaption = [self label:@"GIVEAWAY DAY  •  DETAILS IN OUR DISCORD" size:8 weight:UIFontWeightSemibold color:SGChristmasColor(0.76, 0.70, 0.62) alignment:NSTextAlignmentCenter];
+    [datePanel addSubview:date];
+    [datePanel addSubview:dateCaption];
+    [NSLayoutConstraint activateConstraints:@[
+        [date.topAnchor constraintEqualToAnchor:datePanel.topAnchor constant:12],
+        [date.leadingAnchor constraintEqualToAnchor:datePanel.leadingAnchor constant:8],
+        [date.trailingAnchor constraintEqualToAnchor:datePanel.trailingAnchor constant:-8],
+        [dateCaption.topAnchor constraintEqualToAnchor:date.bottomAnchor constant:4],
+        [dateCaption.leadingAnchor constraintEqualToAnchor:datePanel.leadingAnchor constant:8],
+        [dateCaption.trailingAnchor constraintEqualToAnchor:datePanel.trailingAnchor constant:-8],
+        [dateCaption.bottomAnchor constraintEqualToAnchor:datePanel.bottomAnchor constant:-12],
+        [datePanel.heightAnchor constraintGreaterThanOrEqualToConstant:65]
+    ]];
+    [self.contentStack addArrangedSubview:datePanel];
+    [self.contentStack setCustomSpacing:16 afterView:datePanel];
 
     UIButton *join = [UIButton buttonWithType:UIButtonTypeSystem];
     join.translatesAutoresizingMaskIntoConstraints = NO;
-    join.backgroundColor = [UIColor colorWithRed:0.79 green:0.87 blue:0.77 alpha:1];
-    join.layer.cornerRadius = 13;
+    join.backgroundColor = SGChristmasColor(0.82, 0.72, 0.48);
+    join.layer.cornerRadius = 15;
     join.layer.cornerCurve = kCACornerCurveContinuous;
-    [join setTitle:@"JOIN THE DISCORD" forState:UIControlStateNormal];
-    [join setTitleColor:[UIColor colorWithRed:0.055 green:0.10 blue:0.075 alpha:1] forState:UIControlStateNormal];
+    [join setTitle:@"JOIN THE TAURUS DISCORD" forState:UIControlStateNormal];
+    [join setTitleColor:SGChristmasColor(0.08, 0.12, 0.09) forState:UIControlStateNormal];
     join.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
-    join.titleLabel.attributedText = [[NSAttributedString alloc] initWithString:@"JOIN THE DISCORD" attributes:@{
-        NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightBold],
-        NSKernAttributeName:@1.1,
-        NSForegroundColorAttributeName:[UIColor colorWithRed:0.055 green:0.10 blue:0.075 alpha:1]
-    }];
-    [join.heightAnchor constraintEqualToConstant:50].active = YES;
+    join.titleLabel.adjustsFontSizeToFitWidth = YES;
+    join.titleLabel.minimumScaleFactor = 0.85;
+    [join setImage:[UIImage systemImageNamed:@"arrow.up.right"] forState:UIControlStateNormal];
+    join.tintColor = SGChristmasColor(0.08, 0.12, 0.09);
+    join.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
+    join.imageEdgeInsets = UIEdgeInsetsMake(0, 8, 0, -8);
+    [join.heightAnchor constraintEqualToConstant:52].active = YES;
     [join addTarget:self action:@selector(joinDiscord) forControlEvents:UIControlEventTouchUpInside];
-    [stack addArrangedSubview:join];
-    [stack setCustomSpacing:8 afterView:join];
+    [self.contentStack addArrangedSubview:join];
+    [self.contentStack setCustomSpacing:8 afterView:join];
+
+    UILabel *footnote = [self label:@"Join the server to see the giveaway rules and enter." size:10 weight:UIFontWeightRegular color:SGChristmasColor(0.59, 0.66, 0.60) alignment:NSTextAlignmentCenter];
+    [self.contentStack addArrangedSubview:footnote];
+    [self.contentStack setCustomSpacing:6 afterView:footnote];
 
     UIButton *later = [UIButton buttonWithType:UIButtonTypeSystem];
     [later setTitle:@"Maybe later" forState:UIControlStateNormal];
     [later setTitleColor:[UIColor colorWithWhite:0.72 alpha:1] forState:UIControlStateNormal];
-    later.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    later.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
     [later.heightAnchor constraintEqualToConstant:38].active = YES;
     [later addTarget:self action:@selector(dismiss) forControlEvents:UIControlEventTouchUpInside];
-    [stack addArrangedSubview:later];
+    [self.contentStack addArrangedSubview:later];
 
     [NSLayoutConstraint activateConstraints:@[
         [self.card.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
         [self.card.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
-        [self.card.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.leadingAnchor constant:22],
-        [self.card.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor constant:-22],
-        [self.card.widthAnchor constraintLessThanOrEqualToConstant:360],
-        [stack.topAnchor constraintEqualToAnchor:self.card.topAnchor constant:27],
-        [stack.leadingAnchor constraintEqualToAnchor:self.card.leadingAnchor constant:25],
-        [stack.trailingAnchor constraintEqualToAnchor:self.card.trailingAnchor constant:-25],
-        [stack.bottomAnchor constraintEqualToAnchor:self.card.bottomAnchor constant:-19]
+        [self.card.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.leadingAnchor constant:18],
+        [self.card.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor constant:-18],
+        [self.card.widthAnchor constraintLessThanOrEqualToConstant:390],
+        [self.card.heightAnchor constraintEqualToConstant:MIN(700, MAX(300, self.bounds.size.height - 48))],
+        [self.scrollView.topAnchor constraintEqualToAnchor:self.card.topAnchor constant:10],
+        [self.scrollView.leadingAnchor constraintEqualToAnchor:self.card.leadingAnchor constant:10],
+        [self.scrollView.trailingAnchor constraintEqualToAnchor:self.card.trailingAnchor constant:-10],
+        [self.scrollView.bottomAnchor constraintEqualToAnchor:self.card.bottomAnchor constant:-10],
+        [self.contentStack.topAnchor constraintEqualToAnchor:self.scrollView.contentLayoutGuide.topAnchor constant:0],
+        [self.contentStack.leadingAnchor constraintEqualToAnchor:self.scrollView.frameLayoutGuide.leadingAnchor constant:0],
+        [self.contentStack.trailingAnchor constraintEqualToAnchor:self.scrollView.frameLayoutGuide.trailingAnchor constant:0],
+        [self.contentStack.bottomAnchor constraintEqualToAnchor:self.scrollView.contentLayoutGuide.bottomAnchor constant:0]
     ]];
+    [self.card.widthAnchor constraintEqualToAnchor:self.widthAnchor constant:-36].active = YES;
 }
 
 - (void)buildSnow {
@@ -163,20 +332,20 @@ static UIImage *SGChristmasSnowflakeImage(void) {
     CAEmitterCell *snow = [CAEmitterCell emitterCell];
     snow.name = @"snow";
     snow.contents = (id)SGChristmasSnowflakeImage().CGImage;
-    snow.birthRate = 3.2;
-    snow.lifetime = 10;
-    snow.lifetimeRange = 3;
-    snow.velocity = 34;
-    snow.velocityRange = 22;
-    snow.yAcceleration = 12;
-    snow.xAcceleration = 4;
-    snow.scale = 0.34;
-    snow.scaleRange = 0.30;
+    snow.birthRate = 2.4;
+    snow.lifetime = 9;
+    snow.lifetimeRange = 2;
+    snow.velocity = 28;
+    snow.velocityRange = 18;
+    snow.yAcceleration = 10;
+    snow.xAcceleration = 3;
+    snow.scale = 0.30;
+    snow.scaleRange = 0.22;
     snow.alphaSpeed = -0.025;
-    snow.spinRange = 1.2;
+    snow.spinRange = 0.8;
     self.snowLayer.emitterCells = @[snow];
-    self.snowLayer.zPosition = 20;
-    [self.layer addSublayer:self.snowLayer];
+    self.snowLayer.zPosition = 0;
+    [self.layer insertSublayer:self.snowLayer atIndex:0];
 }
 
 - (void)layoutSubviews {
@@ -184,11 +353,12 @@ static UIImage *SGChristmasSnowflakeImage(void) {
     self.snowLayer.frame = self.bounds;
     self.snowLayer.emitterPosition = CGPointMake(CGRectGetMidX(self.bounds), -8);
     self.snowLayer.emitterSize = CGSizeMake(MAX(self.bounds.size.width, 320), 1);
+    self.heroGradient.frame = self.contentStack.arrangedSubviews.firstObject.bounds;
 }
 
 - (void)show {
-    self.transform = CGAffineTransformMakeScale(0.975, 0.975);
-    [UIView animateWithDuration:0.42 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+    self.transform = CGAffineTransformMakeScale(0.965, 0.965);
+    [UIView animateWithDuration:0.48 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
         self.alpha = 1;
         self.transform = CGAffineTransformIdentity;
     } completion:nil];
@@ -200,7 +370,7 @@ static UIImage *SGChristmasSnowflakeImage(void) {
 }
 
 - (void)dismiss {
-    [UIView animateWithDuration:0.22 animations:^{
+    [UIView animateWithDuration:0.24 animations:^{
         self.alpha = 0;
         self.transform = CGAffineTransformMakeScale(0.985, 0.985);
     } completion:^(__unused BOOL finished) {
