@@ -557,8 +557,8 @@ static void clearHomeAura(UICollectionView *list) {
 }
 
 static UIColor *homeThemeCanvasColor(void) {
-    // Use the same resolved page colour as every other Taurus page, including custom themes.
-    return SGPageBackground();
+    // Home is intentionally excluded from Taurus Themes; preserve Spotify's native #121212 canvas.
+    return [UIColor colorWithWhite:(18.0 / 255.0) alpha:1];
 }
 
 static BOOL homeRGB(CGColorRef color, CGFloat *red, CGFloat *green, CGFloat *blue) {
