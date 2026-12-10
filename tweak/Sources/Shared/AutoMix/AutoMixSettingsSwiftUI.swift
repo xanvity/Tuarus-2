@@ -90,7 +90,7 @@ private struct MixStudioRootView: View {
             Circle().fill(masterOn ? accent : Color.gray).frame(width: 8, height: 8)
         }
         .padding(16)
-        .background(cardSurface(tint: accent, active: masterOn))
+        .background(cardSurface())
     }
 
     private var engineCard: some View {
@@ -179,7 +179,7 @@ private struct MixStudioRootView: View {
                 .font(.system(size: 10)).foregroundStyle(.secondary).padding(.top, 7)
         }
         .padding(16)
-        .background(cardSurface(tint: accent, active: false))
+        .background(cardSurface())
     }
 
     private var auditionCard: some View {
@@ -259,7 +259,7 @@ private struct MixStudioRootView: View {
         }.buttonStyle(.plain)
     }
 
-    private func cardSurface(tint: Color, active: Bool) -> some View {
+    private func cardSurface() -> some View {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
             .fill(Color(uiColor: SGCardBackground()))
             .overlay {

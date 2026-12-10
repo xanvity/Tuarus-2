@@ -34,7 +34,6 @@ private struct SGTaurusSettingsRoot: View {
     @State private var alertTitle = ""
     @State private var alertMessage = ""
     @State private var showingAlert = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var accent: Color { Color(uiColor: SGGreen()) }
     private var background: Color { Color(uiColor: SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()) }
