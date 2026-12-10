@@ -906,8 +906,13 @@ static void applyDock(BOOL animated) {
         sg_miniTouchHost.clipsToBounds = NO;
     }
     if (sg_miniTouchHost.superview != touchRoot) {
+        UIView *oldRoot = sg_miniTouchHost.superview;
+        CGRect startingFrame = oldRoot
+            ? [oldRoot convertRect:sg_miniTouchHost.frame toView:touchRoot]
+            : targetInRoot;
         [sg_miniTouchHost removeFromSuperview];
         [touchRoot addSubview:sg_miniTouchHost];
+        sg_miniTouchHost.frame = startingFrame;
     }
     if (mini.superview != sg_miniTouchHost) [sg_miniTouchHost addSubview:mini];
     if (touchRoot.subviews.lastObject != sg_miniTouchHost) [touchRoot bringSubviewToFront:sg_miniTouchHost];
