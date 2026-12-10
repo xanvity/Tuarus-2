@@ -59,7 +59,30 @@ void SGPickAccent(void) {
     [SGTopController() presentViewController:picker animated:YES completion:nil];
 }
 
+// UIColor is created before Spotify attaches many Home labels and layers to their views,
+// so the global accent hooks cannot infer a target from the UIColor call itself. Detect the
+// visible Home feed and leave Spotify's original palette alone while that page is on screen.
+static BOOL isHomePageVisible(void) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (!window.isKeyWindow || window.hidden || window.alpha < 0.01) continue;
+            __block BOOL foundHome = NO;
+            SGForEachView(window, ^(UIView *view) {
+                if (foundHome || ![NSStringFromClass(object_getClass(view)) containsString:@"Home_EvoPageImpl13HomeStructure"]) return;
+                for (UIView *ancestor = view; ancestor; ancestor = ancestor.superview) {
+                    if (ancestor.hidden || ancestor.alpha < 0.01) return;
+                }
+                foundHome = (view.window == window);
+            });
+            if (foundHome) return YES;
+        }
+    }
+    return NO;
+}
+
 static BOOL swap(CGFloat *r, CGFloat *g, CGFloat *b) {
+    if (isHomePageVisible()) return NO;
     for (size_t i = 0; i < sizeof(kGreens) / sizeof(kGreens[0]); i++) {
         CGFloat gr, gg, gb;
         unpack(kGreens[i], &gr, &gg, &gb);

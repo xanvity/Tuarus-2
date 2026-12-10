@@ -308,22 +308,42 @@ static void sgRefreshPlayerTitleColor(void) {
 }
 
 - (void)setTextColor:(UIColor *)color {
-    if (sg_settingTitleColor || self != sg_playerTitleLabel) {
+    if (sg_settingTitleColor) {
         %orig(color);
         return;
     }
 
-    // Remember Spotify's latest native color so a reused label can be restored
-    // without being left transparent or tinted after it stops being the title.
+    // Spotify can reconfigure the title label during the upward collapse/expand
+    // pass before InformationElementsUnit receives its next layout callback. Do
+    // not rely only on the previously cached weak label: resolve the live title
+    // inside Spotify's title host before allowing its native white to overwrite
+    // the Taurus effect.
+    BOOL isCurrentTitle = (self == sg_playerTitleLabel);
+    UIView *host = sg_playerInfoUnit.viewIfLoaded;
+    if (!isCurrentTitle && host && sgViewIsInside(self, host)) {
+        UILabel *current = sgFindCurrentTitleLabel(host);
+        isCurrentTitle = (current == (UILabel *)self);
+        if (isCurrentTitle) sg_playerTitleLabel = (UILabel *)self;
+    }
+
+    if (!isCurrentTitle) {
+        %orig(color);
+        return;
+    }
+
+    // Keep Spotify's latest native color for safe restoration if the label is reused.
     if (color) {
         objc_setAssociatedObject(self, &kSGTitleOriginalColorKey, color,
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
-    UIColor *forced =
-        SGInt(SGKeyPlayerTitleColorMode, 0) > 0
-            ? UIColor.clearColor : sgSelectedTitleColor();
+    UIColor *forced = SGInt(SGKeyPlayerTitleColorMode, 0) > 0
+        ? UIColor.clearColor : sgSelectedTitleColor();
     %orig(forced);
+
+    // Rebuild/resize the gradient mask immediately after Spotify changes the
+    // native label color, rather than waiting for a later downward-scroll layout.
+    sgApplyTitleStyle((UILabel *)self);
 }
 
 %end
