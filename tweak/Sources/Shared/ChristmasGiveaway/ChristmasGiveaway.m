@@ -276,15 +276,18 @@ static UIImage *SGChristmasSnowflakeImage(void) {
     join.backgroundColor = SGChristmasColor(0.82, 0.72, 0.48);
     join.layer.cornerRadius = 15;
     join.layer.cornerCurve = kCACornerCurveContinuous;
-    [join setTitle:@"JOIN THE TAURUS DISCORD" forState:UIControlStateNormal];
-    [join setTitleColor:SGChristmasColor(0.08, 0.12, 0.09) forState:UIControlStateNormal];
-    join.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
-    join.titleLabel.adjustsFontSizeToFitWidth = YES;
-    join.titleLabel.minimumScaleFactor = 0.85;
-    [join setImage:[UIImage systemImageNamed:@"arrow.up.right"] forState:UIControlStateNormal];
-    join.tintColor = SGChristmasColor(0.08, 0.12, 0.09);
-    join.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
-    join.imageEdgeInsets = UIEdgeInsetsMake(0, 8, 0, -8);
+    UIButtonConfiguration *joinConfiguration = [UIButtonConfiguration plainButtonConfiguration];
+    joinConfiguration.attributedTitle = [[NSAttributedString alloc] initWithString:@"JOIN THE TAURUS DISCORD" attributes:@{
+        NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightBold]
+    }];
+    joinConfiguration.image = [UIImage systemImageNamed:@"arrow.up.right"];
+    joinConfiguration.imagePlacement = NSDirectionalRectEdgeTrailing;
+    joinConfiguration.imagePadding = 8;
+    joinConfiguration.baseForegroundColor = SGChristmasColor(0.08, 0.12, 0.09);
+    joinConfiguration.contentInsets = NSDirectionalEdgeInsetsMake(0, 14, 0, 14);
+    joinConfiguration.background.backgroundColor = SGChristmasColor(0.82, 0.72, 0.48);
+    joinConfiguration.background.cornerRadius = 15;
+    join.configuration = joinConfiguration;
     [join.heightAnchor constraintEqualToConstant:52].active = YES;
     [join addTarget:self action:@selector(joinDiscord) forControlEvents:UIControlEventTouchUpInside];
     [self.contentStack addArrangedSubview:join];
