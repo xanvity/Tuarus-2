@@ -1,13 +1,13 @@
 #import "Core/SGCore.h"
 
-// Neutral and darker than #1A1A1A, but not already black.
+// Neutral dark surfaces, including charcoal fills such as #1F1F1F.
 static BOOL isBaseGrey(CGColorRef color) {
     if (!color || CFGetTypeID(color) != CGColorGetTypeID()) return NO;
     const CGFloat *c = CGColorGetComponents(color);
     size_t n = CGColorGetNumberOfComponents(color);
-    if (n == 2) return c[0] > 0.01 && c[0] <= 0.10;
+    if (n == 2) return c[0] > 0.01 && c[0] <= 0.22;
     if (n < 3) return NO;
-    return c[0] > 0.01 && c[0] <= 0.10 && fabs(c[0] - c[1]) < 0.02 && fabs(c[1] - c[2]) < 0.02;
+    return c[0] > 0.01 && c[0] <= 0.22 && fabs(c[0] - c[1]) < 0.02 && fabs(c[1] - c[2]) < 0.02;
 }
 
 static UIColor *themeSurfaceColor(void) {
@@ -41,14 +41,18 @@ static CGColorRef copyThemeBackground(CGColorRef color) {
 }
 
 static BOOL isTaurusThemeSurface(CALayer *layer) {
-    UIView *view = (UIView *)layer.delegate;
-    if (![view isKindOfClass:UIView.class] || view.layer != layer) return NO;
-    for (UIView *parent = view; parent; parent = parent.superview) {
-        NSString *name = NSStringFromClass(parent.class);
-        if ([name containsString:@"BrowsePageImpl"] ||
-            [name containsString:@"YourLibraryView"] ||
-            [name containsString:@"FolderView"] ||
-            [name containsString:@"YourLibrarySearchView"]) return YES;
+    // Gradient and decorative layers are often sublayers, not UIView backing layers.
+    // Walk upward to the owning page view so those surfaces receive the same theme.
+    for (CALayer *cursor = layer; cursor; cursor = cursor.superlayer) {
+        UIView *view = (UIView *)cursor.delegate;
+        if (![view isKindOfClass:UIView.class] || view.layer != cursor) continue;
+        for (UIView *parent = view; parent; parent = parent.superview) {
+            NSString *name = NSStringFromClass(parent.class);
+            if ([name containsString:@"BrowsePageImpl"] ||
+                [name containsString:@"YourLibraryView"] ||
+                [name containsString:@"FolderView"] ||
+                [name containsString:@"YourLibrarySearchView"]) return YES;
+        }
     }
     return NO;
 }
