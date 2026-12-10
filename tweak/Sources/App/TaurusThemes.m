@@ -482,6 +482,8 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
 
 - (void)themeCardTapped:(SGTaurusThemeCard *)card {
     SGSetInt(kSGThemePresetKey, card.themeIndex);
+    // Refresh the redesigned accent cache as well as the theme preview.
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRAccentDidChangeNotification object:nil];
     [self refreshSelection];
     UIImpactFeedbackGenerator *feedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
     [feedback prepare]; [feedback impactOccurred];
