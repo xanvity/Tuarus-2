@@ -8,6 +8,8 @@ extern void SGChristmasGiveawayShowAfterTour(void);
 static NSString * const kTaurusOnboardingCompleted =
     @"com.taurus2.onboarding.completed.v2";
 
+static __weak TaurusOnboarding *sgTaurusActiveGuide = nil;
+
 @interface TaurusOnboarding ()
 
 @property (nonatomic, strong) CAGradientLayer *backgroundLayer;
@@ -576,7 +578,6 @@ static NSString * const kTaurusOnboardingCompleted =
 #pragma mark - First-launch presentation
 
 static BOOL sgTaurusOnboardingPresentedThisRun = NO;
-static __weak TaurusOnboarding *sgTaurusActiveGuide = nil;
 
 static UIWindow *SGTaurusOnboardingLaunchWindow(void) {
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
