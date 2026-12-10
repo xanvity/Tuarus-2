@@ -804,13 +804,14 @@ static void openPlayer(void) {
         mini.userInteractionEnabled = NO;
     }
 
-    BOOL fired = NO;
-    for (UIView *v = sgr_nowPlayingCard ?: sg_cardArtwork; v; v = v.superview) {
+    UIView *card = sgr_nowPlayingCard ?: sg_cardArtwork;
+    BOOL fired = card ? SGRFireTapRecognizersInTree(card) : NO;
+
+    // Spotify may attach its open-player recognizer to the card's wrapper rather
+    // than the painted card itself. Check each ancestor directly, up to the bar.
+    for (UIView *v = card.superview; !fired && v; v = v.superview) {
         if (!v.window) break;
-        if (SGRFireTapRecognizers(v)) {
-            fired = YES;
-            break;
-        }
+        if (SGRFireTapRecognizers(v)) fired = YES;
         if (v == stop) break;
     }
 
