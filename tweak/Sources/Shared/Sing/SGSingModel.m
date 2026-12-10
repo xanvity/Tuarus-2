@@ -50,7 +50,10 @@ static const SGSingModelDescriptor kModels[] = {
     {"separator-light.mlmodelc", "separator-light.mlmodelc", "Download-vitrine-light", "separator-light.mlmodelc", kLightFiles},
 };
 
-static NSString *const kSessionIdentifier = @"spotifyglass.sing.model";
+// Version the background session when changing the download implementation. iOS persists
+// background-session task and temporary-file state beyond an app process; a fresh identifier
+// prevents this build from reconnecting tasks created by older downloader versions.
+static NSString *const kSessionIdentifier = @"spotifyglass.sing.model.v2";
 static NSString *const kDownloadKindKey = @"spotifyglass.sing.modelDownloadKind";
 static const int64_t kHeadroom = 64ll << 20;               // free space left over once the model is in
 static const NSTimeInterval kProgressInterval = 0.25;      // between two progress notifications
@@ -205,6 +208,9 @@ static NSURLSession *session(void) {
         NSURLSessionConfiguration *configuration = [NSURLSessionConfiguration backgroundSessionConfigurationWithIdentifier:kSessionIdentifier];
         configuration.sessionSendsLaunchEvents = YES;
         configuration.discretionary = NO;
+        configuration.HTTPMaximumConnectionsPerHost = 1;
+        configuration.URLCache = nil;
+        configuration.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
         sg_session = [NSURLSession sessionWithConfiguration:configuration delegate:[SGSingModelDelegate new]
                                              delegateQueue:NSOperationQueue.mainQueue];
     }
