@@ -82,7 +82,7 @@ static UILabel *titleIn(UIView *header) {
     UILabel *title = objc_getAssociatedObject(header, &kTitleKey);
     if (!title) {
         title = [UILabel new];
-        title.textColor = SGRPrimary();
+        title.textColor = UIColor.whiteColor;
         title.accessibilityTraits = UIAccessibilityTraitHeader;
         title.adjustsFontSizeToFitWidth = YES;
         title.minimumScaleFactor = 0.6;
