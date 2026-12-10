@@ -1,23 +1,24 @@
-// The Home redesign: Spotify's Home page kept, with its controllers, lists and cards, decluttered to a
-// music app on black and restyled from the Kit.
+// Taurus Home: Spotify continues to own the live, personalized feed and all of its content.
+// Taurus owns the presentation layer only. Unknown and newly introduced Spotify section types remain visible.
 //
-//     HomeSections.x   known video and episode sections collapse; the shortcuts grid, DJ and shelves of
-//                      cards stay, and unknown feed sections remain visible. The DJ loses its heading, and
-//                      the flags the redesign forces on Home
-//     HomeHeader.x     a large title where the filter pills were, the avatar at the trailing edge, no scrim
-//     HomeHeadings.x   the shelves' headings in the Music app's size, drawn over Spotify's
-//     HomeCards.x      the Encore button every card is: shortcut tiles (HomeTiles.m), continuous corners on the
-//                      shelf covers, the DJ card at the card radius without its talking transcript
-//     HomeTiles.m      a shortcut tile's picture run across the tile, blurred behind its title
-//     HomeTopPicks.x   the first shelf drawn large, and the page gradient's top-pick, custom-colour or song modes
-//     HomePerf.x       FLEX builds: the frames of each scroll of Home and the time the hooks above took
+//     HomeSections.x   compatibility diagnostic; never filters or collapses feed sections
+//     HomeHeader.x     localized Home title, profile control, optional Spotify filter pills and scroll treatment
+//     HomeHeadings.x   larger shelf headings held to Spotify's labels and original touch/accessibility behavior
+//     HomeCards.x      continuous cover corners, restrained glass backing for the enlarged first shelf, DJ card polish
+//     HomeTiles.m      artwork-aware shortcut tiles with a subtle surface tint and sheen
+//     HomeTopPicks.x   optional enlarged first shelf and artwork/song/custom gradient treatments
+//     HomePerf.x       debug builds: Home scroll frame timing and hook cost diagnostics
+//
+// Do not add a second feed controller or hard-code a list of shelf names. Spotify's feed is personalized,
+// changes by account and region, and can gain new section types. Keep its models, ordering, refresh,
+// loading, navigation, and playback paths intact; style only the views that Spotify supplies.
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
-// Threading: main thread only.
+// Threading: Home view mutations are main-thread only.
 #import <UIKit/UIKit.h>
 #import "Settings/SGModPage.h"
 
-// Whether HomeSections.x has collapsed the section in this cell.
+// Compatibility diagnostic. Taurus does not collapse any Spotify Home feed section.
 BOOL SGRHomeSectionCollapsed(UIView *cell);
 
 // Styles a shortcut tile (id=Shortcut.Card.Home) and keeps its picture in step with its cover (HomeTiles.m).
@@ -36,8 +37,8 @@ typedef NS_ENUM(NSUInteger, SGRHomeProbe) {
 CFTimeInterval SGRHomeProbeBegin(void);
 void SGRHomeProbeEnd(SGRHomeProbe probe, CFTimeInterval began);
 
-// The "Home page" switch of Appearance: on, the glass Home (mixes first, glass pills, gradient, scrolling header);
-// off, the Home as it was. Read once at launch (HomeCards.x).
+// The "Home page" switch of Appearance: on, the glass Home; off, the Home as it was.
+// Read once at launch (HomeCards.x).
 #define SGRKeyHomeGlass @"spotifyglass.redesign.home.glass"
 #define SGRKeyHomeTopPicks @"spotifyglass.redesign.home.toppicks"
 #define SGRKeyHomeGradientMode @"spotifyglass.redesign.home.gradient.mode"
