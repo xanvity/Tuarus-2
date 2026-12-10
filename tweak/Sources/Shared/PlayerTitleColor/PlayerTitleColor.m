@@ -35,12 +35,12 @@ UIViewController *SGPlayerTitleColorSettingsPage(void) {
         picker.delegate = delegate;
         [SGTopController() presentViewController:picker animated:YES completion:nil];
     });
-    SGModRow *mode = SGChoiceRow(@"Color effect", nil, SGKeyPlayerTitleColorMode, @[@"Solid", @"Rainbow"], 0);
+    SGModRow *mode = SGChoiceRow(@"Color effect", nil, SGKeyPlayerTitleColorMode, @[@"Solid", @"Rainbow", @"Neon Flow", @"Ocean", @"Sunset", @"Aurora", @"Fire", @"Ice", @"Candy", @"Gold", @"Emerald", @"Cyber"], 0);
     mode.chosen = ^(NSInteger index) {
         [[NSNotificationCenter defaultCenter] postNotificationName:SGPlayerTitleColorDidChangeNotification object:nil];
     };
     return [[SGModPage alloc] initWithTitle:@"Player title color"
-        intro:@"Change the track title in the Now Playing player. The artist and other app text are left unchanged."
+        intro:@"Choose a solid title color or a moving finish. The same effect follows the track in the full player and mini player."
         sections:@[SGSection(nil, @[pick, mode])]
-        footer:@"Rainbow uses an animated spectrum. Solid uses the color selected above."];
+        footer:@"Eleven animated finishes are available. Solid uses the color selected above."];
 }
