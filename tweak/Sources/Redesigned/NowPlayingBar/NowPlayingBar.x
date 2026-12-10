@@ -340,6 +340,35 @@ static UIImage *customCardCover(void) {
     return path.length ? [UIImage imageWithContentsOfFile:path] : nil;
 }
 
+static BOOL sg_isDeviceOrConnectText(NSString *text) {
+    if (!text.length) return NO;
+    return [text isEqualToString:@"HD 450BT"] || [text containsString:@"HD 450BT"] ||
+           [text hasPrefix:@"Bluetooth"] || [text hasPrefix:@"\U0001F3A7"] ||
+           [text containsString:@"Connect"] || [text containsString:@"Listening on"] ||
+           [text containsString:@"Playing from"];
+}
+
+static BOOL sg_isConnectOrDeviceLabel(UILabel *label, UIView *card) {
+    if (!label || !card) return NO;
+    if (sg_isDeviceOrConnectText(label.text ?: @"")) return YES;
+    for (UIView *v = label; v && v != card; v = v.superview) {
+        NSString *cls = NSStringFromClass(v.class);
+        if ([cls containsString:@"Connect"] || [cls containsString:@"Device"]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static __attribute__((unused)) void sg_setLabelTextClean(UILabel *label, NSString *value) {
+    if (!label || !value.length) return;
+    if (![label.text isEqualToString:value] || label.attributedText != nil) {
+        label.attributedText = nil;
+        label.text = value;
+    }
+}
+
+
 static NSString *sg_resolvedTrackTitle(id track) {
     if (!track || track == NSNull.null) return @"";
     NSDictionary *metadata = sg_safeMetadata(track);
@@ -389,6 +418,53 @@ static NSString *sg_resolvedTrackArtist(id track) {
         if (valid.count) return [valid componentsJoinedByString:@", "];
     }
     return @"";
+}
+
+static __attribute__((unused)) NSString *sg_resolvedTrackDisplayTitle(id track) {
+    NSString *title = sg_resolvedTrackTitle(track);
+    NSString *artist = sg_resolvedTrackArtist(track);
+    if (!title.length) return artist;
+    if (!artist.length) return title;
+    return [NSString stringWithFormat:@"%@ • %@", title, artist];
+}
+
+static __attribute__((unused)) UILabel *sg_findTitleLabel(UIView *card, NSString *titleText) {
+    if (!card) return nil;
+    __block UILabel *identified = nil;
+    NSMutableArray<UILabel *> *candidates = [NSMutableArray array];
+
+    SGForEachView(card, ^(UIView *v) {
+        if (![v isKindOfClass:UILabel.class] || !v.window) return;
+        UILabel *lbl = (UILabel *)v;
+        if ([lbl.accessibilityIdentifier isEqualToString:@"now-playing-title-label"]) {
+            identified = lbl;
+            return;
+        }
+        if (sg_isConnectOrDeviceLabel(lbl, card)) return;
+        [candidates addObject:lbl];
+    });
+
+    if (identified) return identified;
+
+    if (titleText.length) {
+        for (UILabel *lbl in candidates) {
+            if ([lbl.text isEqualToString:titleText]) {
+                return lbl;
+            }
+        }
+    }
+
+    UILabel *largestFontLabel = nil;
+    CGFloat maxPointSize = 0.0;
+    for (UILabel *lbl in candidates) {
+        if (lbl.hidden || lbl.alpha <= 0.01) continue;
+        CGFloat pt = lbl.font.pointSize;
+        if (pt > maxPointSize) {
+            maxPointSize = pt;
+            largestFontLabel = lbl;
+        }
+    }
+    return largestFontLabel;
 }
 
 static void restyleCardContent(UIView *card) {
