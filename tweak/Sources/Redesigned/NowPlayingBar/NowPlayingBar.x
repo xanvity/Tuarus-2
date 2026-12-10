@@ -482,8 +482,9 @@ static void restyleCardContent(UIView *card) {
             }
             title.hidden = NO;
             title.alpha = 1.0;
-            // Match the selected title color in the docked mini-player.
-            SGApplyPlayerTitleColorToLabel(title);
+            // Track this separate Spotify card label so Spotify cannot overwrite
+            // the Taurus title effect during the dock/undock transition.
+            SGTrackNowPlayingBarTitleLabel(title);
         }
     }
     if (customCover) {
