@@ -98,11 +98,13 @@ static void SGShowWellbeingReminder(UITextField *field, NSString *query) {
         message:@"If you’re ever feeling down, just know people care about you. They might not always show it, but they really do.\n\nYou don’t have to handle a hard moment on your own. If you can, reach out to someone you trust.\n\nIn the U.S., call or text 988 any time to reach the Suicide & Crisis Lifeline."
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"I'm okay" style:UIAlertActionStyleDefault handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Call or text 988" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:@"Call 988" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
         NSURL *url = [NSURL URLWithString:@"tel:988"];
-        if (url && [UIApplication.sharedApplication canOpenURL:url]) {
-            [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
-        }
+        if (url) [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Text 988" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        NSURL *url = [NSURL URLWithString:@"sms:988"];
+        if (url) [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
     }]];
     [presenter presentViewController:alert animated:YES completion:nil];
 }
