@@ -4,7 +4,6 @@
 
 static const void *kSGReminderAttachedKey = &kSGReminderAttachedKey;
 static const void *kSGReminderLastQueryKey = &kSGReminderLastQueryKey;
-static const void *kSGReminderShownKey = &kSGReminderShownKey;
 
 static NSArray<NSString *> *SGWellbeingPhrases(void) {
     static NSArray<NSString *> *phrases;
@@ -88,10 +87,10 @@ static void SGShowWellbeingReminder(UITextField *field, NSString *query) {
     if (!SGIsSpotifySearchField(field)) return;
     NSString *last = objc_getAssociatedObject(field, kSGReminderLastQueryKey);
     if ([last isEqualToString:query]) return;
-    objc_setAssociatedObject(field, kSGReminderLastQueryKey, query, OBJC_ASSOCIATION_COPY_NONATOMIC);
 
     UIViewController *presenter = SGVisiblePresenter(field);
     if (!presenter || presenter.isBeingDismissed || presenter.presentedViewController) return;
+    objc_setAssociatedObject(field, kSGReminderLastQueryKey, query, OBJC_ASSOCIATION_COPY_NONATOMIC);
 
     UIAlertController *alert = [UIAlertController
         alertControllerWithTitle:@"A reminder, just in case"
