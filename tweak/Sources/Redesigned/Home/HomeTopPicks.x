@@ -246,10 +246,14 @@ static BOOL sectionContainsEpisodeRecommendations(UIView *cell) {
         if ([view isKindOfClass:UICollectionView.class]) { page = (UICollectionView *)view; break; }
     }
     UIColor *canvas = homeThemeCanvasColor();
-    if (page) page.backgroundColor = canvas;
-    cell.backgroundColor = canvas;
-    cell.contentView.backgroundColor = canvas;
-    content.backgroundColor = canvas;
+    UIColor *surface = SGRHomeGlassStyle() ? UIColor.clearColor : canvas;
+    if (page) {
+        page.backgroundColor = surface;
+        page.opaque = !SGRHomeGlassStyle();
+    }
+    cell.backgroundColor = surface;
+    cell.contentView.backgroundColor = surface;
+    content.backgroundColor = surface;
     // Spotify also paints neutral fills several levels down inside reused section wrappers.
     // Keep artwork and non-neutral card surfaces untouched.
     stripBase(cell, 8);
@@ -562,11 +566,17 @@ static BOOL isHomeCanvasFill(CGColorRef color) {
 static void stripBase(UIView *cell, NSUInteger depth) {
     CGColorRef current = cell.layer.backgroundColor;
     if (isHomeCanvasFill(current)) {
-        UIColor *canvas = homeThemeCanvasColor();
-        CGFloat alpha = current ? CGColorGetAlpha(current) : 1;
-        CGColorRef replacement = CGColorCreateCopyWithAlpha(canvas.CGColor, alpha);
-        cell.layer.backgroundColor = replacement;
-        CGColorRelease(replacement);
+        if (SGRHomeGlassStyle()) {
+            // The page aura is a sublayer of the feed. Keep Spotify's neutral wrappers
+            // transparent so that the aura can show through after every reuse/layout pass.
+            cell.layer.backgroundColor = UIColor.clearColor.CGColor;
+        } else {
+            UIColor *canvas = homeThemeCanvasColor();
+            CGFloat alpha = current ? CGColorGetAlpha(current) : 1;
+            CGColorRef replacement = CGColorCreateCopyWithAlpha(canvas.CGColor, alpha);
+            cell.layer.backgroundColor = replacement;
+            CGColorRelease(replacement);
+        }
     }
     if (depth == 0) return;
     for (UIView *sub in cell.subviews) stripBase(sub, depth - 1);
@@ -590,9 +600,13 @@ static void stripShortcutNeutralSurface(UIView *view, NSUInteger depth, UIColor 
     if (color && CFGetTypeID(color) == CGColorGetTypeID() &&
         CGColorGetAlpha(color) >= 0.95 && homeRGB(color, &r, &g, &b) &&
         fabs(r - g) < 0.025 && fabs(g - b) < 0.025 && r <= 0.17) {
-        CGColorRef replacement = CGColorCreateCopyWithAlpha(canvas.CGColor, CGColorGetAlpha(color));
-        view.layer.backgroundColor = replacement;
-        CGColorRelease(replacement);
+        if (SGRHomeGlassStyle()) {
+            view.layer.backgroundColor = UIColor.clearColor.CGColor;
+        } else {
+            CGColorRef replacement = CGColorCreateCopyWithAlpha(canvas.CGColor, CGColorGetAlpha(color));
+            view.layer.backgroundColor = replacement;
+            CGColorRelease(replacement);
+        }
     }
     if (depth == 0) return;
     for (UIView *sub in view.subviews) stripShortcutNeutralSurface(sub, depth - 1, canvas);
@@ -605,8 +619,9 @@ static void normalizeHomeShortcuts(UIView *section) {
             grid = (UICollectionView *)view;
     });
     if (!grid) return;
-    UIColor *canvas = homeThemeCanvasColor();
+    UIColor *canvas = SGRHomeGlassStyle() ? UIColor.clearColor : homeThemeCanvasColor();
     grid.backgroundColor = canvas;
+    grid.opaque = !SGRHomeGlassStyle();
     stripShortcutNeutralSurface(grid, 16, canvas);
     for (UICollectionViewCell *cell in grid.visibleCells)
         stripShortcutNeutralSurface(cell, 16, canvas);
@@ -615,6 +630,10 @@ static void normalizeHomeShortcuts(UIView *section) {
 static void paintAura(UICollectionView *list, UIColor *color) {
     CAGradientLayer *gradient = objc_getAssociatedObject(list, &kAuraKey);
     if (!gradient) {
+        // The feed's own background must not sit over this layer. Its parent page keeps
+        // the native #121212 canvas visible beneath the gradient's transparent tail.
+        list.backgroundColor = UIColor.clearColor;
+        list.opaque = NO;
         gradient = [CAGradientLayer layer];
         gradient.zPosition = -1;
         gradient.locations = @[@0, @0.35, @1];
