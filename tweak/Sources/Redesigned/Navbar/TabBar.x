@@ -760,7 +760,7 @@ static void syncBar(UIView *stockBar) {
     else if (stockBar.subviews.lastObject != host) [stockBar bringSubviewToFront:host];
     if (host.window) {
         CGRect row = layoutDock(stockBar, host, bar, NULL, NULL);
-        if (sg_minimized) SGRDockNowPlayingCard(YES, row, host, NO);
+        SGRDockNowPlayingCard(sg_minimized, row, host, NO);
     }
     logBarOnce(bar);
     makeRoom(containerOf(stockBar));
