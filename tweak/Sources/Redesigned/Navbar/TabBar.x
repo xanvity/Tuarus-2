@@ -257,6 +257,17 @@ BOOL SGRFireTapRecognizers(UIView *view) {
     return fireTapRecognizers(view);
 }
 
+// Spotify can put the card's tap recognizer on an artwork/text descendant.
+// Search the native card subtree without accidentally tapping its play control.
+BOOL SGRFireTapRecognizersInTree(UIView *root) {
+    if (!root) return NO;
+    __block BOOL fired = NO;
+    SGForEachView(root, ^(UIView *view) {
+        if (!fired) fired = fireTapRecognizers(view);
+    });
+    return fired;
+}
+
 static void forwardTap(UIView *item) {
     __block BOOL sent = NO;
     SGForEachView(item, ^(UIView *v) {
