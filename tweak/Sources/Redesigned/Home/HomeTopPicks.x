@@ -409,7 +409,7 @@ static void refreshSongAura(void) {
 }
 
 // Forward declarations: the refresh entry point is above the helper implementations.
-static BOOL homeSunsetThemeActive(void);
+
 static void clearHomeAura(UICollectionView *list);
 
 void SGRHomeGradientRefresh(void) {
@@ -417,10 +417,6 @@ void SGRHomeGradientRefresh(void) {
     sg_songAuraRequest++;
     NSInteger mode = gradientMode();
     if (!sg_homeList) return;
-    if (homeSunsetThemeActive()) {
-        clearHomeAura(sg_homeList);
-        return;
-    }
     if (mode == kGradientCustom) {
         UIColor *custom = gradientColorFromRGB(SGInt(SGRKeyHomeGradientColor, -1));
         if (custom) paintAura(sg_homeList, custom);
@@ -544,10 +540,6 @@ static UIImage *coverOf(UIView *card) {
 // Keep those neutral surfaces on the selected Taurus canvas instead of leaving
  // isolated black banners between themed sections. Artwork and non-neutral cards
  // are deliberately untouched.
-static BOOL homeSunsetThemeActive(void) {
-    return !SGFlag(@"spotifyglass.amoled", NO) && SGInt(@"spotifyglass.theme.preset", 0) == 4;
-}
-
 static void clearHomeAura(UICollectionView *list) {
     if (!list) return;
     CAGradientLayer *gradient = objc_getAssociatedObject(list, &kAuraKey);
@@ -630,10 +622,6 @@ static void normalizeHomeShortcuts(UIView *section) {
 }
 
 static void paintAura(UICollectionView *list, UIColor *color) {
-    if (homeSunsetThemeActive()) {
-        clearHomeAura(list);
-        return;
-    }
     CAGradientLayer *gradient = objc_getAssociatedObject(list, &kAuraKey);
     if (!gradient) {
         gradient = [CAGradientLayer layer];
