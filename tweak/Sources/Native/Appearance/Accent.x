@@ -124,7 +124,7 @@ static CGColorRef accentCGColorForAssignment(CGColorRef color, BOOL home) {
 
 
 static void accentExistingLayerTree(CALayer *layer) {
-    if (!layer || isHomeLayer(layer)) return;
+    if (!layer) return;
     CGColorRef changed = accentCGColorForAssignment(layer.backgroundColor, NO);
     if (changed) { layer.backgroundColor = changed; CGColorRelease(changed); }
     if ([layer isKindOfClass:CAShapeLayer.class]) {
@@ -146,7 +146,12 @@ static void accentExistingLayerTree(CALayer *layer) {
         }
         if (mapped) gradient.colors = mapped;
     }
-    for (CALayer *child in layer.sublayers) accentExistingLayerTree(child);
+    // UIView's backing layer is visited by that view's own didMoveToWindow hook.
+    // Crossing into it here makes every ancestor rescan the complete descendant tree.
+    for (CALayer *child in layer.sublayers) {
+        if ([child.delegate isKindOfClass:UIView.class]) continue;
+        accentExistingLayerTree(child);
+    }
 }
 
 static void accentExistingView(UIView *view) {
