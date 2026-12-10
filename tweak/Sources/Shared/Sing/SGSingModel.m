@@ -153,6 +153,35 @@ static void logFileError(NSString *operation, NSURL *url, NSError *error) {
           underlying.localizedDescription ?: @"<none>", underlying.userInfo ?: @{});
 }
 
+// URLSession can fail before didFinishDownloadingToURL supplies a temporary file.
+// Log the task's URLs and the path keys explicitly so -3000 can be diagnosed from device logs.
+static void logDownloadError(NSURLSessionTask *task, NSError *error) {
+    if (!error) return;
+    NSError *underlying = [error.userInfo[NSUnderlyingErrorKey] isKindOfClass:NSError.class]
+        ? error.userInfo[NSUnderlyingErrorKey] : nil;
+    NSError *nested = [underlying.userInfo[NSUnderlyingErrorKey] isKindOfClass:NSError.class]
+        ? underlying.userInfo[NSUnderlyingErrorKey] : nil;
+    id filePath = error.userInfo[NSFilePathErrorKey] ?: underlying.userInfo[NSFilePathErrorKey] ?: nested.userInfo[NSFilePathErrorKey] ?: @"<not provided>";
+    id failingURL = error.userInfo[NSURLErrorFailingURLErrorKey] ?: underlying.userInfo[NSURLErrorFailingURLErrorKey] ?: @"<not provided>";
+    id failingURLString = error.userInfo[NSURLErrorFailingURLStringErrorKey] ?: underlying.userInfo[NSURLErrorFailingURLStringErrorKey] ?: @"<not provided>";
+    NSInteger status = [task.response isKindOfClass:NSHTTPURLResponse.class]
+        ? ((NSHTTPURLResponse *)task.response).statusCode : 0;
+    SGLog(@"Sing model URLSession failure BEFORE retry: task=%@ description=%@ currentURL=%@ originalURL=%@ responseURL=%@ HTTP=%ld received=%lld expected=%lld error={domain=%@ code=%ld description=%@ failureReason=%@ recovery=%@ filePath=%@ failingURL=%@ failingURLString=%@ userInfo=%@} underlying={domain=%@ code=%ld description=%@ filePath=%@ userInfo=%@} nested={domain=%@ code=%ld description=%@ userInfo=%@}",
+          task, task.taskDescription ?: @"<none>",
+          task.currentRequest.URL.absoluteString ?: @"<none>",
+          task.originalRequest.URL.absoluteString ?: @"<none>",
+          task.response.URL.absoluteString ?: @"<none>", (long)status,
+          (long long)task.countOfBytesReceived, (long long)task.countOfBytesExpectedToReceive,
+          error.domain, (long)error.code, error.localizedDescription ?: @"<none>",
+          error.localizedFailureReason ?: @"<none>", error.localizedRecoverySuggestion ?: @"<none>",
+          filePath, failingURL, failingURLString, error.userInfo ?: @{},
+          underlying.domain ?: @"<none>", (long)underlying.code,
+          underlying.localizedDescription ?: @"<none>",
+          underlying.userInfo[NSFilePathErrorKey] ?: @"<not provided>", underlying.userInfo ?: @{},
+          nested.domain ?: @"<none>", (long)nested.code,
+          nested.localizedDescription ?: @"<none>", nested.userInfo ?: @{});
+}
+
 static BOOL ensureDirectory(NSURL *url, NSError **error);
 
 // Accept only file URLs below the model's own Application Support/test root. Ensure the
@@ -443,6 +472,9 @@ static int indexOf(NSURLSessionTask *task) {
     if (i < 0 || !sg_want || sg_done[i] || sg_checking[i]) return;
     NSInteger status = [task.response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)task.response).statusCode : 0;
     if (status != 200 && status != 206) {
+        SGLog(@"Sing model HTTP response rejected: file=%@ status=%ld URL=%@ responseHeaders=%@",
+              repoPathOf(i), (long)status, task.response.URL.absoluteString ?: @"<none>",
+              [task.response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)task.response).allHeaderFields : @{});
         sg_rejected[i] = [NSString stringWithFormat:@"The voice model's host answered %ld.", (long)status];
         return;
     }
@@ -490,7 +522,7 @@ static int indexOf(NSURLSessionTask *task) {
         // Log the original error before retrying: -3000 can be raised by URLSession while
         // creating its own temporary download file, before didFinishDownloadingToURL runs.
         // NSFilePathErrorKey and NSUnderlyingErrorKey identify the actual failing path/cause.
-        logFileError(@"URLSession download", nil, error);
+        logDownloadError(task, error);
         BOOL cancelled = [error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled;
         BOOL cannotCreateFile = [error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCannotCreateFile;
         BOOL retryFromBeginning = cannotCreateFile && !sg_restarted[i];
@@ -635,6 +667,7 @@ void SGSingModelDownload(BOOL metered) {
     if (sg_installed || sg_want) return;
     NSError *error = nil;
     if (!makeFolders(&error)) {
+        logFileError(@"create initial model download folders", singFolder(), error);
         sg_failure = [NSString stringWithFormat:@"The voice model's folder could not be made: %@", error.localizedDescription];
         post(NO);
         return;
