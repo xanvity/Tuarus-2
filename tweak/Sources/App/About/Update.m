@@ -1,6 +1,7 @@
 // GitHub Releases for Taurus. The settings page checks quietly when it opens and caches the result.
 #import "Core/SGCore.h"
 #import "About.h"
+#import "Settings/SGPageStyle.h"
 #import <QuartzCore/QuartzCore.h>
 
 static NSString *const kGitHubURL = @"https://api.github.com/repos/samj-exe/taurus/releases?per_page=20";
