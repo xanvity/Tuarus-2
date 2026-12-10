@@ -13,9 +13,22 @@ static const NSInteger kDefaultAccent = 0x37F200;
 NSNotificationName const SGRAccentDidChangeNotification = @"spotifyglass.redesign.accent.didChange";
 
 static NSInteger chosen(void) {
-    // Keep Apple Music red as its default, but let an explicit user choice override it.
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    BOOL hasThemePreset = [defaults objectForKey:@"spotifyglass.theme.preset"] != nil;
+    BOOL hasCustomAccent = [defaults objectForKey:SGRKeyAccent] != nil;
+    NSInteger preset = MAX(0, MIN(7, SGInt(@"spotifyglass.theme.preset", 0)));
+
+    // Preserve Apple Music's native red when no Taurus palette or custom accent
+    // has been selected. Explicit theme presets then drive the redesigned accent.
     if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic &&
-        ![NSUserDefaults.standardUserDefaults objectForKey:SGRKeyAccent]) return 0xFA243C;
+        !hasThemePreset && !hasCustomAccent) return 0xFA243C;
+
+    static const NSInteger themeAccents[] = {
+        0x1ED760, 0x8B7CFF, 0x25C7E8, 0x159B58,
+        0xFF9B55, 0x1ED760, 0xD65CFF, 0x658CFF
+    };
+    if (preset != 5 && !hasCustomAccent) return themeAccents[preset];
+
     NSInteger rgb = SGInt(SGRKeyAccent, kDefaultAccent);
     return rgb >= 0 && rgb <= 0xFFFFFF ? rgb : -1;
 }
