@@ -539,7 +539,7 @@ static const CGFloat kPillHeight = 48, kPillInset = 4, kPillGap = 10, kToggleWid
 @property (nonatomic, readonly) UIButton *open;
 @property (nonatomic) BOOL paused;
 
-- (void)showTitle:(NSString *)title cover:(UIImage *)cover paused:(BOOL)paused;
+- (void)showTitle:(NSString *)title artist:(NSString *)artist cover:(UIImage *)cover paused:(BOOL)paused;
 - (void)resumeMarquee;
 @end
 
@@ -617,7 +617,7 @@ static void togglePlayback(void);
     _titleClip.frame = expanded ? CGRectMake(left, 13, textWidth, 22) : CGRectMake(left, 0, textWidth, bounds.size.height);
     _artist.hidden = !expanded;
     _artist.frame = expanded ? CGRectMake(left, 36, textWidth, 18) : CGRectZero;
-    NSString *displayTitle = expanded ? (_trackTitle ?: @"") : sg_resolvedTrackDisplayTitle(nil);
+    NSString *displayTitle = _trackTitle ?: @"";
     if (!expanded) {
         NSString *title = _trackTitle ?: @"";
         NSString *artist = _trackArtist ?: @"";
