@@ -290,17 +290,9 @@ static void SGAnimateSwitchFeedback(UIControl *control) {
 }
 
 static UIImage *SGModAccentTile(NSString *symbol, UIColor *accent) {
-    CGSize size = CGSizeMake(30, 30);
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
-    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        CGRect bounds = (CGRect){CGPointZero, size};
-        [[accent colorWithAlphaComponent:0.22] setFill];
-        [[UIBezierPath bezierPathWithRoundedRect:bounds cornerRadius:8] fill];
-        UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightSemibold];
-        UIImage *glyph = [UIImage systemImageNamed:symbol withConfiguration:config];
-        [accent set];
-        [glyph drawInRect:CGRectMake(7, 7, 16, 16)];
-    }];
+    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
+    UIImage *glyph = [UIImage systemImageNamed:symbol withConfiguration:config];
+    return [glyph imageWithTintColor:accent renderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
 static UIView *valueAndChevron(NSString *text) {
@@ -689,6 +681,7 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
         content.imageToTextPadding = 12;
     } else if (row.symbol) {
         content.image = row.color ? SGModAccentTile(row.symbol, row.color) : SGTileImage(row.symbol);
+        content.imageProperties.tintColor = row.color ?: SGGreen();
         content.imageToTextPadding = 12;
     }
     cell.contentConfiguration = content;
