@@ -13,9 +13,6 @@ static UIWindow *SGChristmasActiveWindow(void) {
             if (window.isKeyWindow && !window.hidden && window.alpha > 0.01) return window;
         }
     }
-    for (UIWindow *window in UIApplication.sharedApplication.windows) {
-        if (window.isKeyWindow && !window.hidden && window.alpha > 0.01) return window;
-    }
     return nil;
 }
 
