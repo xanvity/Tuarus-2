@@ -458,7 +458,11 @@ static int indexOf(NSURLSessionTask *task) {
         return;
     }
     if (rejected) fail(rejected);
-    else post(NO);
+    else {
+        // Also advance here if hashing the previous file finished before this delegate callback.
+        startMissing();
+        post(NO);
+    }
 }
 
 - (void)URLSessionDidFinishEventsForBackgroundURLSession:(NSURLSession *)session {
