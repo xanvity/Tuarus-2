@@ -1,7 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 
-static NSString * const kSGChristmasGiveawayLastShownDay = @"com.taurus2.christmasGiveaway.lastShownDay.v2";
+static NSString * const kSGChristmasGiveawayLastShownDay = @"com.taurus2.christmasGiveaway.lastShownDay.v3";
 static NSString * const kSGChristmasGiveawayURL = @"https://discord.gg/KKVrbtSQXE";
 static const NSInteger kSGChristmasGiveawayOverlayTag = 0x54425559;
 static NSString * const kSGOnboardingCompletedKey = @"com.taurus2.onboarding.completed.v2";
@@ -413,15 +413,24 @@ static void SGChristmasGiveawayPresentIfNeeded(void) {
     popup.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [window addSubview:popup];
 
+    [popup show];
     [NSUserDefaults.standardUserDefaults setObject:today forKey:kSGChristmasGiveawayLastShownDay];
     [NSUserDefaults.standardUserDefaults synchronize];
-    [popup show];
+}
+
+static void SGChristmasGiveawaySchedulePresentation(void) {
+    NSArray<NSNumber *> *delays = @[@0.45, @1.25, @2.5, @4.5];
+    for (NSNumber *delayNumber in delays) {
+        NSTimeInterval delay = delayNumber.doubleValue;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            SGChristmasGiveawayPresentIfNeeded();
+        });
+    }
 }
 
 void SGChristmasGiveawayShowAfterTour(void) {
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        SGChristmasGiveawayPresentIfNeeded();
-    });
+    SGChristmasGiveawaySchedulePresentation();
 }
 
 __attribute__((constructor))
@@ -431,14 +440,10 @@ static void SGChristmasGiveawayInstall(void) {
                                                           object:nil
                                                            queue:NSOperationQueue.mainQueue
                                                       usingBlock:^(__unused NSNotification *note) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                SGChristmasGiveawayPresentIfNeeded();
-            });
+            SGChristmasGiveawaySchedulePresentation();
         }];
         if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                SGChristmasGiveawayPresentIfNeeded();
-            });
+            SGChristmasGiveawaySchedulePresentation();
         }
     });
 }

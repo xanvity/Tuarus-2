@@ -23,6 +23,7 @@ static NSString * const kTaurusOnboardingCompleted =
 @property (nonatomic, strong) UIButton *primaryButton;
 @property (nonatomic, strong) UIButton *skipButton;
 @property (nonatomic, assign) NSInteger currentStep;
+@property (nonatomic, assign, getter=isFinished) BOOL finished;
 
 @end
 
@@ -84,29 +85,23 @@ static NSString * const kTaurusOnboardingCompleted =
     if (!window) return;
 
     dispatch_async(dispatch_get_main_queue(), ^{
-        UIViewController *root = window.rootViewController;
-        if (!root) return;
-
-        UIViewController *controller = [self topController:root];
-
-        if (!controller.isViewLoaded) {
-            (void)controller.view;
-        }
-
-        for (UIView *subview in controller.view.subviews) {
-            if ([subview isKindOfClass:TaurusOnboarding.class]) {
-                [subview removeFromSuperview];
+        TaurusOnboarding *existing = sgTaurusActiveGuide;
+        if (existing && !existing.isFinished) {
+            if (existing.superview != window) {
+                [existing removeFromSuperview];
+                existing.frame = window.bounds;
+                existing.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+                [window addSubview:existing];
+            } else {
+                [window bringSubviewToFront:existing];
             }
+            return;
         }
 
-        TaurusOnboarding *guide =
-            [[TaurusOnboarding alloc] initWithFrame:controller.view.bounds];
-
-        guide.autoresizingMask =
-            UIViewAutoresizingFlexibleWidth |
-            UIViewAutoresizingFlexibleHeight;
-
-        [controller.view addSubview:guide];
+        TaurusOnboarding *guide = [[TaurusOnboarding alloc] initWithFrame:window.bounds];
+        guide.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        sgTaurusActiveGuide = guide;
+        [window addSubview:guide];
         [guide showAnimated];
     });
 }
@@ -536,6 +531,9 @@ static NSString * const kTaurusOnboardingCompleted =
 }
 
 - (void)finishTutorial {
+    if (self.finished) return;
+    self.finished = YES;
+    if (sgTaurusActiveGuide == self) sgTaurusActiveGuide = nil;
     [NSUserDefaults.standardUserDefaults
         setBool:YES
         forKey:kTaurusOnboardingCompleted];
@@ -546,6 +544,7 @@ static NSString * const kTaurusOnboardingCompleted =
         self.transform = CGAffineTransformMakeScale(1.025, 1.025);
     } completion:^(BOOL finished) {
         [self removeFromSuperview];
+        if (sgTaurusActiveGuide == self) sgTaurusActiveGuide = nil;
         SGChristmasGiveawayShowAfterTour();
     }];
 }
@@ -577,6 +576,7 @@ static NSString * const kTaurusOnboardingCompleted =
 #pragma mark - First-launch presentation
 
 static BOOL sgTaurusOnboardingPresentedThisRun = NO;
+static __weak TaurusOnboarding *sgTaurusActiveGuide = nil;
 
 static UIWindow *SGTaurusOnboardingLaunchWindow(void) {
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
@@ -593,12 +593,17 @@ static void SGTaurusOnboardingAttemptLaunchPresentation(void) {
         dispatch_async(dispatch_get_main_queue(), ^{ SGTaurusOnboardingAttemptLaunchPresentation(); });
         return;
     }
-    if (sgTaurusOnboardingPresentedThisRun ||
-        [NSUserDefaults.standardUserDefaults boolForKey:kTaurusOnboardingCompleted]) return;
+    if ([NSUserDefaults.standardUserDefaults boolForKey:kTaurusOnboardingCompleted]) return;
 
     UIWindow *window = SGTaurusOnboardingLaunchWindow();
     if (!window || !window.rootViewController || window.bounds.size.width < 100 || window.bounds.size.height < 100) return;
 
+    if (sgTaurusActiveGuide && !sgTaurusActiveGuide.isFinished) {
+        [TaurusOnboarding showInWindow:window];
+        return;
+    }
+
+    if (sgTaurusOnboardingPresentedThisRun) return;
     sgTaurusOnboardingPresentedThisRun = YES;
     [TaurusOnboarding showIfNeededInWindow:window];
 }
