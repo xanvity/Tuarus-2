@@ -172,10 +172,12 @@ static NSArray *sgCGColors(NSArray<UIColor *> *palette) {
     for (UIColor *color in palette) [colors addObject:(id)color.CGColor];
     return colors;
 }
-static NSArray *sgShiftedColors(NSArray<UIColor *> *palette) {
+static NSArray *sgShiftedColors(NSArray<UIColor *> *palette, NSUInteger offset) {
     NSMutableArray *shifted = [NSMutableArray arrayWithCapacity:palette.count];
-    for (NSUInteger i = 1; i < palette.count; i++) [shifted addObject:(id)palette[i].CGColor];
-    [shifted addObject:(id)palette.firstObject.CGColor];
+    for (NSUInteger i = 0; i < palette.count; i++) {
+        UIColor *color = palette[(i + offset) % palette.count];
+        [shifted addObject:(id)color.CGColor];
+    }
     return shifted;
 }
 static void sgUpdateRainbow(UILabel *label) {
@@ -195,12 +197,20 @@ static void sgUpdateRainbow(UILabel *label) {
         [gradient removeAnimationForKey:@"taurus.title.spectrum"];
         NSArray<UIColor *> *palette = sgEffectPalette(mode);
         gradient.colors = sgCGColors(palette);
-        CABasicAnimation *animation = [CABasicAnimation animationWithKeyPath:@"colors"];
-        animation.fromValue = sgCGColors(palette);
-        animation.toValue = sgShiftedColors(palette);
+        NSArray *base = sgCGColors(palette);
+        NSArray *shiftOne = sgShiftedColors(palette, 1);
+        NSArray *shiftTwo = sgShiftedColors(palette, 2 % palette.count);
+        CAKeyframeAnimation *animation = [CAKeyframeAnimation animationWithKeyPath:@"colors"];
+        animation.values = @[base, shiftOne, shiftTwo, base];
+        animation.keyTimes = @[@0.0, @0.3333, @0.6667, @1.0];
+        animation.timingFunctions = @[
+            [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear],
+            [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear],
+            [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear]
+        ];
         animation.duration = mode == 1 ? 7.0 : 5.5;
-        animation.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
         animation.repeatCount = HUGE_VALF;
+        animation.calculationMode = kCAAnimationLinear;
         animation.removedOnCompletion = NO;
         animation.fillMode = kCAFillModeBoth;
         [gradient addAnimation:animation forKey:@"taurus.title.spectrum"];
