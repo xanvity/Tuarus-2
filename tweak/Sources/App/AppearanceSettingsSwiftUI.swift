@@ -63,8 +63,8 @@ private struct SGAppearanceRoot: View {
                     VStack(alignment: .leading, spacing: 8) {
                         if let heading = item.section.title, !heading.isEmpty {
                             Text(heading.uppercased())
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .tracking(1.1)
+                                .font(.system(size: 11, weight: .semibold))
+                                .tracking(0.55)
                                 .foregroundStyle(.secondary)
                                 .padding(.leading, 7)
                         }
@@ -78,14 +78,7 @@ private struct SGAppearanceRoot: View {
                                 }
                             }
                         }
-                        .background(card, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                .stroke(LinearGradient(
-                                    colors: [accent.opacity(0.25), .white.opacity(0.07), accent.opacity(0.12)],
-                                    startPoint: .topLeading, endPoint: .bottomTrailing
-                                ), lineWidth: 1)
-                        }
+                        .background(card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         if let sectionFooter = item.section.footer, !sectionFooter.isEmpty {
                             note(sectionFooter).padding(.horizontal, 7)
                         }
@@ -176,7 +169,7 @@ private struct SGAppearanceRoot: View {
                 }
             }
             .padding(.horizontal, 15)
-            .padding(.vertical, 13)
+            .padding(.vertical, 11)
             .opacity(waiting ? 0.4 : 1)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -190,14 +183,10 @@ private struct SGAppearanceRoot: View {
         if let image = row.image {
             Image(uiImage: image).resizable().scaledToFit().frame(width: 30, height: 30)
         } else if let symbol = row.symbol, !symbol.isEmpty {
-            ZStack {
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(Color(uiColor: row.color ?? SGGreen()).opacity(0.17))
-                Image(systemName: symbol)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color(uiColor: row.color ?? SGGreen()))
-            }
-            .frame(width: 32, height: 32)
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .regular))
+                .foregroundStyle(Color(uiColor: row.color ?? SGGreen()))
+                .frame(width: 24, height: 24)
         }
     }
 
