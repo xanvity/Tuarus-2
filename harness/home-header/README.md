@@ -1,9 +1,12 @@
 # Home header harness
 
-Exercises the real HomeHeader.x hooks with a header that receives its size after its controller laid out.
-It asserts that the title recovers from zero width, makes room for a late avatar, follows a width change,
-and stays visible with Appearance → Home page off. With Home page on, it checks the scroll fade and return.
-The fixture supplies the Home style preference and unrelated Home/Navbar functions.
+Exercises the real `HomeHeader.x` hooks against a controller arrangement that reflects the documented Spotify Home ownership split:
+
+- `FunkisViewController` owns the Home header.
+- `EvoLoadableResourceViewController` is a child controller and owns the page's `TouchCancellingCollectionView`.
+- The feed retains its 112pt top content inset for the header; the test uses the real resting scroll offset (`-adjustedContentInset.top`), not zero.
+
+The harness asserts that the feed remains in its own controller, the 112pt inset is preserved, the title recovers from a zero-width first pass, the title makes room for Spotify's current `Components.UI.SideDrawerButton` identifier, width changes are handled, and scrolling fades/returns the title. It runs with the Home page style on and off.
 
     THEOS=/path/to/theos sh harness/home-header/build.sh
     xcrun simctl install booted harness/home-header/build/HomeHeaderHarness.app
@@ -11,5 +14,6 @@ The fixture supplies the Home style preference and unrelated Home/Navbar functio
     xcrun simctl launch --terminate-running-process booted com.taurus.homeheaderharness
 
 Wait for the `[header-test] PASS` log after each launch. `HEADER_SOURCE=/path/to/HomeHeader.x` and
-`OUT=/temporary/build` let the same scenario exercise an older hook without changing the checkout.
-This mocks Spotify's layout sequence; it does not run Spotify's actual element framework.
+`OUT=/temporary/build` let the same scenario exercise another hook source without changing the checkout.
+This remains a UIKit harness: it validates the controller relationship and scroll geometry but does not run
+Spotify's proprietary element framework or prove behavior inside the Spotify app.
