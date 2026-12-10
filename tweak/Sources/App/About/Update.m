@@ -173,7 +173,8 @@ void SGCheckForUpdate(void) {
         name:SGUpdateCheckedNotification object:nil];
     _releases = SGUpdateReleases();
     [self updateHero];
-    if (!_releases.count) SGCheckForUpdate();
+    // Refresh on every visit so newly published Taurus 2 releases appear even when an older cache exists.
+    SGCheckForUpdate();
 }
 
 - (void)buildHero {
@@ -300,7 +301,7 @@ void SGCheckForUpdate(void) {
         NSString *date = release.publishedAt.length ? [release.publishedAt stringByReplacingOccurrencesOfString:@"T" withString:@" " ] : @"";
         if (date.length >= 10) date = [date substringToIndex:10];
         cell.textLabel.text = release.name.length ? release.name : [NSString stringWithFormat:@"Taurus %@", release.version];
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"v%@  ·  %@\n%@", release.version, date, release.notes.length ? release.notes : @"Release notes are available on GitHub."];
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"v%@  ·  %@\n%@", release.version, date, release.notes.length ? release.notes : @"Release notes are available on GitLab."];
         cell.accessoryType = release.url.length ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
         cell.selectionStyle = release.url.length ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
         cell.tag = 1000 + indexPath.row;
