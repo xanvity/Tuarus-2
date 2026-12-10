@@ -183,6 +183,7 @@ static UIImage *SGChristmasSnowflakeImage(void) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
+    self.snowLayer.frame = self.bounds;
     self.snowLayer.emitterPosition = CGPointMake(CGRectGetMidX(self.bounds), -8);
     self.snowLayer.emitterSize = CGSizeMake(MAX(self.bounds.size.width, 320), 1);
 }
