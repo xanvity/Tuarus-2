@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 import Combine
-import QuartzCore
 
 private enum DSPKey {
     static let master = "spotifyglass.dsp"
@@ -244,8 +243,7 @@ private struct AudioEffectsRootView: View {
                 Image(systemName: "waveform")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(Color(uiColor: SGGreen()))
-                    .frame(width: 46, height: 46)
-                    .background(Color(uiColor: SGGreen()).opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Audio processing")
                         .font(.system(size: 16, weight: .bold))
@@ -557,85 +555,6 @@ private struct GainCurveEditor: View {
 
     private func load() {
         gains = (SGDSPGains(key) ?? []).map(\.doubleValue)
-    }
-}
-
-private struct CoreAnimationCardSurface: UIViewRepresentable {
-    let tint: Color
-    let active: Bool
-    let reduceMotion: Bool
-
-    func makeUIView(context: Context) -> CardSurfaceView {
-        let view = CardSurfaceView()
-        view.isUserInteractionEnabled = false
-        view.update(tint: UIColor(tint), active: active, reduceMotion: reduceMotion)
-        return view
-    }
-
-    func updateUIView(_ view: CardSurfaceView, context: Context) {
-        view.update(tint: UIColor(tint), active: active, reduceMotion: reduceMotion)
-    }
-}
-
-private final class CardSurfaceView: UIView {
-    private let edge = CAGradientLayer()
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isOpaque = false
-        backgroundColor = SGCardBackground()
-        layer.cornerRadius = 19
-        layer.cornerCurve = .continuous
-        layer.borderWidth = 1
-        layer.borderColor = UIColor.white.withAlphaComponent(0.10).cgColor
-        layer.shadowRadius = 16
-        layer.shadowOffset = CGSize(width: 0, height: 5)
-        edge.startPoint = CGPoint(x: 0, y: 0)
-        edge.endPoint = CGPoint(x: 1, y: 1)
-        edge.locations = [0, 0.5, 1]
-        edge.cornerRadius = 19
-        layer.addSublayer(edge)
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        edge.frame = bounds
-        edge.cornerRadius = layer.cornerRadius
-    }
-
-    func update(tint: UIColor, active: Bool, reduceMotion: Bool) {
-        backgroundColor = SGCardBackground()
-        let alpha: CGFloat = active ? 0.32 : 0.12
-        edge.colors = [
-            tint.withAlphaComponent(alpha).cgColor,
-            UIColor.clear.cgColor,
-            tint.withAlphaComponent(alpha * 0.7).cgColor
-        ]
-        layer.borderColor = tint.withAlphaComponent(active ? 0.52 : 0.18).cgColor
-        layer.shadowColor = tint.cgColor
-        layer.shadowOpacity = active ? 0.20 : 0.04
-        if reduceMotion || !active {
-            layer.removeAnimation(forKey: "taurus.edge.pulse")
-            edge.removeAnimation(forKey: "taurus.edge.shift")
-            return
-        }
-        if layer.animation(forKey: "taurus.edge.pulse") == nil {
-            let pulse = CABasicAnimation(keyPath: "shadowOpacity")
-            pulse.fromValue = 0.10
-            pulse.toValue = 0.30
-            pulse.duration = 2.8
-            pulse.autoreverses = true
-            pulse.repeatCount = .infinity
-            layer.add(pulse, forKey: "taurus.edge.pulse")
-            let shift = CABasicAnimation(keyPath: "opacity")
-            shift.fromValue = 0.55
-            shift.toValue = 1
-            shift.duration = 3.2
-            shift.autoreverses = true
-            shift.repeatCount = .infinity
-            edge.add(shift, forKey: "taurus.edge.shift")
-        }
     }
 }
 
