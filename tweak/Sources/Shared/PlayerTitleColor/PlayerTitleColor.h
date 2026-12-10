@@ -7,3 +7,4 @@ extern NSNotificationName const SGPlayerTitleColorDidChangeNotification;
 UIViewController *SGPlayerTitleColorSettingsPage(void);
 void SGApplyPlayerTitleColorToLabel(UILabel *label);
 void SGTrackNowPlayingBarTitleLabel(UILabel *label);
+void SGSetNowPlayingBarTitleHost(UIView *host);
