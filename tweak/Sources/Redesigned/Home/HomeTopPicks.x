@@ -410,7 +410,6 @@ static void refreshSongAura(void) {
 
 // Forward declarations: the refresh entry point is above the helper implementations.
 
-static void clearHomeAura(UICollectionView *list);
 
 void SGRHomeGradientRefresh(void) {
     sg_songAuraIdentity = nil;
@@ -540,14 +539,6 @@ static UIImage *coverOf(UIView *card) {
 // Keep those neutral surfaces on the selected Taurus canvas instead of leaving
  // isolated black banners between themed sections. Artwork and non-neutral cards
  // are deliberately untouched.
-static void clearHomeAura(UICollectionView *list) {
-    if (!list) return;
-    CAGradientLayer *gradient = objc_getAssociatedObject(list, &kAuraKey);
-    [gradient removeFromSuperlayer];
-    objc_setAssociatedObject(list, &kAuraKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    list.backgroundColor = UIColor.clearColor;
-}
-
 static UIColor *homeThemeCanvasColor(void) {
     // Home is intentionally excluded from Taurus Themes; preserve Spotify's native #121212 canvas.
     return [UIColor colorWithWhite:(18.0 / 255.0) alpha:1];
