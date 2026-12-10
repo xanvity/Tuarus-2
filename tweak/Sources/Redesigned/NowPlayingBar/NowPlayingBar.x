@@ -369,13 +369,6 @@ static void sg_setLabelTextClean(UILabel *label, NSString *value) {
 }
 
 
-static UIColor *sg_nowPlayingTitleColor(void) {
-    NSInteger rgb = SGInt(SGKeyPlayerTitleColor, 0xFFFFFF);
-    return [UIColor colorWithRed:((rgb >> 16) & 255) / 255.0
-                           green:((rgb >> 8) & 255) / 255.0
-                            blue:(rgb & 255) / 255.0 alpha:1.0];
-}
-
 static NSString *sg_resolvedTrackTitle(id track) {
     if (!track || track == NSNull.null) return @"";
     NSDictionary *metadata = sg_safeMetadata(track);
