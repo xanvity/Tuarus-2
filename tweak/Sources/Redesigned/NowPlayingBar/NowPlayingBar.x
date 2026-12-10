@@ -574,6 +574,7 @@ static void togglePlayback(void);
     CGFloat left = CGRectGetMaxX(_cover.frame) + kPillGap;
     _titleClip.frame = CGRectMake(left, 0, MAX(0, CGRectGetMinX(_toggle.frame) - kPillGap - left), bounds.size.height);
     [self layoutTitle];
+    SGApplyPlayerTitleColorToLabel(_title);
 }
 
 static const CGFloat kMarqueeSpeed = 32, kMarqueePause = 1.4, kMarqueeFade = 18;
@@ -639,6 +640,7 @@ static const CGFloat kMarqueeSpeed = 32, kMarqueePause = 1.4, kMarqueeFade = 18;
 - (void)showTitle:(NSString *)title cover:(UIImage *)cover paused:(BOOL)paused {
     if (title.length && ![_title.text isEqualToString:title]) {
         _title.text = title;
+        SGApplyPlayerTitleColorToLabel(_title);
         [self setNeedsLayout];
     }
     _open.accessibilityLabel = _title.text ?: @"";
