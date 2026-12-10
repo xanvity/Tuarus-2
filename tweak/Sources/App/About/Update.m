@@ -1,10 +1,10 @@
-// GitHub Releases for Taurus. The settings page checks quietly when it opens and caches the result.
+// GitLab Releases for Taurus 2. This project owns its release history.
 #import "Core/SGCore.h"
 #import "About.h"
 #import "Settings/SGPageStyle.h"
 #import <QuartzCore/QuartzCore.h>
 
-static NSString *const kGitHubURL = @"https://api.github.com/repos/samj-exe/taurus/releases?per_page=20";
+static NSString *const kTaurus2ReleasesURL = @"https://gitlab.com/api/v4/projects/89550765/releases?per_page=20";
 NSString *const SGUpdateCheckedNotification = @"spotifyglass.update.checked.notification";
 
 static NSString *const kLatestRelease = @"spotifyglass.update.taurus.latest";
@@ -87,9 +87,9 @@ static NSArray<NSDictionary *> *stableReleasesFrom(NSData *data) {
         [releases addObject:@{
             @"version": version,
             @"name": stringOr(release[@"name"], [@"Taurus " stringByAppendingString:version]),
-            @"notes": stringOr(release[@"body"], @""),
-            @"published_at": stringOr(release[@"published_at"], @""),
-            @"url": stringOr(release[@"html_url"], @"")
+            @"notes": stringOr(release[@"description"], @""),
+            @"published_at": stringOr(release[@"released_at"], stringOr(release[@"created_at"], @"")),
+            @"url": [NSString stringWithFormat:@"https://gitlab.com/useriscoolb/taurus-3/-/releases/%@", [version stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLPathAllowedCharacterSet] ?: version]
         }];
     }
     [releases sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
@@ -108,7 +108,7 @@ static void ask(NSString *url, void (^done)(NSArray<NSDictionary *> *releases, N
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]
                                                            cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
                                                        timeoutInterval:10];
-    [request setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
+    [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
     NSURLSessionDataTask *task = [[NSURLSession sessionWithConfiguration:configuration]
         dataTaskWithRequest:request
           completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
@@ -137,8 +137,8 @@ void SGCheckForUpdate(void) {
             [NSNotificationCenter.defaultCenter postNotificationName:SGUpdateCheckedNotification object:nil];
         });
     };
-    SGLog(@"update check: asking Taurus GitHub Releases");
-    ask(kGitHubURL, finish);
+    SGLog(@"update check: asking Taurus 2 GitLab Releases");
+    ask(kTaurus2ReleasesURL, finish);
 }
 
 #pragma mark - Updates page
