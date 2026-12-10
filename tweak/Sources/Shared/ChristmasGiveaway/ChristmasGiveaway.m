@@ -235,8 +235,9 @@ static void SGChristmasGiveawayPresentIfNeeded(void) {
     [popup show];
 }
 
-%ctor {
-    @autoreleasepool {
+__attribute__((constructor))
+static void SGChristmasGiveawayInstall(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
                                                           object:nil
                                                            queue:NSOperationQueue.mainQueue
@@ -250,5 +251,5 @@ static void SGChristmasGiveawayPresentIfNeeded(void) {
                 SGChristmasGiveawayPresentIfNeeded();
             });
         }
-    }
+    });
 }
