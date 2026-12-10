@@ -470,26 +470,9 @@ static UILabel *sg_findTitleLabel(UIView *card, NSString *titleText) {
 static void restyleCardContent(UIView *card) {
     if (!card || !card.window || !SGIsInside(card, sgr_nowPlayingRoot)) return;
     sg_cardContent = card;
-    // Register the exact native-card host; title tracking stays separate from
-    // the full-screen player and can recover if Spotify replaces its UILabel.
-    SGSetNowPlayingBarTitleHost(card);
+    // The native card is only used as a geometry/artwork source. Taurus draws
+    // the visible title in SGRMiniPlayer in both expanded and docked states.
     UIImage *customCover = customCardCover();
-    id state = sg_safePlayerState();
-    id track = sg_safeTrack(state);
-    if (track) {
-        NSString *titleText = sg_resolvedTrackTitle(track);
-        UILabel *title = sg_findTitleLabel(card, titleText);
-        if (title) {
-            if (titleText.length) {
-                sg_setLabelTextClean(title, titleText);
-            }
-            title.hidden = NO;
-            title.alpha = 1.0;
-            // Track this separate Spotify card label so Spotify cannot overwrite
-            // the Taurus title effect during the dock/undock transition.
-            SGTrackNowPlayingBarTitleLabel(title);
-        }
-    }
     if (customCover) {
         SGForEachView(card, ^(UIView *v) {
         if (![v isKindOfClass:UIImageView.class]) return;
