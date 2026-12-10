@@ -153,6 +153,7 @@ static NSString *SGCachedTranslation(NSString *source) {
 - (NSString *)sg_appTranslator_localizedStringForKey:(NSString *)key value:(NSString *)value table:(NSString *)tableName {
     NSString *original = [self sg_appTranslator_localizedStringForKey:key value:value table:tableName];
     if (self != NSBundle.mainBundle || ![NSUserDefaults.standardUserDefaults boolForKey:SGKeyAppTranslatorEnabled]) return original;
+    if (![key isKindOfClass:NSString.class] || [key isEqualToString:original]) return original;
     if (!SGEligible(original)) return original;
     return SGCachedTranslation(original);
 }
@@ -166,6 +167,8 @@ static void SGInstallTranslatorHook(void) {
     });
 }
 __attribute__((constructor)) static void SGAppTranslatorInitialize(void) {
+    sg_inFlight = [NSMutableSet set];
+    sg_pending = [NSMutableArray array];
     SGInstallTranslatorHook();
 }
 
