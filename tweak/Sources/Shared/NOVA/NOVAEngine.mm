@@ -229,6 +229,24 @@ BOOL SGNOVAEngineIsReady(void) {
     return SGNOVAReady;
 }
 
+BOOL SGNOVAEngineUnloadModel(void) {
+    if (!SGNOVAEngineInitialize()) return NO;
+    __block BOOL unloaded = NO;
+    dispatch_sync(SGNOVAEngineQueue, ^{
+        if (SGNOVAContext) {
+            llama_free(SGNOVAContext);
+            SGNOVAContext = NULL;
+        }
+        if (SGNOVAModel) {
+            llama_model_free(SGNOVAModel);
+            SGNOVAModel = NULL;
+        }
+        SGNOVAModelLoaded = NO;
+        unloaded = YES;
+    });
+    return unloaded;
+}
+
 BOOL SGNOVAEngineIsModelLoaded(void) {
     return SGNOVAModelLoaded && SGNOVAModel != NULL && SGNOVAContext != NULL;
 }
