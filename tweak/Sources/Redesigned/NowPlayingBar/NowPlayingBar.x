@@ -698,6 +698,7 @@ static const CGFloat kMarqueeSpeed = 32, kMarqueePause = 1.4, kMarqueeFade = 18;
 @end
 
 static SGRMiniPlayer *sg_mini;
+static UIView *sg_miniTouchHost;
 static void refreshMini(void);
 
 static SGRMiniPlayer *miniPlayer(void) {
@@ -863,6 +864,23 @@ static NSString *sg_miniTrackURI;
 static SGRMiniPlayerWatcher *sg_miniWatcher;
 static id sg_artworkObserver;
 
+// Find the highest ancestor whose bounds contain the card's visible rectangle.
+ // The dock host itself is only as tall as the tab bar; the expanded card sits above it.
+ // A sibling touch host at this ancestor keeps the expanded surface inside UIKit hit-testing.
+static UIView *miniTouchRoot(UIView *host, CGRect target, CGRect *targetInRoot) {
+    UIView *root = host;
+    CGRect converted = target;
+    for (UIView *candidate = host.superview; candidate; candidate = candidate.superview) {
+        CGRect candidateRect = [host convertRect:target toView:candidate];
+        if (CGRectContainsRect(CGRectInset(candidate.bounds, -0.5, -0.5), candidateRect)) {
+            root = candidate;
+            converted = candidateRect;
+        }
+    }
+    if (targetInRoot) *targetInRoot = converted;
+    return root;
+}
+
 static void applyDock(BOOL animated) {
     if (![NSThread isMainThread]) return;
     UIView *view = sg_container.viewIfLoaded;
@@ -872,27 +890,43 @@ static void applyDock(BOOL animated) {
     BOOL docked = sg_docked && hasTrack();
     BOOL useTaurusPlayer = hasTrack();
     SGRMiniPlayer *mini = miniPlayer();
-    if (mini.superview != host) [host addSubview:mini];
     refreshMini();
+
     CGRect card = [host convertRect:glass.bounds fromView:glass];
     CGRect row = [host convertRect:sg_dockRow fromView:nil];
     CGRect pill = CGRectMake(row.origin.x, CGRectGetMidY(row) - kPillHeight / 2, row.size.width, kPillHeight);
     CGRect target = docked ? pill : card;
+    CGRect targetInRoot = CGRectZero;
+    UIView *touchRoot = miniTouchRoot(host, target, &targetInRoot);
+
+    if (!sg_miniTouchHost) {
+        sg_miniTouchHost = [UIView new];
+        sg_miniTouchHost.backgroundColor = UIColor.clearColor;
+        sg_miniTouchHost.opaque = NO;
+        sg_miniTouchHost.clipsToBounds = NO;
+    }
+    if (sg_miniTouchHost.superview != touchRoot) {
+        [sg_miniTouchHost removeFromSuperview];
+        [touchRoot addSubview:sg_miniTouchHost];
+    }
+    if (mini.superview != sg_miniTouchHost) [sg_miniTouchHost addSubview:mini];
+    if (touchRoot.subviews.lastObject != sg_miniTouchHost) [touchRoot bringSubviewToFront:sg_miniTouchHost];
+
     CGFloat pillAlpha = useTaurusPlayer ? 1 : 0, cardAlpha = useTaurusPlayer ? 0 : 1;
-    BOOL settled = CGRectEqualToRect(mini.frame, target) && mini.alpha == pillAlpha && view.alpha == cardAlpha;
+    BOOL settled = CGRectEqualToRect(sg_miniTouchHost.frame, targetInRoot)
+        && CGRectEqualToRect(mini.frame, sg_miniTouchHost.bounds)
+        && mini.alpha == pillAlpha && view.alpha == cardAlpha;
     mini.userInteractionEnabled = useTaurusPlayer;
+    sg_miniTouchHost.userInteractionEnabled = useTaurusPlayer;
     view.userInteractionEnabled = !useTaurusPlayer;
     if (sg_miniProgressView && sg_miniProgressView.superview != mini.contentView) [mini.contentView addSubview:sg_miniProgressView];
     if (settled) return;
-    if (mini.alpha < 0.01 && docked) {
-        [mini resumeMarquee];
-        [UIView performWithoutAnimation:^{
-            mini.frame = card;
-            [mini layoutIfNeeded];
-        }];
-    }
+
+    if (mini.alpha < 0.01 && docked) [mini resumeMarquee];
+
     void (^apply)(void) = ^{
-        mini.frame = target;
+        sg_miniTouchHost.frame = targetInRoot;
+        mini.frame = sg_miniTouchHost.bounds;
         [mini layoutIfNeeded];
         mini.alpha = pillAlpha;
         view.alpha = cardAlpha;
