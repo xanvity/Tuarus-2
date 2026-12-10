@@ -8,9 +8,13 @@ extern NSString *const SGUpdateCheckedNotification;   // on the main thread, aft
 @interface SGUpdateRelease : NSObject
 @property (nonatomic, copy) NSString *version;   // without the tag's v
 @property (nonatomic, copy) NSString *url;       // the release page, where the .deb is
+@property (nonatomic, copy) NSString *name;
+@property (nonatomic, copy) NSString *notes;
+@property (nonatomic, copy) NSString *publishedAt;
 @end
 
 SGUpdateRelease *SGUpdateNewestRelease(void);
+NSArray<SGUpdateRelease *> *SGUpdateReleases(void);
 NSString *SGUpdateVersion(void);  // nil unless GitHub has a release newer than this build
 void SGCheckForUpdate(void);
 UIViewController *SGLicensesPage(void); // Licenses.m: the mod's license and the third-party ones it ships
@@ -31,4 +35,5 @@ void SGImportSettings(void);
 SGModRow *SGAppIconRow(void);
 
 UIViewController *SGAboutPage(void);   // the Mod page
+UIViewController *SGUpdatesPage(void); // release history and update status
 UIViewController *SGDeviceLogsPage(void);

@@ -926,15 +926,16 @@ static UIViewController *modSettingsPage(void) {
                                      alpha:1];
     [bottomRows addObject:tutorial];
 
-    SGModRow *update = SGActionRow(@"Taurus update available", @"Tap to view the latest release", ^{
-        NSString *url = SGUpdateNewestRelease().url;
-        if (url.length) SGOpenURL(url);
+    SGModRow *updates = coloredPageRow(@"Updates", @"arrow.down.circle", SGGreen(), ^UIViewController *{
+        return SGUpdatesPage();
     });
-    update.symbol = @"arrow.down.circle.fill";
-    update.color = SGGreen();
-    update.visible = ^BOOL { return SGUpdateVersion() != nil; };
-    update.refreshOn = SGUpdateCheckedNotification;
-    [bottomRows addObject:update];
+    updates.subtitle = @"Release notes and version history";
+    updates.value = ^NSString *{
+        if (SGUpdateVersion()) return @"Update available";
+        return SGUpdateNewestRelease() ? @"Up to date" : @"Checking";
+    };
+    updates.refreshOn = SGUpdateCheckedNotification;
+    [bottomRows addObject:updates];
 
     SGModRow *discord = SGLinkRow(@"Join the Discord", @"Release pings, help and previews", SGDiscordURL);
     discord.image = SGDiscordIcon();
