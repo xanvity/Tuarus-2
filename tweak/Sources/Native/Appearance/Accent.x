@@ -153,10 +153,13 @@ static void accentExistingView(UIView *view) {
     if (!view || isHomeView(view)) return;
     if ([view isKindOfClass:UILabel.class]) {
         UILabel *label = (UILabel *)view;
-        label.textColor = accentColorForAssignment(label.textColor, NO);
+        UIColor *text = accentColorForAssignment(label.textColor, NO);
+        if (text != label.textColor) label.textColor = text;
     }
-    view.tintColor = accentColorForAssignment(view.tintColor, NO);
-    view.backgroundColor = accentColorForAssignment(view.backgroundColor, NO);
+    UIColor *tint = accentColorForAssignment(view.tintColor, NO);
+    if (tint != view.tintColor) view.tintColor = tint;
+    UIColor *background = accentColorForAssignment(view.backgroundColor, NO);
+    if (background != view.backgroundColor) view.backgroundColor = background;
     accentExistingLayerTree(view.layer);
 }
 
