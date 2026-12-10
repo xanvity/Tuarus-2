@@ -416,13 +416,28 @@ static int indexOf(NSURLSessionTask *task) {
     if (error) {
         keepResume(i, error.userInfo[NSURLSessionDownloadTaskResumeData], model());
         BOOL cancelled = [error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled;
-        if (cancelled || (sg_fromResume[i] && !sg_restarted[i])) {
+        BOOL cannotCreateFile = [error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCannotCreateFile;
+        BOOL retryFromBeginning = cannotCreateFile && !sg_restarted[i];
+        if (cancelled || (sg_fromResume[i] && !sg_restarted[i]) || retryFromBeginning) {
             if (!cancelled) sg_restarted[i] = YES;
-            SGLog(@"Sing voice model: %s starting again after %@", files()[i].path, error.localizedDescription);
+            if (cannotCreateFile) {
+                // Resume data can point at a temporary file URL that the background session
+                // can no longer create after relaunch or a storage-pressure event. Do not
+                // feed that same resume blob straight back to URLSession: discard it and
+                // retry this file once from byte zero.
+                [NSFileManager.defaultManager removeItemAtURL:resumeFile(i) error:nil];
+                [NSFileManager.defaultManager removeItemAtURL:arrivedFile(i) error:nil];
+                sg_bytes[i] = 0;
+            }
+            SGLog(@"Sing voice model: %s retrying %@ after %@ (domain %@, code %ld)",
+                  files()[i].path, cannotCreateFile ? @"from the beginning" : @"the interrupted transfer",
+                  error.localizedDescription, error.domain, (long)error.code);
             startFile(i);
             post(NO);
             return;
         }
+        SGLog(@"Sing voice model: %s failed: %@ (domain %@, code %ld, userInfo %@)",
+              files()[i].path, error.localizedDescription, error.domain, (long)error.code, error.userInfo);
         fail([NSString stringWithFormat:@"The download stopped: %@", error.localizedDescription]);
         return;
     }
