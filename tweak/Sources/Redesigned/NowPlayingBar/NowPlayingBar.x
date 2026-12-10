@@ -470,6 +470,9 @@ static UILabel *sg_findTitleLabel(UIView *card, NSString *titleText) {
 static void restyleCardContent(UIView *card) {
     if (!card || !card.window || !SGIsInside(card, sgr_nowPlayingRoot)) return;
     sg_cardContent = card;
+    // Register the exact native-card host; title tracking stays separate from
+    // the full-screen player and can recover if Spotify replaces its UILabel.
+    SGSetNowPlayingBarTitleHost(card);
     UIImage *customCover = customCardCover();
     id state = sg_safePlayerState();
     id track = sg_safeTrack(state);
