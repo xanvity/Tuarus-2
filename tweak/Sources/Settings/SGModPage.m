@@ -520,7 +520,14 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
     NSMutableArray<NSArray<SGModRow *> *> *shown = [NSMutableArray arrayWithCapacity:_sections.count];
     for (SGModSection *s in _sections) {
         NSMutableArray<SGModRow *> *rows = [NSMutableArray arrayWithCapacity:s.rows.count];
-        for (SGModRow *row in s.rows) if (!row.visible || row.visible()) [rows addObject:row];
+        NSString *query = self.searchQuery ?: @"";
+        for (SGModRow *row in s.rows) {
+            BOOL visible = !row.visible || row.visible();
+            BOOL matches = query.length == 0 ||
+                [row.title localizedCaseInsensitiveContainsString:query] ||
+                [row.subtitle localizedCaseInsensitiveContainsString:query];
+            if (visible && matches) [rows addObject:row];
+        }
         [shown addObject:rows];
     }
     return shown;

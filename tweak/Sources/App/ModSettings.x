@@ -422,7 +422,7 @@ static void sg_attachVisualizerToView(UIView *view) {
 
 #pragma mark - Taurus Settings Page (New Main UI + Visualizer)
 
-@interface SGTaurusSettingsPage : SGModPage
+@interface SGTaurusSettingsPage : SGModPage <UISearchResultsUpdating>
 - (instancetype)initWithSections:(NSArray<SGModSection *> *)sections;
 @end
 
@@ -435,13 +435,10 @@ static void sg_attachVisualizerToView(UIView *view) {
     UIView *_mastheadOrb;
     CATextLayer *_mastheadSheenMask;
     BOOL _compactTitleVisible;
-    NSArray<SGModSection *> *_taurusSections;
-    UIViewController *_swiftUIHost;
 }
 
 - (instancetype)initWithSections:(NSArray<SGModSection *> *)sections {
     if (!(self = [super initWithTitle:@"taurus" intro:nil sections:sections footer:@"Taurus 2  ·  Built by the contributors"])) return nil;
-    _taurusSections = [sections copy];
     return self;
 }
 
@@ -534,20 +531,28 @@ static void sg_attachVisualizerToView(UIView *view) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sg_resumeMastheadAnimations)
         name:UIApplicationDidBecomeActiveNotification object:nil];
 
-    _swiftUIHost = [SGTaurusSettingsSwiftUIFactory makeControllerWithSections:_taurusSections owner:self hero:_masthead];
-    [self addChildViewController:_swiftUIHost];
-    _swiftUIHost.view.backgroundColor = SGPageBackground();
-    _swiftUIHost.view.frame = self.tableView.bounds;
-    _swiftUIHost.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    self.tableView.scrollEnabled = NO;
-    self.tableView.tableHeaderView = _swiftUIHost.view;
-    self.tableView.tableFooterView = nil;
-    [_swiftUIHost didMoveToParentViewController:self];
+    _masthead.frame = CGRectMake(0, 0, self.tableView.bounds.size.width, 190);
+    self.tableView.tableHeaderView = _masthead;
+    self.tableView.backgroundColor = SGPageBackground();
+    self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
+    self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
+
+    UISearchController *search = [[UISearchController alloc] initWithSearchResultsController:nil];
+    search.searchResultsUpdater = self;
+    search.obscuresBackgroundDuringPresentation = NO;
+    search.hidesNavigationBarDuringPresentation = NO;
+    search.searchBar.placeholder = @"Search Taurus settings";
+    search.searchBar.searchBarStyle = UISearchBarStyleMinimal;
+    search.searchBar.tintColor = SGGreen();
+    self.navigationItem.searchController = search;
+    self.navigationItem.hidesSearchBarWhenScrolling = NO;
+    self.definesPresentationContext = YES;
 }
 
-
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 0; }
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return 0; }
+- (void)updateSearchResultsForSearchController:(UISearchController *)searchController {
+    self.searchQuery = searchController.searchBar.text ?: @"";
+    [self refreshVisibility];
+}
 
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
     [super tableView:table willDisplayCell:cell forRowAtIndexPath:path];
@@ -626,15 +631,14 @@ static void sg_attachVisualizerToView(UIView *view) {
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     CGFloat width = self.tableView.bounds.size.width;
-    if (_swiftUIHost) {
-        _swiftUIHost.view.frame = self.tableView.bounds;
-        if (self.tableView.tableHeaderView != _swiftUIHost.view) {
-            self.tableView.tableHeaderView = _swiftUIHost.view;
-        }
-    }
     if (width > 0) {
         CGFloat height = 190;
-        _masthead.frame = CGRectMake(0, 0, width, height);
+        CGRect headerFrame = CGRectMake(0, 0, width, height);
+        BOOL headerSizeChanged = !CGRectEqualToRect(_masthead.frame, headerFrame);
+        _masthead.frame = headerFrame;
+        if (headerSizeChanged && self.tableView.tableHeaderView == _masthead) {
+            self.tableView.tableHeaderView = _masthead;
+        }
         _mastheadGradient.frame = _masthead.bounds;
         _mastheadOrb.frame = CGRectMake(width - 142, -38, 164, 164);
         _mastheadOrb.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_mastheadOrb.bounds].CGPath;
