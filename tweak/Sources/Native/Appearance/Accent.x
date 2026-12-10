@@ -62,24 +62,6 @@ void SGPickAccent(void) {
 // UIColor is created before Spotify attaches many Home labels and layers to their views,
 // so the global accent hooks cannot infer a target from the UIColor call itself. Detect the
 // visible Home feed and leave Spotify's original palette alone while that page is on screen.
-static BOOL isHomePageVisible(void) {
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class]) continue;
-        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            if (!window.isKeyWindow || window.hidden || window.alpha < 0.01) continue;
-            __block BOOL foundHome = NO;
-            SGForEachView(window, ^(UIView *view) {
-                if (foundHome || ![NSStringFromClass(object_getClass(view)) containsString:@"Home_EvoPageImpl13HomeStructure"]) return;
-                for (UIView *ancestor = view; ancestor; ancestor = ancestor.superview) {
-                    if (ancestor.hidden || ancestor.alpha < 0.01) return;
-                }
-                foundHome = (view.window == window);
-            });
-            if (foundHome) return YES;
-        }
-    }
-    return NO;
-}
 
 // A Spotify Home cell can reuse UIColor instances created before it entered the
 // visible hierarchy. Restore only the exact theme-mapped Spotify greens in Home.
@@ -178,7 +160,6 @@ static BOOL swap(CGFloat *r, CGFloat *g, CGFloat *b) {
         unpack(kGreens[i], &gr, &gg, &gb);
         if (fabs(*r - gr) > 0.01 || fabs(*g - gg) > 0.01 || fabs(*b - gb) > 0.01) continue;
         // Only scan the visible hierarchy for actual Spotify-green matches.
-        if (isHomePageVisible()) return NO;
         NSInteger accent = chosen();
         if (accent < 0 || accent > 0xFFFFFF) return NO;
         CGFloat ar, ag, ab;
