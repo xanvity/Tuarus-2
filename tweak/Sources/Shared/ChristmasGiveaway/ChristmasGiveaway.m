@@ -4,6 +4,7 @@
 static NSString * const kSGChristmasGiveawayLastShownDay = @"com.taurus2.christmasGiveaway.lastShownDay";
 static NSString * const kSGChristmasGiveawayURL = @"https://discord.gg/KKVrbtSQXE";
 static const NSInteger kSGChristmasGiveawayOverlayTag = 0x54425559;
+static NSString * const kSGOnboardingCompletedKey = @"com.taurus2.onboarding.completed";
 
 static UIWindow *SGChristmasActiveWindow(void) {
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
@@ -212,18 +213,27 @@ static UIImage *SGChristmasSnowflakeImage(void) {
 
 @end
 
+static BOOL SGChristmasOnboardingIsVisible(UIView *view) {
+    if (!view) return NO;
+    if ([NSStringFromClass(view.class) isEqualToString:@"TaurusOnboarding"]) return YES;
+    for (UIView *child in view.subviews) if (SGChristmasOnboardingIsVisible(child)) return YES;
+    return NO;
+}
+
 static void SGChristmasGiveawayPresentIfNeeded(void) {
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{ SGChristmasGiveawayPresentIfNeeded(); });
         return;
     }
 
+    if (![NSUserDefaults.standardUserDefaults boolForKey:kSGOnboardingCompletedKey]) return;
+    UIWindow *window = SGChristmasActiveWindow();
+    if (!window || SGChristmasOnboardingIsVisible(window)) return;
     NSString *today = SGChristmasTodayKey();
     NSString *lastShown = [NSUserDefaults.standardUserDefaults stringForKey:kSGChristmasGiveawayLastShownDay];
     if ([lastShown isEqualToString:today]) return;
 
-    UIWindow *window = SGChristmasActiveWindow();
-    if (!window || window.bounds.size.width < 100 || window.bounds.size.height < 100) return;
+    if (window.bounds.size.width < 100 || window.bounds.size.height < 100) return;
     if ([window viewWithTag:kSGChristmasGiveawayOverlayTag]) return;
 
     SGChristmasGiveawayView *popup = [[SGChristmasGiveawayView alloc] initWithFrame:window.bounds];
@@ -234,6 +244,12 @@ static void SGChristmasGiveawayPresentIfNeeded(void) {
     [NSUserDefaults.standardUserDefaults setObject:today forKey:kSGChristmasGiveawayLastShownDay];
     [NSUserDefaults.standardUserDefaults synchronize];
     [popup show];
+}
+
+void SGChristmasGiveawayShowAfterTour(void) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        SGChristmasGiveawayPresentIfNeeded();
+    });
 }
 
 __attribute__((constructor))
