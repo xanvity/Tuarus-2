@@ -397,12 +397,42 @@ static NSString *sg_resolvedTrackTitle(id track) {
         id n = [track name];
         if ([n isKindOfClass:NSString.class] && [(NSString *)n length]) {
             NSString *nameStr = (NSString *)n;
-            if (!artistName.length || ![nameStr isEqualToString:artistName]) {
-                return nameStr;
-            }
+            if (!artistName.length || ![nameStr isEqualToString:artistName]) return nameStr;
         }
     }
     return @"";
+}
+
+static NSString *sg_resolvedTrackArtist(id track) {
+    NSDictionary *metadata = sg_safeMetadata(track);
+    NSString *artist = [metadata[@"artist_name"] isKindOfClass:NSString.class] ? metadata[@"artist_name"] : nil;
+    if (artist.length) return artist;
+
+    id names = metadata[@"artist_names"];
+    if ([names isKindOfClass:NSArray.class]) {
+        NSMutableArray<NSString *> *valid = [NSMutableArray array];
+        for (id name in (NSArray *)names) if ([name isKindOfClass:NSString.class] && [name length]) [valid addObject:name];
+        if (valid.count) return [valid componentsJoinedByString:@", "];
+    }
+
+    id artists = metadata[@"artists"];
+    if ([artists isKindOfClass:NSArray.class]) {
+        NSMutableArray<NSString *> *valid = [NSMutableArray array];
+        for (id item in (NSArray *)artists) {
+            NSString *name = [item isKindOfClass:NSDictionary.class] && [item[@"name"] isKindOfClass:NSString.class] ? item[@"name"] : nil;
+            if (name.length) [valid addObject:name];
+        }
+        if (valid.count) return [valid componentsJoinedByString:@", "];
+    }
+    return @"";
+}
+
+static NSString *sg_resolvedTrackDisplayTitle(id track) {
+    NSString *title = sg_resolvedTrackTitle(track);
+    NSString *artist = sg_resolvedTrackArtist(track);
+    if (!title.length) return artist;
+    if (!artist.length) return title;
+    return [NSString stringWithFormat:@"%@ • %@", title, artist];
 }
 
 static UILabel *sg_findTitleLabel(UIView *card, NSString *titleText) {
@@ -460,7 +490,7 @@ static void restyleCardContent(UIView *card) {
             title.hidden = NO;
             title.alpha = 1.0;
             // Match the selected title color in the docked mini-player.
-            title.textColor = sg_nowPlayingTitleColor();
+            SGApplyPlayerTitleColorToLabel(title);
         }
     }
     if (customCover) {
@@ -731,7 +761,7 @@ static void refreshMini(void) {
     id state = sg_safePlayerState();
     id track = sg_safeTrack(state);
     BOOL isPaused = (state && [state respondsToSelector:@selector(isPaused)]) ? [state isPaused] : YES;
-    [mini showTitle:sg_resolvedTrackTitle(track) cover:currentCover() paused:isPaused];
+    [mini showTitle:sg_resolvedTrackDisplayTitle(track) cover:currentCover() paused:isPaused];
 }
 
 static void togglePlayback(void) {
