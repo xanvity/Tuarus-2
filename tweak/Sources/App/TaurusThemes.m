@@ -249,14 +249,14 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
     _scroll = [UIScrollView new];
     _scroll.alwaysBounceVertical = YES;
     _scroll.showsVerticalScrollIndicator = NO;
-    // SGPage is a UITableViewController. Let UITableView own the page canvas;
-    // attaching a second scroll view as a regular table subview can leave it
-    // behind UITableView's private content view on some Spotify navigation stacks.
+    // Keep the theme content in its own scroll view. SGPage's viewWillAppear
+    // installs the shared Custom Background surface as UITableView.backgroundView;
+    // using that property here replaces the theme scroll view and leaves the page blank.
     _scroll.translatesAutoresizingMaskIntoConstraints = YES;
     _scroll.frame = self.tableView.bounds;
     _scroll.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
-    self.tableView.backgroundView = _scroll;
+    [self.tableView insertSubview:_scroll atIndex:0];
 
     _content = [[UIStackView alloc] initWithFrame:CGRectZero];
     _content.translatesAutoresizingMaskIntoConstraints = NO;
