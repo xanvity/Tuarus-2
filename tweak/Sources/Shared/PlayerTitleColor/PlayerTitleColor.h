@@ -5,3 +5,4 @@
 #define SGKeyPlayerTitleColorMode @"spotifyglass.playerTitleColor.mode"
 extern NSNotificationName const SGPlayerTitleColorDidChangeNotification;
 UIViewController *SGPlayerTitleColorSettingsPage(void);
+void SGApplyPlayerTitleColorToLabel(UILabel *label);
