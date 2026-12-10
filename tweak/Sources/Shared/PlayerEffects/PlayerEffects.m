@@ -216,11 +216,23 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
         dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf refreshRenderingState]; });
         return;
     }
+    // Accessibility and Low Power Mode may limit animation, but must never make the
+    // effects stage disappear. Keep SceneKit alive whenever the player is actually visible.
     BOOL active = self.window && !self.hidden &&
-        UIApplication.sharedApplication.applicationState == UIApplicationStateActive &&
-        !UIAccessibilityIsReduceMotionEnabled() &&
-        !NSProcessInfo.processInfo.lowPowerModeEnabled;
+        UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+    BOOL reducedMotion = UIAccessibilityIsReduceMotionEnabled();
+    self.preferredFramesPerSecond = NSProcessInfo.processInfo.lowPowerModeEnabled ? 15 :
+        ([_quality isEqualToString:@"Ultra"] ? 45 : 30);
     [self setRenderingActive:active];
+    if (active && reducedMotion) {
+        // Render the scene once in its resting pose; do not animate or consume audio data.
+        self.rendersContinuously = NO;
+        [self setNeedsDisplay];
+        if (_spectrumHeld) {
+            SGRSpectrumRelease();
+            _spectrumHeld = NO;
+        }
+    }
 }
 
 - (void)setRenderingActive:(BOOL)active {
@@ -244,7 +256,8 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
 }
 
 - (void)renderer:(id<SCNSceneRenderer>)renderer updateAtTime:(NSTimeInterval)time {
-    if (!atomic_load_explicit(&_renderingActive, memory_order_acquire)) return;
+    if (!atomic_load_explicit(&_renderingActive, memory_order_acquire) ||
+        UIAccessibilityIsReduceMotionEnabled()) return;
     [self stepAtTime:time];
 }
 
