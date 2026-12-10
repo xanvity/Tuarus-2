@@ -95,13 +95,31 @@ void SGRPickAccent(void) {
     [SGTopController() presentViewController:picker animated:YES completion:nil];
 }
 
-// Keep Spotify's Home feed outside the global accent replacement. Theme presets
-// may style Taurus surfaces elsewhere, but must not recolour Home's native palette.
 
-// Global colour construction happens before Spotify sometimes attaches Home's
-// views to their page. A visibility check alone cannot undo a colour that was
-// already converted and then reused by a Home cell. Restore only the exact
-// Taurus-mapped Spotify greens inside Home, leaving every other Home colour alone.
+/*
+ * Apply theme colours only when Spotify assigns a colour to a concrete view or
+ * layer. UIColor construction is deliberately left untouched: Spotify creates
+ * colours before Home cells are attached to their hierarchy, so constructor
+ * hooks cannot reliably know which surface owns a colour.
+ */
+static BOOL swap(CGFloat *r, CGFloat *g, CGFloat *b) {
+    NSInteger rgb = sg_accent;
+    if (rgb < 0 || rgb > 0xFFFFFF) return NO;
+    for (size_t i = 0; i < sizeof(kGreens) / sizeof(kGreens[0]); i++) {
+        CGFloat gr, gg, gb;
+        unpack(kGreens[i], &gr, &gg, &gb);
+        if (fabs(*r - gr) > 0.01 || fabs(*g - gg) > 0.01 || fabs(*b - gb) > 0.01) continue;
+        CGFloat ar, ag, ab;
+        unpack((uint32_t)rgb, &ar, &ag, &ab);
+        CGFloat factor = MAX(gr, MAX(gg, gb)) / (0xD7 / 255.0);
+        *r = MIN(1, ar * factor);
+        *g = MIN(1, ag * factor);
+        *b = MIN(1, ab * factor);
+        return YES;
+    }
+    return NO;
+}
+
 static BOOL isHomeView(UIView *view) {
     for (UIView *cursor = view; cursor; cursor = cursor.superview) {
         if ([NSStringFromClass(object_getClass(cursor))
@@ -118,255 +136,86 @@ static BOOL isHomeLayer(CALayer *layer) {
     return NO;
 }
 
-static CGColorRef homeNativeGreenCopy(CGColorRef color) {
-    if (sg_accent < 0 || !color || CFGetTypeID(color) != CGColorGetTypeID() ||
-        CGColorGetNumberOfComponents(color) != 4) return NULL;
-    const CGFloat *components = CGColorGetComponents(color);
-    CGFloat ar, ag, ab;
-    unpack((uint32_t)sg_accent, &ar, &ag, &ab);
-    for (size_t i = 0; i < sizeof(kGreens) / sizeof(kGreens[0]); i++) {
-        CGFloat gr, gg, gb;
-        unpack(kGreens[i], &gr, &gg, &gb);
-        CGFloat factor = MAX(gr, MAX(gg, gb)) / (0xD7 / 255.0);
-        if (fabs(components[0] - MIN(1, ar * factor)) > 0.012 ||
-            fabs(components[1] - MIN(1, ag * factor)) > 0.012 ||
-            fabs(components[2] - MIN(1, ab * factor)) > 0.012) continue;
-        return CGColorCreateGenericRGB(gr, gg, gb, components[3]);
-    }
-    return NULL;
-}
-
-static UIColor *homeNativeGreenColor(UIColor *color) {
-    if (!color) return nil;
-    CGColorRef restored = homeNativeGreenCopy(color.CGColor);
-    if (!restored) return nil;
-    UIColor *result = [UIColor colorWithCGColor:restored];
-    CGColorRelease(restored);
+static UIColor *accentColorForAssignment(UIColor *color, BOOL home) {
+    if (!color || home) return color;
+    CGColorRef source = color.CGColor;
+    if (!source || CGColorGetNumberOfComponents(source) != 4) return color;
+    const CGFloat *components = CGColorGetComponents(source);
+    CGFloat r = components[0], g = components[1], b = components[2];
+    if (!swap(&r, &g, &b)) return color;
+    CGColorRef changed = CGColorCreateGenericRGB(r, g, b, components[3]);
+    UIColor *result = [UIColor colorWithCGColor:changed];
+    CGColorRelease(changed);
     return result;
 }
 
-static void restoreHomeLayerTree(CALayer *layer) {
-    if (!layer) return;
-    CGColorRef background = homeNativeGreenCopy(layer.backgroundColor);
-    if (background) {
-        layer.backgroundColor = background;
-        CGColorRelease(background);
-    }
-    if ([layer isKindOfClass:CAShapeLayer.class]) {
-        CAShapeLayer *shape = (CAShapeLayer *)layer;
-        CGColorRef fill = homeNativeGreenCopy(shape.fillColor);
-        if (fill) { shape.fillColor = fill; CGColorRelease(fill); }
-        CGColorRef stroke = homeNativeGreenCopy(shape.strokeColor);
-        if (stroke) { shape.strokeColor = stroke; CGColorRelease(stroke); }
-    }
-    if ([layer isKindOfClass:CAGradientLayer.class]) {
-        CAGradientLayer *gradient = (CAGradientLayer *)layer;
-        NSMutableArray *colors = [NSMutableArray arrayWithCapacity:gradient.colors.count];
-        BOOL changed = NO;
-        for (id value in gradient.colors) {
-            CGColorRef restored = homeNativeGreenCopy((__bridge CGColorRef)value);
-            if (restored) {
-                [colors addObject:(__bridge id)restored];
-                CGColorRelease(restored);
-                changed = YES;
-            } else {
-                [colors addObject:value];
-            }
-        }
-        if (changed) gradient.colors = colors;
-    }
-    for (CALayer *child in layer.sublayers) restoreHomeLayerTree(child);
-}
-
-static void restoreHomePalette(UIView *root) {
-    if (!root) return;
-    SGForEachView(root, ^(UIView *view) {
-        if (view != root && !isHomeView(view)) return;
-        if ([view isKindOfClass:UILabel.class]) {
-            UIColor *native = homeNativeGreenColor(((UILabel *)view).textColor);
-            if (native) ((UILabel *)view).textColor = native;
-        }
-        UIColor *tint = homeNativeGreenColor(view.tintColor);
-        if (tint) view.tintColor = tint;
-        UIColor *background = homeNativeGreenColor(view.backgroundColor);
-        if (background) view.backgroundColor = background;
-        restoreHomeLayerTree(view.layer);
-    });
-}
-
-static BOOL swap(CGFloat *r, CGFloat *g, CGFloat *b) {
-    if (sg_accent < 0) return NO;
-    for (size_t i = 0; i < sizeof(kGreens) / sizeof(kGreens[0]); i++) {
-        CGFloat gr, gg, gb;
-        unpack(kGreens[i], &gr, &gg, &gb);
-        if (fabs(*r - gr) > 0.01 || fabs(*g - gg) > 0.01 || fabs(*b - gb) > 0.01) continue;
-        CGFloat ar, ag, ab;
-        unpack((uint32_t)sg_accent, &ar, &ag, &ab);
-        CGFloat factor = MAX(gr, MAX(gg, gb)) / (0xD7 / 255.0);
-        *r = MIN(1, ar * factor);
-        *g = MIN(1, ag * factor);
-        *b = MIN(1, ab * factor);
-        return YES;
-    }
-    return NO;
-}
-
-%hook UIColor
-- (UIColor *)initWithRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b alpha:(CGFloat)a {
-    swap(&r, &g, &b);
-    return %orig(r, g, b, a);
-}
-+ (UIColor *)colorWithRed:(CGFloat)r green:(CGFloat)g blue:(CGFloat)b alpha:(CGFloat)a {
-    swap(&r, &g, &b);
-    return %orig(r, g, b, a);
-}
-%end
-
-static CGColorRef swappedCopy(CGColorRef color) {
-    if (!color || CFGetTypeID(color) != CGColorGetTypeID() || CGColorGetNumberOfComponents(color) != 4) return NULL;
-    const CGFloat *c = CGColorGetComponents(color);
-    CGFloat r = c[0], g = c[1], b = c[2];
+static CGColorRef accentCGColorForAssignment(CGColorRef color, BOOL home) {
+    if (home || !color || CFGetTypeID(color) != CGColorGetTypeID() ||
+        CGColorGetNumberOfComponents(color) != 4) return NULL;
+    const CGFloat *components = CGColorGetComponents(color);
+    CGFloat r = components[0], g = components[1], b = components[2];
     if (!swap(&r, &g, &b)) return NULL;
-    CGFloat out[] = {r, g, b, c[3]};
-    return CGColorCreate(CGColorGetColorSpace(color), out);
-}
-
-static id swappedValue(id value) {
-    CGColorRef swapped = swappedCopy((__bridge CGColorRef)value);
-    if (!swapped) return value;
-    id boxed = (__bridge_transfer id)swapped;
-    return boxed;
+    return CGColorCreateGenericRGB(r, g, b, components[3]);
 }
 
 %hook UILabel
 - (void)setTextColor:(UIColor *)color {
-    if (isHomeView((UIView *)self)) {
-        UIColor *native = homeNativeGreenColor(color);
-        %orig(native ?: color);
-        return;
-    }
-    %orig(color);
+    %orig(accentColorForAssignment(color, isHomeView((UIView *)self)));
 }
 %end
 
 %hook UIView
 - (void)setTintColor:(UIColor *)color {
-    if (isHomeView(self)) {
-        UIColor *native = homeNativeGreenColor(color);
-        %orig(native ?: color);
-        return;
-    }
-    %orig(color);
+    %orig(accentColorForAssignment(color, isHomeView(self)));
 }
 - (void)setBackgroundColor:(UIColor *)color {
-    if (isHomeView(self)) {
-        UIColor *native = homeNativeGreenColor(color);
-        %orig(native ?: color);
-        return;
-    }
-    %orig(color);
+    %orig(accentColorForAssignment(color, isHomeView(self)));
 }
 %end
 
 %hook CAShapeLayer
 - (void)setFillColor:(CGColorRef)color {
-    if (isHomeLayer(self)) {
-        CGColorRef native = homeNativeGreenCopy(color);
-        %orig(native ?: color);
-        if (native) CGColorRelease(native);
-        return;
-    }
-    CGColorRef swapped = swappedCopy(color);
-    CGColorRef used = swapped ?: color;
-    %orig(used);
-    if (swapped) CGColorRelease(swapped);
+    CGColorRef changed = accentCGColorForAssignment(color, isHomeLayer(self));
+    %orig(changed ?: color);
+    if (changed) CGColorRelease(changed);
 }
 - (void)setStrokeColor:(CGColorRef)color {
-    if (isHomeLayer(self)) {
-        CGColorRef native = homeNativeGreenCopy(color);
-        %orig(native ?: color);
-        if (native) CGColorRelease(native);
-        return;
-    }
-    CGColorRef swapped = swappedCopy(color);
-    CGColorRef used = swapped ?: color;
-    %orig(used);
-    if (swapped) CGColorRelease(swapped);
+    CGColorRef changed = accentCGColorForAssignment(color, isHomeLayer(self));
+    %orig(changed ?: color);
+    if (changed) CGColorRelease(changed);
 }
 %end
 
 %hook CALayer
 - (void)setBackgroundColor:(CGColorRef)color {
-    if (isHomeLayer(self)) {
-        CGColorRef native = homeNativeGreenCopy(color);
-        %orig(native ?: color);
-        if (native) CGColorRelease(native);
-        return;
-    }
-    CGColorRef swapped = swappedCopy(color);
-    CGColorRef used = swapped ?: color;
-    %orig(used);
-    if (swapped) CGColorRelease(swapped);
+    CGColorRef changed = accentCGColorForAssignment(color, isHomeLayer(self));
+    %orig(changed ?: color);
+    if (changed) CGColorRelease(changed);
 }
 %end
 
 %hook CAGradientLayer
 - (void)setColors:(NSArray *)colors {
-    if (!isHomeLayer(self) || !colors.count) {
+    if (!colors.count || isHomeLayer(self)) {
         %orig(colors);
         return;
     }
-    NSMutableArray *restored = [NSMutableArray arrayWithCapacity:colors.count];
-    for (id value in colors) {
-        CGColorRef native = homeNativeGreenCopy((__bridge CGColorRef)value);
-        if (native) {
-            [restored addObject:(__bridge id)native];
-            CGColorRelease(native);
-        } else {
-            [restored addObject:value];
-        }
-    }
-    %orig(restored);
-}
-%end
-
-%hook _TtC12Element_List18CollectionViewCell
-- (void)layoutSubviews {
-    %orig;
-    UIView *content = ((UICollectionViewCell *)self).contentView.subviews.firstObject;
-    if (content && isHomeView(content)) restoreHomePalette((UIView *)self);
-}
-%end
-
-%hook CABasicAnimation
-- (void)setFromValue:(id)value {
-    id used = swappedValue(value);
-    %orig(used);
-}
-- (void)setToValue:(id)value {
-    id used = swappedValue(value);
-    %orig(used);
-}
-%end
-
-%hook CAKeyframeAnimation
-- (void)setValues:(NSArray *)values {
     NSMutableArray *mapped = nil;
-    for (NSUInteger i = 0; i < values.count; i++) {
-        id swapped = swappedValue(values[i]);
-        if (swapped == values[i] && !mapped) continue;
-        if (!mapped) mapped = [values mutableCopy];
-        mapped[i] = swapped;
+    for (NSUInteger i = 0; i < colors.count; i++) {
+        CGColorRef changed = accentCGColorForAssignment((__bridge CGColorRef)colors[i], NO);
+        if (!changed) continue;
+        if (!mapped) mapped = [colors mutableCopy];
+        mapped[i] = (__bridge id)changed;
+        CGColorRelease(changed);
     }
-    NSArray *used = mapped ?: values;
-    %orig(used);
+    %orig(mapped ?: colors);
 }
 %end
+
 
 %ctor {
     if (!SGRedesignedUI()) return;
     sg_accent = chosen();
-    // Install the hooks even when Spotify green is selected so a custom colour can be chosen later.
     %init;
     [NSNotificationCenter.defaultCenter addObserverForName:SGRAccentDidChangeNotification
                                                       object:nil
