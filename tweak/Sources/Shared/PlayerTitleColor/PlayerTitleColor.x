@@ -246,7 +246,7 @@ static void sgApplyTitleStyle(UILabel *label) {
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
 
-    if (SGInt(SGKeyPlayerTitleColorMode, 0) == 1) {
+    if (SGInt(SGKeyPlayerTitleColorMode, 0) > 0) {
         sgUpdateRainbow(label);
         sgSetTitleTextColor(label, UIColor.clearColor);
     } else {
@@ -321,7 +321,7 @@ static void sgRefreshPlayerTitleColor(void) {
     }
 
     UIColor *forced =
-        SGInt(SGKeyPlayerTitleColorMode, 0) == 1
+        SGInt(SGKeyPlayerTitleColorMode, 0) > 0
             ? UIColor.clearColor : sgSelectedTitleColor();
     %orig(forced);
 }
