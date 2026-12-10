@@ -9,6 +9,7 @@
 static char kSGTitleGradientKey;
 static char kSGTitleMaskKey;
 static char kSGTitleOriginalColorKey;
+static char kSGTitleEffectModeKey;
 
 static __weak UIViewController *sg_playerInfoUnit;
 static __weak UILabel *sg_playerTitleLabel;
@@ -133,6 +134,8 @@ static void sgRemoveRainbow(UILabel *label) {
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(label, &kSGTitleMaskKey, nil,
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(label, &kSGTitleEffectModeKey, nil,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 static void sgResetTitleLabel(UILabel *label) {
@@ -148,91 +151,84 @@ static void sgResetTitleLabel(UILabel *label) {
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-static NSArray *sgRainbowColors(void) {
-    return @[
-        (id)[UIColor colorWithRed:1 green:0.12 blue:0.35 alpha:1].CGColor,
-        (id)[UIColor colorWithRed:1 green:0.68 blue:0.12 alpha:1].CGColor,
-        (id)[UIColor colorWithRed:0.25 green:0.95 blue:0.48 alpha:1].CGColor,
-        (id)[UIColor colorWithRed:0.18 green:0.62 blue:1 alpha:1].CGColor,
-        (id)[UIColor colorWithRed:0.72 green:0.28 blue:1 alpha:1].CGColor,
-        (id)[UIColor colorWithRed:1 green:0.12 blue:0.35 alpha:1].CGColor
-    ];
+static NSArray<UIColor *> *sgEffectPalette(NSInteger mode) {
+    switch (mode) {
+        case 2: return @[[UIColor colorWithRed:.95 green:.12 blue:1 alpha:1], [UIColor colorWithRed:.20 green:.55 blue:1 alpha:1], [UIColor colorWithRed:.05 green:.95 blue:.85 alpha:1], [UIColor colorWithRed:.95 green:.12 blue:1 alpha:1]];
+        case 3: return @[[UIColor colorWithRed:.02 green:.25 blue:.75 alpha:1], [UIColor colorWithRed:0 green:.78 blue:.95 alpha:1], [UIColor colorWithRed:.20 green:.95 blue:.72 alpha:1], [UIColor colorWithRed:.02 green:.25 blue:.75 alpha:1]];
+        case 4: return @[[UIColor colorWithRed:.98 green:.22 blue:.16 alpha:1], [UIColor colorWithRed:1 green:.52 blue:.12 alpha:1], [UIColor colorWithRed:.88 green:.16 blue:.48 alpha:1], [UIColor colorWithRed:.98 green:.22 blue:.16 alpha:1]];
+        case 5: return @[[UIColor colorWithRed:.08 green:.35 blue:.55 alpha:1], [UIColor colorWithRed:.25 green:.95 blue:.68 alpha:1], [UIColor colorWithRed:.48 green:.35 blue:.95 alpha:1], [UIColor colorWithRed:.08 green:.35 blue:.55 alpha:1]];
+        case 6: return @[[UIColor colorWithRed:.55 green:.02 blue:.02 alpha:1], [UIColor colorWithRed:1 green:.18 blue:.02 alpha:1], [UIColor colorWithRed:1 green:.72 blue:.05 alpha:1], [UIColor colorWithRed:.55 green:.02 blue:.02 alpha:1]];
+        case 7: return @[[UIColor colorWithRed:.18 green:.55 blue:.95 alpha:1], [UIColor colorWithRed:.65 green:.92 blue:1 alpha:1], [UIColor colorWithRed:.92 green:.98 blue:1 alpha:1], [UIColor colorWithRed:.18 green:.55 blue:.95 alpha:1]];
+        case 8: return @[[UIColor colorWithRed:1 green:.28 blue:.62 alpha:1], [UIColor colorWithRed:.72 green:.30 blue:1 alpha:1], [UIColor colorWithRed:.25 green:.70 blue:1 alpha:1], [UIColor colorWithRed:1 green:.28 blue:.62 alpha:1]];
+        case 9: return @[[UIColor colorWithRed:.52 green:.27 blue:.04 alpha:1], [UIColor colorWithRed:1 green:.72 blue:.18 alpha:1], [UIColor colorWithRed:1 green:.94 blue:.62 alpha:1], [UIColor colorWithRed:.52 green:.27 blue:.04 alpha:1]];
+        case 10: return @[[UIColor colorWithRed:.02 green:.28 blue:.12 alpha:1], [UIColor colorWithRed:.12 green:.85 blue:.35 alpha:1], [UIColor colorWithRed:.72 green:1 blue:.35 alpha:1], [UIColor colorWithRed:.02 green:.28 blue:.12 alpha:1]];
+        case 11: return @[[UIColor colorWithRed:0 green:.95 blue:1 alpha:1], [UIColor colorWithRed:.95 green:0 blue:.75 alpha:1], [UIColor colorWithRed:.68 green:.95 blue:.05 alpha:1], [UIColor colorWithRed:0 green:.95 blue:1 alpha:1]];
+        case 1:
+        default: return @[[UIColor colorWithRed:1 green:.12 blue:.35 alpha:1], [UIColor colorWithRed:1 green:.68 blue:.12 alpha:1], [UIColor colorWithRed:.25 green:.95 blue:.48 alpha:1], [UIColor colorWithRed:.18 green:.62 blue:1 alpha:1], [UIColor colorWithRed:.72 green:.28 blue:1 alpha:1], [UIColor colorWithRed:1 green:.12 blue:.35 alpha:1]];
+    }
 }
-
+static NSArray *sgCGColors(NSArray<UIColor *> *palette) {
+    NSMutableArray *colors = [NSMutableArray arrayWithCapacity:palette.count];
+    for (UIColor *color in palette) [colors addObject:(id)color.CGColor];
+    return colors;
+}
+static NSArray *sgShiftedColors(NSArray<UIColor *> *palette) {
+    NSMutableArray *shifted = [NSMutableArray arrayWithCapacity:palette.count];
+    for (NSUInteger i = 1; i < palette.count; i++) [shifted addObject:(id)palette[i].CGColor];
+    [shifted addObject:(id)palette.firstObject.CGColor];
+    return shifted;
+}
 static void sgUpdateRainbow(UILabel *label) {
     if (!label || label.bounds.size.width < 1 || label.bounds.size.height < 1) return;
-
-    CAGradientLayer *gradient =
-        objc_getAssociatedObject(label, &kSGTitleGradientKey);
-    CATextLayer *mask =
-        objc_getAssociatedObject(label, &kSGTitleMaskKey);
-
+    NSInteger mode = SGInt(SGKeyPlayerTitleColorMode, 0);
+    CAGradientLayer *gradient = objc_getAssociatedObject(label, &kSGTitleGradientKey);
+    CATextLayer *mask = objc_getAssociatedObject(label, &kSGTitleMaskKey);
+    NSNumber *oldMode = objc_getAssociatedObject(label, &kSGTitleEffectModeKey);
     if (!gradient) {
         gradient = [CAGradientLayer layer];
-        gradient.colors = sgRainbowColors();
-        gradient.startPoint = CGPointMake(0, 0.5);
-        gradient.endPoint = CGPointMake(1, 0.5);
+        gradient.startPoint = CGPointMake(0, .5);
+        gradient.endPoint = CGPointMake(1, .5);
         [label.layer addSublayer:gradient];
-
-        objc_setAssociatedObject(label, &kSGTitleGradientKey, gradient,
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-
-        CABasicAnimation *animation =
-            [CABasicAnimation animationWithKeyPath:@"colors"];
-        animation.fromValue = gradient.colors;
-        animation.toValue = @[
-            (id)[UIColor colorWithRed:0.18 green:0.62 blue:1 alpha:1].CGColor,
-            (id)[UIColor colorWithRed:0.72 green:0.28 blue:1 alpha:1].CGColor,
-            (id)[UIColor colorWithRed:1 green:0.12 blue:0.35 alpha:1].CGColor,
-            (id)[UIColor colorWithRed:1 green:0.68 blue:0.12 alpha:1].CGColor,
-            (id)[UIColor colorWithRed:0.25 green:0.95 blue:0.48 alpha:1].CGColor,
-            (id)[UIColor colorWithRed:0.18 green:0.62 blue:1 alpha:1].CGColor
-        ];
-        animation.duration = 3.5;
-        animation.autoreverses = YES;
-        animation.repeatCount = HUGE_VALF;
-        [gradient addAnimation:animation forKey:@"taurus.title.rainbow"];
+        objc_setAssociatedObject(label, &kSGTitleGradientKey, gradient, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-
+    if (!oldMode || oldMode.integerValue != mode) {
+        [gradient removeAnimationForKey:@"taurus.title.spectrum"];
+        NSArray<UIColor *> *palette = sgEffectPalette(mode);
+        gradient.colors = sgCGColors(palette);
+        CABasicAnimation *animation = [CABasicAnimation animationWithKeyPath:@"colors"];
+        animation.fromValue = sgCGColors(palette);
+        animation.toValue = sgShiftedColors(palette);
+        animation.duration = mode == 1 ? 7.0 : 5.5;
+        animation.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
+        animation.repeatCount = HUGE_VALF;
+        animation.removedOnCompletion = NO;
+        animation.fillMode = kCAFillModeBoth;
+        [gradient addAnimation:animation forKey:@"taurus.title.spectrum"];
+        objc_setAssociatedObject(label, &kSGTitleEffectModeKey, @(mode), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     if (!mask) {
         mask = [CATextLayer layer];
         gradient.mask = mask;
-        objc_setAssociatedObject(label, &kSGTitleMaskKey, mask,
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(label, &kSGTitleMaskKey, mask, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-
     gradient.frame = label.bounds;
     mask.frame = gradient.bounds;
     mask.contentsScale = UIScreen.mainScreen.scale;
     mask.string = label.text ?: @"";
     mask.fontSize = label.font.pointSize;
     mask.foregroundColor = UIColor.whiteColor.CGColor;
-    mask.alignmentMode =
-        label.textAlignment == NSTextAlignmentCenter ? kCAAlignmentCenter :
-        (label.textAlignment == NSTextAlignmentRight ? kCAAlignmentRight :
-                                                       kCAAlignmentLeft);
+    mask.alignmentMode = label.textAlignment == NSTextAlignmentCenter ? kCAAlignmentCenter : (label.textAlignment == NSTextAlignmentRight ? kCAAlignmentRight : kCAAlignmentLeft);
     mask.wrapped = label.numberOfLines != 1;
-    mask.truncationMode =
-        label.lineBreakMode == NSLineBreakByTruncatingHead ? kCATruncationStart :
-        (label.lineBreakMode == NSLineBreakByTruncatingMiddle ? kCATruncationMiddle :
-                                                               kCATruncationEnd);
-
-    CTFontRef font = CTFontCreateWithName(
-        (__bridge CFStringRef)(label.font.fontName ?: @"HelveticaNeue"),
-        label.font.pointSize, NULL);
-    if (font) {
-        mask.font = font;
-        CFRelease(font);
-    }
-
+    mask.truncationMode = label.lineBreakMode == NSLineBreakByTruncatingHead ? kCATruncationStart : (label.lineBreakMode == NSLineBreakByTruncatingMiddle ? kCATruncationMiddle : kCATruncationEnd);
+    CTFontRef font = CTFontCreateWithName((__bridge CFStringRef)(label.font.fontName ?: @"HelveticaNeue"), label.font.pointSize, NULL);
+    if (font) { mask.font = font; CFRelease(font); }
     [CATransaction commit];
 }
 
 static void sgApplyTitleStyle(UILabel *label) {
-    if (!label || label != sg_playerTitleLabel) return;
+    if (!label) return;
 
     if (!objc_getAssociatedObject(label, &kSGTitleOriginalColorKey)) {
         objc_setAssociatedObject(label, &kSGTitleOriginalColorKey,
@@ -247,6 +243,10 @@ static void sgApplyTitleStyle(UILabel *label) {
         sgRemoveRainbow(label);
         sgSetTitleTextColor(label, sgSelectedTitleColor());
     }
+}
+
+void SGApplyPlayerTitleColorToLabel(UILabel *label) {
+    if (label) sgApplyTitleStyle(label);
 }
 
 static void sgRefreshPlayerTitleColor(void) {
