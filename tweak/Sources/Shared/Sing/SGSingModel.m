@@ -161,8 +161,8 @@ static BOOL prepareFileDestination(NSURL *destination, NSError **error) {
             userInfo:@{NSLocalizedDescriptionKey:@"The model destination is not a valid file URL."}];
         return NO;
     }
-    NSString *root = singFolder().URLByStandardizingPath.path;
-    NSString *path = destination.URLByStandardizingPath.path;
+    NSString *root = singFolder().standardizedURL.path;
+    NSString *path = destination.standardizedURL.path;
     NSString *prefix = [root stringByAppendingString:@"/"];
     if (![path hasPrefix:prefix]) {
         if (error) *error = [NSError errorWithDomain:@"SGSingModelFile" code:2
@@ -384,11 +384,21 @@ static void check(int i) {
         NSFileManager *manager = NSFileManager.defaultManager;
         BOOL right = sizeAt(arrived) == size && [sha256(arrived) isEqualToString:expected];
         if (right) {
-            [manager createDirectoryAtURL:staged.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
-            [manager removeItemAtURL:staged error:nil];
-            right = [manager moveItemAtURL:arrived toURL:staged error:nil];
+            NSError *destinationError = nil;
+            if (!prepareFileDestination(staged, &destinationError)) {
+                logFileError(@"prepare verified model-file destination", staged, destinationError);
+                right = NO;
+            } else {
+                NSError *moveError = nil;
+                right = [manager moveItemAtURL:arrived toURL:staged error:&moveError];
+                if (!right) logFileError(@"move verified model file into staging bundle", staged, moveError);
+            }
         }
-        if (!right) [manager removeItemAtURL:arrived error:nil];
+        if (!right) {
+            NSError *cleanupError = nil;
+            if (![manager removeItemAtURL:arrived error:&cleanupError] && cleanupError.code != NSFileNoSuchFileError)
+                logFileError(@"remove rejected partial model file", arrived, cleanupError);
+        }
         dispatch_async(dispatch_get_main_queue(), ^{
             if (epoch != sg_epoch || kind != chosenKind()) return;
             sg_checking[i] = NO;
