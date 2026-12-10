@@ -558,25 +558,22 @@ static BOOL isHomeCanvasFill(CGColorRef color) {
     if (SGIsBaseSurface(color)) return YES;
     CGFloat r = 0, g = 0, b = 0;
     if (!homeRGB(color, &r, &g, &b)) return NO;
-    // Spotify's section banners are frequently pure black. Convert monochrome CGColors
-    // to RGB before testing: blackColor is commonly a 2-component grayscale CGColor.
-    return r <= 0.055 && g <= 0.055 && b <= 0.055;
+    // Home also uses neutral charcoal fills (including #1F1F1F) for section wrappers.
+    // Treat neutral dark grays as canvas surfaces; do not mistake coloured artwork for a base.
+    return fabs(r - g) < 0.025 && fabs(g - b) < 0.025 && r <= 0.22;
 }
 
 static void stripBase(UIView *cell, NSUInteger depth) {
     CGColorRef current = cell.layer.backgroundColor;
     if (isHomeCanvasFill(current)) {
-        if (SGRHomeGlassStyle()) {
-            // The page aura is a sublayer of the feed. Keep Spotify's neutral wrappers
-            // transparent so that the aura can show through after every reuse/layout pass.
-            cell.layer.backgroundColor = UIColor.clearColor.CGColor;
-        } else {
-            UIColor *canvas = homeThemeCanvasColor();
-            CGFloat alpha = current ? CGColorGetAlpha(current) : 1;
-            CGColorRef replacement = CGColorCreateCopyWithAlpha(canvas.CGColor, alpha);
-            cell.layer.backgroundColor = replacement;
-            CGColorRelease(replacement);
-        }
+        // Section wrappers below Quick Picks stay on Spotify's native dark canvas.
+        // The shortcuts grid is handled separately by normalizeHomeShortcuts(), which
+        // clears only its own neutral surfaces so it can sit directly on the backdrop.
+        UIColor *canvas = homeThemeCanvasColor();
+        CGFloat alpha = current ? CGColorGetAlpha(current) : 1;
+        CGColorRef replacement = CGColorCreateCopyWithAlpha(canvas.CGColor, alpha);
+        cell.layer.backgroundColor = replacement;
+        CGColorRelease(replacement);
     }
     if (depth == 0) return;
     for (UIView *sub in cell.subviews) stripBase(sub, depth - 1);
@@ -651,7 +648,10 @@ static void paintAura(UICollectionView *list, UIColor *color) {
     [CATransaction setDisableActions:YES];
     if (!CGRectEqualToRect(gradient.frame, frame)) gradient.frame = frame;
     [CATransaction commit];
-    NSArray *to = @[(id)color.CGColor, (id)color.CGColor, (id)[color colorWithAlphaComponent:0].CGColor];
+    // Home is intentionally excluded from Taurus theme presets and artwork-tinted auras.
+    // Keep the backdrop neutral: Spotify dark canvas at the top, fading to the same canvas.
+    UIColor *canvas = homeThemeCanvasColor();
+    NSArray *to = @[(id)canvas.CGColor, (id)canvas.CGColor, (id)[canvas colorWithAlphaComponent:0].CGColor];
     CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"colors"];
     fade.fromValue = gradient.presentationLayer.colors ?: gradient.colors;
     fade.toValue = to;
