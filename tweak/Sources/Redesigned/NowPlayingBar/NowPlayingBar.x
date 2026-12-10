@@ -751,7 +751,7 @@ static BOOL hasTrack(void) {
 void SGRNowPlayingBarRefresh(void) {
     if (![NSThread isMainThread]) return;
     if (sg_cardContent && sg_cardContent.window && SGIsInside(sg_cardContent, sgr_nowPlayingRoot)) restyleCardContent(sg_cardContent);
-    if (sg_miniProgressView && sg_mini && sg_miniProgressView.superview != sg_mini) [sg_mini.contentView addSubview:sg_miniProgressView];
+    if (sg_miniProgressView && sg_mini && sg_miniProgressView.superview != sg_mini.contentView) [sg_mini.contentView addSubview:sg_miniProgressView];
     updateMiniProgress();
     [sg_mini setNeedsLayout];
     [sg_mini layoutIfNeeded];
@@ -848,7 +848,7 @@ static void applyDock(BOOL animated) {
     BOOL settled = CGRectEqualToRect(mini.frame, target) && mini.alpha == pillAlpha && view.alpha == cardAlpha;
     mini.userInteractionEnabled = useTaurusPlayer;
     view.userInteractionEnabled = !useTaurusPlayer;
-    if (sg_miniProgressView && sg_miniProgressView.superview != mini) [mini.contentView addSubview:sg_miniProgressView];
+    if (sg_miniProgressView && sg_miniProgressView.superview != mini.contentView) [mini.contentView addSubview:sg_miniProgressView];
     if (settled) return;
     if (mini.alpha < 0.01 && docked) {
         [mini resumeMarquee];
