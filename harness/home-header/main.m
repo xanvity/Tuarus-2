@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <os/log.h>
 #import "Core/SGCore.h"
+#import "Core/SGHomeKeys.h"
 #import "Redesigned/Home/Home.h"
 
 // Match the Spotify runtime classes used by HomeHeader.x and HomeGradient.x.
@@ -143,6 +144,7 @@ void SGRNavbarSetProfilePhotoVisible(UIView *face) {}
 
 __attribute__((constructor(101))) static void defaults(void) {
     [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"spotifyglass.redesign"];
+    [NSUserDefaults.standardUserDefaults setBool:NO forKey:SGKeyHomeShowFilters];
     [NSUserDefaults.standardUserDefaults setBool:![NSProcessInfo.processInfo.arguments containsObject:@"home-off"]
         forKey:SGRKeyHomeGlass];
 }
