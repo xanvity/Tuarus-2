@@ -597,9 +597,13 @@ static void togglePlayback(void);
     _toggle.frame = CGRectMake(bounds.size.width - toggleWidth - (expanded ? 8 : 6), 0, toggleWidth, bounds.size.height);
     CGFloat left = CGRectGetMaxX(_cover.frame) + (expanded ? 12 : kPillGap);
     CGFloat textWidth = MAX(0, CGRectGetMinX(_toggle.frame) - (expanded ? 12 : kPillGap) - left);
-    _titleClip.frame = expanded ? CGRectMake(left, 13, textWidth, 22) : CGRectMake(left, 0, textWidth, bounds.size.height);
+    // Keep the title on the visual centerline in the pill. In the expanded
+    // card, center the title/artist pair as one block rather than pinning it high.
+    CGFloat titleHeight = 22;
+    CGFloat titleY = expanded ? (bounds.size.height - 41) / 2 : (bounds.size.height - titleHeight) / 2;
+    _titleClip.frame = CGRectMake(left, titleY, textWidth, titleHeight);
     _artist.hidden = !expanded;
-    _artist.frame = expanded ? CGRectMake(left, 36, textWidth, 18) : CGRectZero;
+    _artist.frame = expanded ? CGRectMake(left, titleY + 23, textWidth, 18) : CGRectZero;
     NSString *displayTitle = _trackTitle ?: @"";
     if (!expanded) {
         NSString *title = _trackTitle ?: @"";
@@ -786,12 +790,41 @@ static void togglePlayback(void) {
 
 static void openPlayer(void) {
     UIView *stop = sg_container.viewIfLoaded;
+    SGRMiniPlayer *mini = sg_mini;
+    CGFloat previousAlpha = stop ? stop.alpha : 1;
+    BOOL previousInteraction = stop ? stop.userInteractionEnabled : YES;
+
+    // While Taurus draws the card, Spotify's original bar is hidden and has
+    // interaction disabled. Bring it back for the native tap action so Spotify
+    // can perform its own player-opening transition.
+    if (stop && mini && mini.alpha > 0.01) {
+        stop.alpha = 1;
+        stop.userInteractionEnabled = YES;
+        mini.alpha = 0;
+        mini.userInteractionEnabled = NO;
+    }
+
+    BOOL fired = NO;
     for (UIView *v = sgr_nowPlayingCard ?: sg_cardArtwork; v; v = v.superview) {
         if (!v.window) break;
-        if (SGRFireTapRecognizers(v)) return;
+        if (SGRFireTapRecognizers(v)) {
+            fired = YES;
+            break;
+        }
         if (v == stop) break;
     }
-    SGLog(@"now playing pill: no tap recognizer found on the card to open the player with");
+
+    if (!fired) {
+        if (stop) {
+            stop.alpha = previousAlpha;
+            stop.userInteractionEnabled = previousInteraction;
+        }
+        if (mini) {
+            mini.alpha = 1;
+            mini.userInteractionEnabled = YES;
+        }
+        SGLog(@"now playing pill: no native tap recognizer found to open the player");
+    }
 }
 
 @interface SGRMiniPlayerWatcher : NSObject <SGPlayerStateObserver>
