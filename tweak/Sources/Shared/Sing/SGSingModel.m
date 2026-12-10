@@ -390,7 +390,9 @@ static int indexOf(NSURLSessionTask *task) {
         NSError *copyError = nil;
         if (![files copyItemAtURL:location toURL:arrivedFile(i) error:&copyError]) {
             NSError *reported = copyError ?: error;
-            sg_rejected[i] = [NSString stringWithFormat:@"The downloaded file could not be saved: %@", reported.localizedDescription ?: @"unknown file-system error"];
+            sg_rejected[i] = [NSString stringWithFormat:@"The downloaded file could not be saved (%@, %ld): %@. File: %@.",
+                              reported.domain ?: @"unknown domain", (long)reported.code,
+                              reported.localizedDescription ?: @"unknown file-system error", repoPathOf(i)];
             SGLog(@"Sing voice model: saving %@ failed (move: %@; copy: %@)",
                   repoPathOf(i), error.localizedDescription, copyError.localizedDescription);
             return;
@@ -438,7 +440,11 @@ static int indexOf(NSURLSessionTask *task) {
         }
         SGLog(@"Sing voice model: %s failed: %@ (domain %@, code %ld, userInfo %@)",
               files()[i].path, error.localizedDescription, error.domain, (long)error.code, error.userInfo);
-        fail([NSString stringWithFormat:@"The download stopped: %@", error.localizedDescription]);
+        fail([NSString stringWithFormat:
+              @"The download stopped (%@, %ld): %@. File: %@. Resume attempt: %@. Bytes received: %lld.",
+              error.domain ?: @"unknown domain", (long)error.code,
+              error.localizedDescription ?: @"unknown download error", repoPathOf(i),
+              sg_fromResume[i] ? @"yes" : @"no", (long long)sg_bytes[i]]);
         return;
     }
     if (rejected) fail(rejected);
