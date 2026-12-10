@@ -24,8 +24,6 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Core/SGHomeKeys.h"
-#import "Settings/SGPageStyle.h"
-#import "Shared/CustomBackgrounds/CustomBackgrounds.h"
 #import "Home.h"
 
 // Tries at finding the tab's name before settling for the English one: a miss walks the window.
@@ -197,9 +195,8 @@ void SGRHomeProfilePhotoPreferenceChanged(void) {
 static void layoutHeader(UIViewController *page) {
     UIView *view = page.viewIfLoaded;
     if (!view) return;
-    // Theme the Home canvas only; Spotify shelf cards and artwork retain their own appearance.
-    view.backgroundColor = SGPageBackground();
-    SGCustomBackgroundApplyToView(view);
+    // Keep Spotify Home on its native canvas. Taurus Themes are limited to Search and Library.
+    view.backgroundColor = [UIColor colorWithWhite:(18.0 / 255.0) alpha:1];
     if (!findHeader(view)) return;
     if ([objc_getAssociatedObject(page, &kLayoutKey) boolValue]) return;
     objc_setAssociatedObject(page, &kLayoutKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
