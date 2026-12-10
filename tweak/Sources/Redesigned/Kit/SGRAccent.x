@@ -97,26 +97,6 @@ void SGRPickAccent(void) {
 
 // Keep Spotify's Home feed outside the global accent replacement. Theme presets
 // may style Taurus surfaces elsewhere, but must not recolour Home's native palette.
-static BOOL isHomePageVisible(void) {
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class]) continue;
-        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            if (!window.isKeyWindow || window.hidden || window.alpha < 0.01) continue;
-            __block BOOL foundHome = NO;
-            SGForEachView(window, ^(UIView *view) {
-                if (foundHome ||
-                    ![NSStringFromClass(object_getClass(view))
-                        containsString:@"Home_EvoPageImpl13HomeStructure"]) return;
-                for (UIView *ancestor = view; ancestor; ancestor = ancestor.superview) {
-                    if (ancestor.hidden || ancestor.alpha < 0.01) return;
-                }
-                foundHome = (view.window == window);
-            });
-            if (foundHome) return YES;
-        }
-    }
-    return NO;
-}
 
 // Global colour construction happens before Spotify sometimes attaches Home's
 // views to their page. A visibility check alone cannot undo a colour that was
@@ -220,8 +200,6 @@ static BOOL swap(CGFloat *r, CGFloat *g, CGFloat *b) {
         CGFloat gr, gg, gb;
         unpack(kGreens[i], &gr, &gg, &gb);
         if (fabs(*r - gr) > 0.01 || fabs(*g - gg) > 0.01 || fabs(*b - gb) > 0.01) continue;
-        // Match Native/Appearance/Accent.x: never run the global accent swap on Home.
-        if (isHomePageVisible()) return NO;
         CGFloat ar, ag, ab;
         unpack((uint32_t)sg_accent, &ar, &ag, &ab);
         CGFloat factor = MAX(gr, MAX(gg, gb)) / (0xD7 / 255.0);
