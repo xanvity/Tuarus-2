@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 import Combine
-import QuartzCore
 
 private enum DSPKey {
     static let master = "spotifyglass.dsp"
@@ -179,7 +178,7 @@ private struct AudioEffectsRootView: View {
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color(uiColor: SGRed()))
                         .frame(maxWidth: .infinity, minHeight: 54)
-                        .background(Color(uiColor: SGCardBackground()), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                        .background(Color(uiColor: SGCardBackground()), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 credits
@@ -222,16 +221,16 @@ private struct AudioEffectsRootView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("TAURUS 2 / AUDIO")
-                .font(.system(size: 10, weight: .bold, design: .rounded))
-                .tracking(2.2)
-                .foregroundStyle(Color(uiColor: SGAccentMark()))
-            Text("Audio Studio")
-                .font(.system(size: 31, weight: .bold, design: .rounded))
+        VStack(alignment: .leading, spacing: 5) {
+            Text("AUDIO")
+                .font(.system(size: 11, weight: .semibold))
+                .tracking(0.6)
+                .foregroundStyle(.secondary)
+            Text("Audio Effects")
+                .font(.system(size: 28, weight: .semibold))
                 .foregroundStyle(.primary)
-            Text("Shape your sound. Every adjustment applies as you make it.")
-                .font(.system(size: 13, weight: .medium))
+            Text("Adjust playback processing in real time.")
+                .font(.system(size: 13))
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -244,8 +243,7 @@ private struct AudioEffectsRootView: View {
                 Image(systemName: "waveform")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(Color(uiColor: SGGreen()))
-                    .frame(width: 46, height: 46)
-                    .background(Color(uiColor: SGGreen()).opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Audio processing")
                         .font(.system(size: 16, weight: .bold))
@@ -284,7 +282,7 @@ private struct AudioEffectsRootView: View {
             }
         }
         .padding(16)
-        .background(CoreAnimationCardSurface(tint: Color(uiColor: SGGreen()), active: masterOn, reduceMotion: reduceMotion))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(uiColor: SGCardBackground())))
     }
 
     private var credits: some View {
@@ -346,14 +344,13 @@ private struct EffectCard: View {
                 Image(systemName: effect.symbol)
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(effect.tint)
-                    .frame(width: 44, height: 44)
-                    .background(effect.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    .frame(width: 25, height: 25)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(effect.title)
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(.primary)
                     Text(effect.subtitle)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
@@ -381,7 +378,7 @@ private struct EffectCard: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 13)
+            .padding(.vertical, 11)
 
             if expanded {
                 Rectangle().fill(effect.tint.opacity(0.22)).frame(height: 1).padding(.horizontal, 14)
@@ -411,8 +408,8 @@ private struct EffectCard: View {
                 .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
             }
         }
-        .background(CoreAnimationCardSurface(tint: effect.tint, active: enabled, reduceMotion: reduceMotion))
-        .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(uiColor: SGCardBackground())))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -558,85 +555,6 @@ private struct GainCurveEditor: View {
 
     private func load() {
         gains = (SGDSPGains(key) ?? []).map(\.doubleValue)
-    }
-}
-
-private struct CoreAnimationCardSurface: UIViewRepresentable {
-    let tint: Color
-    let active: Bool
-    let reduceMotion: Bool
-
-    func makeUIView(context: Context) -> CardSurfaceView {
-        let view = CardSurfaceView()
-        view.isUserInteractionEnabled = false
-        view.update(tint: UIColor(tint), active: active, reduceMotion: reduceMotion)
-        return view
-    }
-
-    func updateUIView(_ view: CardSurfaceView, context: Context) {
-        view.update(tint: UIColor(tint), active: active, reduceMotion: reduceMotion)
-    }
-}
-
-private final class CardSurfaceView: UIView {
-    private let edge = CAGradientLayer()
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isOpaque = false
-        backgroundColor = SGCardBackground()
-        layer.cornerRadius = 19
-        layer.cornerCurve = .continuous
-        layer.borderWidth = 1
-        layer.borderColor = UIColor.white.withAlphaComponent(0.10).cgColor
-        layer.shadowRadius = 16
-        layer.shadowOffset = CGSize(width: 0, height: 5)
-        edge.startPoint = CGPoint(x: 0, y: 0)
-        edge.endPoint = CGPoint(x: 1, y: 1)
-        edge.locations = [0, 0.5, 1]
-        edge.cornerRadius = 19
-        layer.addSublayer(edge)
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        edge.frame = bounds
-        edge.cornerRadius = layer.cornerRadius
-    }
-
-    func update(tint: UIColor, active: Bool, reduceMotion: Bool) {
-        backgroundColor = SGCardBackground()
-        let alpha: CGFloat = active ? 0.32 : 0.12
-        edge.colors = [
-            tint.withAlphaComponent(alpha).cgColor,
-            UIColor.clear.cgColor,
-            tint.withAlphaComponent(alpha * 0.7).cgColor
-        ]
-        layer.borderColor = tint.withAlphaComponent(active ? 0.52 : 0.18).cgColor
-        layer.shadowColor = tint.cgColor
-        layer.shadowOpacity = active ? 0.20 : 0.04
-        if reduceMotion || !active {
-            layer.removeAnimation(forKey: "taurus.edge.pulse")
-            edge.removeAnimation(forKey: "taurus.edge.shift")
-            return
-        }
-        if layer.animation(forKey: "taurus.edge.pulse") == nil {
-            let pulse = CABasicAnimation(keyPath: "shadowOpacity")
-            pulse.fromValue = 0.10
-            pulse.toValue = 0.30
-            pulse.duration = 2.8
-            pulse.autoreverses = true
-            pulse.repeatCount = .infinity
-            layer.add(pulse, forKey: "taurus.edge.pulse")
-            let shift = CABasicAnimation(keyPath: "opacity")
-            shift.fromValue = 0.55
-            shift.toValue = 1
-            shift.duration = 3.2
-            shift.autoreverses = true
-            shift.repeatCount = .infinity
-            edge.add(shift, forKey: "taurus.edge.shift")
-        }
     }
 }
 

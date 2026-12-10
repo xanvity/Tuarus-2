@@ -74,17 +74,14 @@ private struct MixStudioRootView: View {
     private var hero: some View {
         HStack(spacing: 13) {
             ZStack {
-                RoundedRectangle(cornerRadius: 17, style: .continuous)
-                    .fill(LinearGradient(colors: [accent.opacity(0.34), accent.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing))
                 Image(systemName: "waveform.path")
-                    .font(.system(size: 25, weight: .semibold))
+                    .font(.system(size: 25, weight: .regular))
                     .foregroundStyle(accent)
             }
-            .frame(width: 58, height: 58)
+            .frame(width: 30, height: 30)
             VStack(alignment: .leading, spacing: 4) {
-                Text("MIX STUDIO")
-                    .font(.system(size: 20, weight: .black, design: .rounded))
-                    .tracking(1.1)
+                Text("AutoMix")
+                    .font(.system(size: 25, weight: .semibold))
                 Text("Shape the handoff between tracks.")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
@@ -93,7 +90,7 @@ private struct MixStudioRootView: View {
             Circle().fill(masterOn ? accent : Color.gray).frame(width: 8, height: 8)
         }
         .padding(16)
-        .background(cardSurface(tint: accent, active: masterOn))
+        .background(cardSurface())
     }
 
     private var engineCard: some View {
@@ -182,7 +179,7 @@ private struct MixStudioRootView: View {
                 .font(.system(size: 10)).foregroundStyle(.secondary).padding(.top, 7)
         }
         .padding(16)
-        .background(cardSurface(tint: accent, active: false))
+        .background(cardSurface())
     }
 
     private var auditionCard: some View {
@@ -235,7 +232,7 @@ private struct MixStudioRootView: View {
         HStack(spacing: 7) {
             Image(systemName: symbol).foregroundStyle(accent)
             Text(title).tracking(1.0).foregroundStyle(.secondary)
-        }.font(.system(size: 10, weight: .heavy, design: .rounded))
+        }.font(.system(size: 11, weight: .semibold))
     }
 
     private func statusLine(_ title: String, value: String) -> some View {
@@ -262,12 +259,12 @@ private struct MixStudioRootView: View {
         }.buttonStyle(.plain)
     }
 
-    private func cardSurface(tint: Color, active: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 19, style: .continuous)
+    private func cardSurface() -> some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
             .fill(Color(uiColor: SGCardBackground()))
             .overlay {
-                RoundedRectangle(cornerRadius: 19, style: .continuous)
-                    .stroke(LinearGradient(colors: [tint.opacity(active ? 0.5 : 0.2), .white.opacity(0.07), tint.opacity(0.1)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Color.white.opacity(0.06), lineWidth: 1)
             }
     }
 

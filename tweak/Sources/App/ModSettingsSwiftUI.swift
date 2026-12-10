@@ -19,38 +19,6 @@ public final class SGTaurusSettingsSwiftUIFactory: NSObject {
     }
 }
 
-private struct SGTaurusToggleStyle: ToggleStyle {
-    let accent: Color
-    let reduceMotion: Bool
-    let label: String
-
-    func makeBody(configuration: Configuration) -> some View {
-        Button {
-            if reduceMotion {
-                configuration.isOn.toggle()
-            } else {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
-                    configuration.isOn.toggle()
-                }
-            }
-        } label: {
-            ZStack(alignment: configuration.isOn ? .trailing : .leading) {
-                Capsule().fill(configuration.isOn ? accent.opacity(0.24) : Color.white.opacity(0.10))
-                Capsule().stroke(configuration.isOn ? accent.opacity(0.75) : Color.white.opacity(0.16), lineWidth: 1)
-                Circle().fill(configuration.isOn ? accent : Color.white.opacity(0.58))
-                    .frame(width: 20, height: 20)
-                    .padding(3)
-                    .shadow(color: configuration.isOn && !reduceMotion ? accent.opacity(0.55) : .clear, radius: 7)
-            }
-            .frame(width: 49, height: 27)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityValue(configuration.isOn ? "On" : "Off")
-        .accessibilityAddTraits(.isButton)
-    }
-}
-
 private struct SGTaurusSectionDisplay: Identifiable {
     let id: Int
     let section: SGModSection
@@ -66,7 +34,6 @@ private struct SGTaurusSettingsRoot: View {
     @State private var alertTitle = ""
     @State private var alertMessage = ""
     @State private var showingAlert = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var accent: Color { Color(uiColor: SGGreen()) }
     private var background: Color { Color(uiColor: SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()) }
@@ -86,10 +53,10 @@ private struct SGTaurusSettingsRoot: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: 22) {
+            LazyVStack(spacing: 25) {
                 SGTaurusHero(view: hero)
                     .frame(height: 190)
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
 
@@ -104,8 +71,7 @@ private struct SGTaurusSettingsRoot: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .background(card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.07), lineWidth: 1))
+                .background(card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .padding(.horizontal, 16)
 
                 ForEach(visibleSections) { item in
@@ -114,8 +80,8 @@ private struct SGTaurusSettingsRoot: View {
                     VStack(alignment: .leading, spacing: 9) {
                         if let title = section.title, !title.isEmpty {
                             Text(title.uppercased())
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .tracking(1.25)
+                                .font(.system(size: 11, weight: .semibold))
+                                .tracking(0.55)
                                 .foregroundStyle(.secondary)
                                 .padding(.leading, 7)
                         }
@@ -127,17 +93,16 @@ private struct SGTaurusSettingsRoot: View {
                                 }
                             }
                         }
-                        .background(card, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(LinearGradient(colors: [accent.opacity(0.30), .white.opacity(0.07), accent.opacity(0.14)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+                        .background(card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         if let footer = section.footer, !footer.isEmpty {
                             Text(footer).font(.system(size: 11)).foregroundStyle(.secondary).padding(.horizontal, 7)
                         }
                     }
                     .padding(.horizontal, 16)
                 }
-                Text("TAURUS 2  ·  BUILT BY THE CONTRIBUTORS")
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
-                    .tracking(0.8).foregroundStyle(.tertiary)
+                Text("Taurus 2")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.tertiary)
                     .padding(.top, 2).padding(.bottom, 32)
             }
         }
@@ -184,7 +149,7 @@ private struct SGTaurusSettingsRoot: View {
                 ), in: row.minimum...max(row.minimum, row.maximum), step: row.step > 0 ? row.step : 0.01)
                 .tint(accent)
             }
-            .padding(.horizontal, 15).padding(.vertical, 13)
+            .padding(.horizontal, 15).padding(.vertical, 11)
             .opacity(waiting ? 0.38 : 1)
             .disabled(waiting)
         } else {
@@ -194,11 +159,9 @@ private struct SGTaurusSettingsRoot: View {
                 if let image = row.image {
                     Image(uiImage: image).resizable().scaledToFit().frame(width: 30, height: 30)
                 } else if let symbol = row.symbol, !symbol.isEmpty {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 9).fill(Color(uiColor: row.color ?? SGGreen()).opacity(0.17))
-                        Image(systemName: symbol).font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Color(uiColor: row.color ?? SGGreen()))
-                    }.frame(width: 32, height: 32)
+                    Image(systemName: symbol).font(.system(size: 17, weight: .regular))
+                        .foregroundStyle(Color(uiColor: row.color ?? SGGreen()))
+                        .frame(width: 24, height: 24)
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(row.title ?? "")
@@ -217,7 +180,7 @@ private struct SGTaurusSettingsRoot: View {
                         get: { rowIsOn(row, key: key) },
                         set: { setRow(row, key: key, on: $0) }
                     ))
-                    .labelsHidden().toggleStyle(SGTaurusToggleStyle(accent: accent, reduceMotion: reduceMotion, label: row.title ?? "Setting")).disabled(isLocked(row, key: key) || waiting)
+                    .labelsHidden().toggleStyle(.switch).tint(accent).disabled(isLocked(row, key: key) || waiting)
                     if let info = row.info, !info.isEmpty {
                         Button { presentAlert(row.title ?? "About", info) } label: {
                             Image(systemName: "info.circle").foregroundStyle(.secondary).font(.system(size: 17))
