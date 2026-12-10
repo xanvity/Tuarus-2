@@ -150,7 +150,7 @@ private struct MixStudioRootView: View {
             }
         }
         .padding(16)
-        .background(cardSurface(tint: accent, active: masterOn))
+        .background(cardSurface())
     }
 
     private var sourcesCard: some View {
@@ -198,7 +198,7 @@ private struct MixStudioRootView: View {
             }
         }
         .padding(16)
-        .background(cardSurface(tint: accent, active: false))
+        .background(cardSurface())
     }
 
     private var statusCard: some View {
@@ -217,7 +217,7 @@ private struct MixStudioRootView: View {
             }
         }
         .padding(16)
-        .background(cardSurface(tint: accent, active: false))
+        .background(cardSurface())
     }
 
     private var footer: some View {
