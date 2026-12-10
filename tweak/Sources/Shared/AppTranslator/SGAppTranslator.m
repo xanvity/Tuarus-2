@@ -28,20 +28,46 @@ static BOOL SGEligible(NSString *s) {
     if ([s rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet].location != NSNotFound) return NO;
     return [s rangeOfCharacterFromSet:NSCharacterSet.letterCharacterSet].location != NSNotFound;
 }
-static void SGRequestTranslation(NSString *source, NSString *language, NSString *token) {
-    NSString *key = SGGeminiAPIKey();
-    if (!key.length) {
-        @synchronized (sg_inFlight) { [sg_inFlight removeObject:token]; }
+static NSMutableArray<NSDictionary *> *sg_pending;
+static BOOL sg_flushScheduled;
+
+static void SGFlushTranslations(void) {
+    NSArray<NSDictionary *> *batch = nil;
+    BOOL more = NO;
+    @synchronized ([NSBundle class]) {
+        NSUInteger count = MIN((NSUInteger)16, sg_pending.count);
+        if (count) batch = [sg_pending subarrayWithRange:NSMakeRange(0, count)];
+        if (count) [sg_pending removeObjectsInRange:NSMakeRange(0, count)];
+        more = sg_pending.count > 0;
+        sg_flushScheduled = more;
+    }
+    if (!batch.count) return;
+
+    NSString *apiKey = SGGeminiAPIKey();
+    if (!apiKey.length) {
+        @synchronized ([NSBundle class]) {
+            for (NSDictionary *item in batch) [sg_inFlight removeObject:item[@"token"]];
+        }
         return;
     }
-    NSString *prompt = [NSString stringWithFormat:@"Translate this short app interface label into %@. Return only the translated label, with no quotes or explanation. Preserve product names. Text: %@", language, source];
-    NSDictionary *body = @{@"contents": @[@{@"parts": @[@{@"text": prompt}]}],
-                           @"generationConfig": @{@"temperature": @0.1, @"maxOutputTokens": @128}};
+    NSMutableArray<NSString *> *sourceTexts = [NSMutableArray arrayWithCapacity:batch.count];
+    for (NSDictionary *item in batch) [sourceTexts addObject:item[@"source"]];
+    NSData *input = [NSJSONSerialization dataWithJSONObject:sourceTexts options:0 error:nil];
+    NSString *prompt = [NSString stringWithFormat:@"Translate each short app interface label into %@. Return a JSON array of exactly %lu translated strings in the same order. Do not add explanations. Preserve product names. Labels: %@", batch.firstObject[@"language"], (unsigned long)batch.count, [[NSString alloc] initWithData:input encoding:NSUTF8StringEncoding]];
+    NSDictionary *body = @{
+        @"contents": @[@{@"parts": @[@{@"text":prompt}]}],
+        @"generationConfig": @{
+            @"temperature": @0.1,
+            @"maxOutputTokens": @(MAX(128, batch.count * 24)),
+            @"responseMimeType": @"application/json",
+            @"responseSchema": @{@"type":@"ARRAY", @"items":@{@"type":@"STRING"}}
+        }
+    };
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:kEndpoint]];
     request.HTTPMethod = @"POST";
-    request.timeoutInterval = 20;
+    request.timeoutInterval = 30;
     [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
-    [request setValue:key forHTTPHeaderField:@"x-goog-api-key"];
+    [request setValue:apiKey forHTTPHeaderField:@"x-goog-api-key"];
     request.HTTPBody = [NSJSONSerialization dataWithJSONObject:body options:0 error:nil];
     [[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
@@ -50,12 +76,16 @@ static void SGRequestTranslation(NSString *source, NSString *language, NSString 
         if ([root isKindOfClass:NSDictionary.class] && [root[@"candidates"] isKindOfClass:NSArray.class]) candidate = [root[@"candidates"] firstObject];
         NSDictionary *content = [candidate[@"content"] isKindOfClass:NSDictionary.class] ? candidate[@"content"] : nil;
         NSArray *parts = [content[@"parts"] isKindOfClass:NSArray.class] ? content[@"parts"] : nil;
-        id raw = parts.firstObject[@"text"];
-        NSString *translated = [raw isKindOfClass:NSString.class] ? [raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : nil;
-        if (!error && status == 200 && translated.length && translated.length <= 128) {
-            NSMutableDictionary *cache = [NSUserDefaults.standardUserDefaults.dictionaryForKey(kCacheKey) mutableCopy] ?: [NSMutableDictionary dictionary];
-            @synchronized (cache) {
-                cache[token] = translated;
+        NSString *reply = [parts.firstObject[@"text"] isKindOfClass:NSString.class] ? parts.firstObject[@"text"] : nil;
+        NSArray *translated = [reply dataUsingEncoding:NSUTF8StringEncoding] ? [NSJSONSerialization JSONObjectWithData:[reply dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+        if (!error && status == 200 && [translated isKindOfClass:NSArray.class] && translated.count == batch.count) {
+            @synchronized ([NSUserDefaults standardUserDefaults]) {
+                NSMutableDictionary *cache = [[NSUserDefaults.standardUserDefaults dictionaryForKey:kCacheKey] mutableCopy] ?: [NSMutableDictionary dictionary];
+                for (NSUInteger i = 0; i < batch.count; i++) {
+                    id value = translated[i];
+                    if ([value isKindOfClass:NSString.class] && [value length] && [value length] <= 128) cache[batch[i][@"token"]] = [value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+                }
+                while (cache.count > 500) [cache removeObjectForKey:cache.allKeys.firstObject];
                 [NSUserDefaults.standardUserDefaults setObject:cache forKey:kCacheKey];
             }
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -68,26 +98,46 @@ static void SGRequestTranslation(NSString *source, NSString *language, NSString 
         } else if (error) {
             SGLog(@"app translator: request failed (%@)", error.localizedDescription);
         }
-        @synchronized (sg_inFlight) { [sg_inFlight removeObject:token]; }
+        @synchronized ([NSBundle class]) {
+            for (NSDictionary *item in batch) [sg_inFlight removeObject:item[@"token"]];
+        }
+        if (more) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                SGFlushTranslations();
+            });
+        }
     }] resume];
+} 
+
+static void SGQueueTranslation(NSString *source, NSString *language, NSString *token) {
+    if (!sg_inFlight) sg_inFlight = [NSMutableSet set];
+    if (!sg_pending) sg_pending = [NSMutableArray array];
+    BOOL schedule = NO;
+    @synchronized ([NSBundle class]) {
+        if (![sg_inFlight containsObject:token]) {
+            [sg_inFlight addObject:token];
+            [sg_pending addObject:@{@"source":source, @"language":language, @"token":token}];
+        }
+        if (!sg_flushScheduled && sg_pending.count) {
+            sg_flushScheduled = YES;
+            schedule = YES;
+        }
+    }
+    if (schedule) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            @synchronized ([NSBundle class]) { sg_flushScheduled = NO; }
+            SGFlushTranslations();
+        });
+    }
 }
+
 static NSString *SGCachedTranslation(NSString *source) {
     NSString *language = SGTargetLanguage();
     NSString *token = SGToken(source, language);
     NSDictionary *cache = [NSUserDefaults.standardUserDefaults dictionaryForKey:kCacheKey];
     NSString *cached = [cache[token] isKindOfClass:NSString.class] ? cache[token] : nil;
     if (cached.length) return cached;
-    if (SGGeminiKeySet()) {
-        if (!sg_inFlight) sg_inFlight = [NSMutableSet set];
-        BOOL start = NO;
-        @synchronized (sg_inFlight) {
-            if (![sg_inFlight containsObject:token]) {
-                [sg_inFlight addObject:token];
-                start = YES;
-            }
-        }
-        if (start) SGRequestTranslation(source, language, token);
-    }
+    if (SGGeminiKeySet()) SGQueueTranslation(source, language, token);
     return source;
 }
 
