@@ -628,12 +628,12 @@ static void normalizeHomeShortcuts(UIView *section) {
 }
 
 static void paintAura(UICollectionView *list, UIColor *color) {
+    // Keep the feed transparent on every refresh, not just when its aura layer is first made.
+    // The parent Home page retains the native #121212 canvas beneath the gradient's tail.
+    list.backgroundColor = UIColor.clearColor;
+    list.opaque = NO;
     CAGradientLayer *gradient = objc_getAssociatedObject(list, &kAuraKey);
     if (!gradient) {
-        // The feed's own background must not sit over this layer. Its parent page keeps
-        // the native #121212 canvas visible beneath the gradient's transparent tail.
-        list.backgroundColor = UIColor.clearColor;
-        list.opaque = NO;
         gradient = [CAGradientLayer layer];
         gradient.zPosition = -1;
         gradient.locations = @[@0, @0.35, @1];
