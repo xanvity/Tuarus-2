@@ -153,6 +153,8 @@ static void logFileError(NSString *operation, NSURL *url, NSError *error) {
           underlying.localizedDescription ?: @"<none>", underlying.userInfo ?: @{});
 }
 
+static BOOL ensureDirectory(NSURL *url, NSError **error);
+
 // Accept only file URLs below the model's own Application Support/test root. Ensure the
 // parent exists before handing a destination to NSFileManager; remove stale partial targets.
 static BOOL prepareFileDestination(NSURL *destination, NSError **error) {
@@ -187,7 +189,7 @@ static BOOL ensureDirectory(NSURL *url, NSError **error) {
     BOOL isDirectory = NO;
     if ([NSFileManager.defaultManager fileExistsAtPath:url.path isDirectory:&isDirectory]) {
         if (isDirectory) return YES;
-        if (error) *error = [NSError errorWithDomain:NSCocoaErrorDomain code:NSFileWriteFileExistsError
+        if (error) *error = [NSError errorWithDomain:@"SGSingModelFile" code:4
             userInfo:@{NSLocalizedDescriptionKey:@"A file exists where a model directory is required.",
                        NSFilePathErrorKey:url.path}];
         return NO;
@@ -396,7 +398,8 @@ static void check(int i) {
         }
         if (!right) {
             NSError *cleanupError = nil;
-            if (![manager removeItemAtURL:arrived error:&cleanupError] && cleanupError.code != NSFileNoSuchFileError)
+            if ([manager fileExistsAtPath:arrived.path] &&
+                ![manager removeItemAtURL:arrived error:&cleanupError])
                 logFileError(@"remove rejected partial model file", arrived, cleanupError);
         }
         dispatch_async(dispatch_get_main_queue(), ^{
