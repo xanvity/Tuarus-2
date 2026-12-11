@@ -53,7 +53,7 @@ static const SGSingModelDescriptor kModels[] = {
 // Version the background session when changing the download implementation. iOS persists
 // background-session task and temporary-file state beyond an app process; a fresh identifier
 // prevents this build from reconnecting tasks created by older downloader versions.
-static NSString *const kSessionIdentifier = @"spotifyglass.sing.model.v2";
+static NSString *const kSessionIdentifier = @"spotifyglass.sing.model.v3";
 static NSString *const kDownloadKindKey = @"spotifyglass.sing.modelDownloadKind";
 static const int64_t kHeadroom = 64ll << 20;               // free space left over once the model is in
 static const NSTimeInterval kProgressInterval = 0.25;      // between two progress notifications
@@ -65,7 +65,9 @@ static BOOL sg_done[kFileCount], sg_checking[kFileCount], sg_restarted[kFileCoun
 static int64_t sg_bytes[kFileCount];
 static NSString *sg_rejected[kFileCount];
 static NSString *sg_retryDiagnostic[kFileCount];
-static NSMutableDictionary<NSNumber *, NSURLSessionDownloadTask *> *sg_tasks;
+static NSMutableDictionary<NSNumber *, NSURLSessionDataTask *> *sg_tasks;
+static NSMutableDictionary<NSNumber *, NSFileHandle *> *sg_streamFiles;
+static NSMutableDictionary<NSNumber *, NSNumber *> *sg_streamOffsets;
 static NSUInteger sg_epoch;
 static NSURLSession *sg_session;
 static void (^sg_sessionCompletion)(void);
@@ -304,49 +306,43 @@ static void postChoice(void) {
 
 #pragma mark - the download
 
-@interface SGSingModelDelegate : NSObject <NSURLSessionDownloadDelegate>
+@interface SGSingModelDelegate : NSObject <NSURLSessionDataDelegate>
 @end
 
 static NSURLSession *session(void) {
     if (!sg_session) {
-        NSURLSessionConfiguration *configuration = [NSURLSessionConfiguration backgroundSessionConfigurationWithIdentifier:kSessionIdentifier];
-        configuration.sessionSendsLaunchEvents = YES;
-        configuration.discretionary = NO;
-        configuration.HTTPMaximumConnectionsPerHost = 1;
+        // Data tasks deliver response chunks directly to our private .part file.
+        // Unlike download tasks, URLSession never has to create a large temporary model file.
+        NSURLSessionConfiguration *configuration = NSURLSessionConfiguration.defaultSessionConfiguration;
         configuration.URLCache = nil;
         configuration.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+        configuration.HTTPMaximumConnectionsPerHost = 1;
+        configuration.timeoutIntervalForRequest = 60.0;
+        configuration.timeoutIntervalForResource = 60.0 * 60.0;
+        NSOperationQueue *queue = [NSOperationQueue new];
+        queue.name = @"spotifyglass.sing.stream";
+        queue.maxConcurrentOperationCount = 1;
         sg_session = [NSURLSession sessionWithConfiguration:configuration delegate:[SGSingModelDelegate new]
-                                             delegateQueue:NSOperationQueue.mainQueue];
+                                             delegateQueue:queue];
+        if (!sg_tasks) sg_tasks = [NSMutableDictionary dictionary];
+        if (!sg_streamFiles) sg_streamFiles = [NSMutableDictionary dictionary];
+        if (!sg_streamOffsets) sg_streamOffsets = [NSMutableDictionary dictionary];
     }
     return sg_session;
 }
 
-// Stops every task: kept for a resume when `keep`, dropped otherwise.
+// Stop active streams but keep their app-owned .part files. The next start resumes
+// with an HTTP Range request; no URLSession resume blob or system temp file is involved.
 static void stopTasks(BOOL keep) {
     sg_want = NO;
     [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySingModelDownload];
     [NSUserDefaults.standardUserDefaults removeObjectForKey:kDownloadKindKey];
-    const SGSingModelDescriptor *downloadModel = model();
-    NSUInteger epoch = sg_epoch;
-    [sg_tasks enumerateKeysAndObjectsUsingBlock:^(NSNumber *key, NSURLSessionDownloadTask *task, BOOL *stop) {
-        int i = key.intValue;
-        if (!keep) { [task cancel]; return; }
-        int64_t received = sg_bytes[i];
-        BOOL metered = sg_metered;
-        [task cancelByProducingResumeData:^(NSData *data) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (epoch != sg_epoch || sg_want) return;
-                if (!data) {
-                    if (downloadModel == model()) sg_bytes[i] = 0;
-                    return;
-                }
-                NSURL *resume = resumeFileFor(i, downloadModel);
-                [@{@"data": data, @"bytes": @(received), @"metered": @(metered)} writeToURL:resume error:nil];
-                post(NO);
-            });
-        }];
-    }];
+    NSArray<NSURLSessionDataTask *> *tasks = sg_tasks.allValues.copy;
     [sg_tasks removeAllObjects];
+    for (NSURLSessionDataTask *task in tasks) [task cancel];
+    for (NSFileHandle *handle in sg_streamFiles.allValues.copy) [handle closeAndReturnError:nil];
+    [sg_streamFiles removeAllObjects];
+    [sg_streamOffsets removeAllObjects];
 }
 
 static void fail(NSString *failure) {
@@ -357,25 +353,35 @@ static void fail(NSString *failure) {
 }
 
 static void startFile(int i) {
-    NSDictionary *resume = [NSDictionary dictionaryWithContentsOfURL:resumeFile(i)];
-    [NSFileManager.defaultManager removeItemAtURL:resumeFile(i) error:nil];
-    NSURLSessionDownloadTask *task = nil;
-    if ([resume[@"data"] isKindOfClass:NSData.class] && [resume[@"metered"] boolValue] == sg_metered && !sg_restarted[i]) {
-        task = [session() downloadTaskWithResumeData:resume[@"data"]];
-        sg_bytes[i] = [resume[@"bytes"] longLongValue];
+    NSError *fileError = nil;
+    NSURL *partial = arrivedFile(i);
+    if (!makeFolders(&fileError)) {
+        fail([NSString stringWithFormat:@"The model download folder could not be prepared: %@ (%ld). Path: %@",
+              fileError.localizedDescription ?: @"unknown file error", (long)fileError.code, partial.path]);
+        return;
     }
-    sg_fromResume[i] = task != nil;
-    if (!task) {
-        NSURL *url = [NSURL URLWithString:repoPathOf(i) relativeToURL:[NSURL URLWithString:SGSingModelBase]];
-        NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url.absoluteURL];
-        request.allowsExpensiveNetworkAccess = sg_metered;
-        request.allowsConstrainedNetworkAccess = sg_metered;
-        task = [session() downloadTaskWithRequest:request];
-        sg_bytes[i] = 0;
+    int64_t offset = sizeAt(partial);
+    if (offset < 0) offset = 0;
+    if (offset > files()[i].size) {
+        [NSFileManager.defaultManager removeItemAtURL:partial error:nil];
+        offset = 0;
     }
+    if (offset == files()[i].size) {
+        check(i);
+        return;
+    }
+    NSURL *url = [NSURL URLWithString:repoPathOf(i) relativeToURL:[NSURL URLWithString:SGSingModelBase]].absoluteURL;
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+    request.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    request.allowsExpensiveNetworkAccess = sg_metered;
+    request.allowsConstrainedNetworkAccess = sg_metered;
+    if (offset > 0) [request setValue:[NSString stringWithFormat:@"bytes=%lld-", offset] forHTTPHeaderField:@"Range"];
+    NSURLSessionDataTask *task = [session() dataTaskWithRequest:request];
     task.taskDescription = repoPathOf(i);
-    task.countOfBytesClientExpectsToReceive = files()[i].size;
+    sg_fromResume[i] = offset > 0;
+    sg_bytes[i] = offset;
     sg_tasks[@(i)] = task;
+    sg_streamOffsets[@(task.taskIdentifier)] = @(offset);
     [task resume];
 }
 
@@ -473,129 +479,110 @@ static int indexOf(NSURLSessionTask *task) {
 
 @implementation SGSingModelDelegate
 
-- (void)URLSession:(NSURLSession *)session downloadTask:(NSURLSessionDownloadTask *)task didWriteData:(int64_t)written
- totalBytesWritten:(int64_t)total totalBytesExpectedToWrite:(int64_t)expected {
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task
+ didReceiveResponse:(NSURLResponse *)response completionHandler:(void (^)(NSURLSessionResponseDisposition))completionHandler {
     int i = indexOf(task);
-    if (i < 0 || sg_tasks[@(i)] != task) return;
-    sg_bytes[i] = total;
-    post(YES);
-}
-
-- (void)URLSession:(NSURLSession *)session downloadTask:(NSURLSessionDownloadTask *)task didResumeAtOffset:(int64_t)offset
- expectedTotalBytes:(int64_t)expected {
-    int i = indexOf(task);
-    if (i < 0 || sg_tasks[@(i)] != task) return;
-    SGLog(@"Sing voice model: %s resumed at %lld bytes", files()[i].path, offset);
-    sg_bytes[i] = offset;
-    post(YES);
-}
-
-// The file has to be moved before this returns: the system deletes it afterwards.
-- (void)URLSession:(NSURLSession *)session downloadTask:(NSURLSessionDownloadTask *)task didFinishDownloadingToURL:(NSURL *)location {
-    int i = indexOf(task);
-    if (i < 0 || !sg_want || sg_done[i] || sg_checking[i]) return;
-    NSInteger status = [task.response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)task.response).statusCode : 0;
+    if (i < 0 || sg_tasks[@(i)] != task || !sg_want) {
+        completionHandler(NSURLSessionResponseCancel);
+        return;
+    }
+    NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class]
+        ? ((NSHTTPURLResponse *)response).statusCode : 0;
+    int64_t offset = [sg_streamOffsets[@(task.taskIdentifier)] longLongValue];
     if (status != 200 && status != 206) {
-        SGLog(@"Sing model HTTP response rejected: file=%@ status=%ld URL=%@ responseHeaders=%@",
-              repoPathOf(i), (long)status, task.response.URL.absoluteString ?: @"<none>",
-              [task.response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)task.response).allHeaderFields : @{});
-        sg_rejected[i] = [NSString stringWithFormat:@"The voice model's host answered %ld.", (long)status];
+        sg_rejected[i] = [NSString stringWithFormat:@"The model host returned HTTP %ld for %@.", (long)status, repoPathOf(i)];
+        completionHandler(NSURLSessionResponseCancel);
         return;
     }
-    NSFileManager *files = NSFileManager.defaultManager;
+    if (offset > 0 && status == 200) {
+        // The host ignored Range. Restart the owned partial file instead of appending a duplicate.
+        offset = 0;
+        sg_streamOffsets[@(task.taskIdentifier)] = @0;
+        sg_bytes[i] = 0;
+    } else if (offset > 0 && status != 206) {
+        sg_rejected[i] = [NSString stringWithFormat:@"The model host did not honor the resume request (HTTP %ld).", (long)status];
+        completionHandler(NSURLSessionResponseCancel);
+        return;
+    }
     NSError *error = nil;
-    NSURL *destination = arrivedFile(i);
-    if (!prepareFileDestination(destination, &error)) {
-        logFileError(@"prepare downloaded-file destination", destination, error);
-        sg_rejected[i] = [NSString stringWithFormat:@"The download folder could not be prepared (%@, %ld): %@",
-                          error.domain, (long)error.code, error.localizedDescription ?: @"unknown file-system error"];
+    NSURL *partial = arrivedFile(i);
+    if (!ensureDirectory(partial.URLByDeletingLastPathComponent, &error)) {
+        sg_rejected[i] = [NSString stringWithFormat:@"Cannot create model folder: %@ (%ld). Path: %@",
+                          error.localizedDescription ?: @"unknown file error", (long)error.code, partial.URLByDeletingLastPathComponent.path];
+        completionHandler(NSURLSessionResponseCancel);
         return;
     }
-    if (![files moveItemAtURL:location toURL:destination error:&error]) {
-        // A background-session temporary file can live on a different filesystem volume.
-        // Fall back to copying it into the app's persistent model folder before it is cleaned up.
-        NSError *copyError = nil;
-        if (![files copyItemAtURL:location toURL:destination error:&copyError]) {
-            NSError *reported = copyError ?: error;
-            logFileError(@"move temporary download into staging", destination, error);
-            logFileError(@"copy temporary download into staging", destination, copyError);
-            sg_rejected[i] = [NSString stringWithFormat:@"The downloaded file could not be saved (%@, %ld): %@. File: %@.",
-                              reported.domain ?: @"unknown domain", (long)reported.code,
-                              reported.localizedDescription ?: @"unknown file-system error", repoPathOf(i)];
-            return;
-        }
+    if (![NSFileManager.defaultManager fileExistsAtPath:partial.path] &&
+        ![NSFileManager.defaultManager createFileAtPath:partial.path contents:nil attributes:nil]) {
+        sg_rejected[i] = [NSString stringWithFormat:@"Cannot create model file. Path: %@", partial.path];
+        completionHandler(NSURLSessionResponseCancel);
+        return;
     }
-    check(i);
-    // A launch may have started this file again while the task that finished was still reporting in.
-    NSURLSessionDownloadTask *other = sg_tasks[@(i)];
-    if (other && other != task) {
-        [sg_tasks removeObjectForKey:@(i)];
-        [other cancel];
+    NSFileHandle *handle = [NSFileHandle fileHandleForWritingToURL:partial error:&error];
+    if (!handle) {
+        sg_rejected[i] = [NSString stringWithFormat:@"Cannot open model file for writing: %@ (%ld). Path: %@",
+                          error.localizedDescription ?: @"unknown file error", (long)error.code, partial.path];
+        completionHandler(NSURLSessionResponseCancel);
+        return;
     }
+    if (offset == 0) [handle truncateFileAtOffset:0];
+    else [handle seekToEndOfFile];
+    sg_streamFiles[@(task.taskIdentifier)] = handle;
+    completionHandler(NSURLSessionResponseAllow);
+}
+
+- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
+    int i = indexOf(task);
+    if (i < 0 || sg_tasks[@(i)] != task || !sg_want) return;
+    NSFileHandle *handle = sg_streamFiles[@(task.taskIdentifier)];
+    if (!handle) {
+        sg_rejected[i] = [NSString stringWithFormat:@"The model stream has no writable file handle. Path: %@", arrivedFile(i).path];
+        [task cancel];
+        return;
+    }
+    NSError *writeError = nil;
+    if (![handle writeData:data error:&writeError]) {
+        sg_rejected[i] = [NSString stringWithFormat:@"Writing the model failed: %@ (%ld). Path: %@",
+                          writeError.localizedDescription ?: @"unknown file error", (long)writeError.code, arrivedFile(i).path];
+        [task cancel];
+        return;
+    }
+    sg_bytes[i] = sizeAt(arrivedFile(i));
+    post(YES);
 }
 
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
     int i = indexOf(task);
+    NSFileHandle *handle = sg_streamFiles[@(task.taskIdentifier)];
+    if (handle) [handle closeAndReturnError:nil];
+    [sg_streamFiles removeObjectForKey:@(task.taskIdentifier)];
+    [sg_streamOffsets removeObjectForKey:@(task.taskIdentifier)];
     if (i < 0 || (sg_tasks[@(i)] && sg_tasks[@(i)] != task)) return;
     BOOL ours = sg_tasks[@(i)] == task;
     [sg_tasks removeObjectForKey:@(i)];
     NSString *rejected = sg_rejected[i];
     sg_rejected[i] = nil;
-    if (!ours || !sg_want) { post(NO); return; }   // stopped here, which kept or dropped its resume itself
-    if (error) {
-        // Log the original error before retrying: -3000 can be raised by URLSession while
-        // creating its own temporary download file, before didFinishDownloadingToURL runs.
-        // NSFilePathErrorKey and NSUnderlyingErrorKey identify the actual failing path/cause.
-        logDownloadError(task, error);
-        BOOL cancelled = [error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled;
-        BOOL cannotCreateFile = [error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCannotCreateFile;
-        BOOL retryFromBeginning = cannotCreateFile && !sg_restarted[i];
-        if (cancelled || (sg_fromResume[i] && !sg_restarted[i]) || retryFromBeginning) {
-            if (retryFromBeginning) sg_retryDiagnostic[i] = downloadErrorSummary(task, error, i);
-            if (!cancelled) sg_restarted[i] = YES;
-            if (cannotCreateFile) {
-                // Do not reuse a resume blob or stale partial file after URLSession reports
-                // that it cannot create its temporary file. Rebuild the app-owned folders,
-                // validate the persistent staging target, then retry once from byte zero.
-                NSError *folderError = nil;
-                [NSFileManager.defaultManager removeItemAtURL:resumeFile(i) error:nil];
-                [NSFileManager.defaultManager removeItemAtURL:arrivedFile(i) error:nil];
-                if (!makeFolders(&folderError) ||
-                    !prepareFileDestination(arrivedFile(i), &folderError)) {
-                    logFileError(@"prepare destination before -3000 retry", arrivedFile(i), folderError);
-                    fail([NSString stringWithFormat:@"The model download folder is not writable (%@, %ld): %@",
-                          folderError.domain, (long)folderError.code, folderError.localizedDescription ?: @"unknown file-system error"]);
-                    return;
-                }
-                sg_bytes[i] = 0;
-            }
-            SGLog(@"Sing voice model: %s retrying %@ after %@ (domain %@, code %ld)",
-                  files()[i].path, cannotCreateFile ? @"from the beginning" : @"the interrupted transfer",
-                  error.localizedDescription, error.domain, (long)error.code);
-            startFile(i);
-            post(NO);
-            return;
-        }
-        NSString *finalDetails = downloadErrorSummary(task, error, i);
-        NSString *firstAttempt = sg_retryDiagnostic[i];
-        sg_retryDiagnostic[i] = nil;
-        fail(firstAttempt
-            ? [NSString stringWithFormat:@"The model download failed twice. First attempt (before retry):\n%@\n\nRetry attempt:\n%@", firstAttempt, finalDetails]
-            : [NSString stringWithFormat:@"The model download failed:\n%@", finalDetails]);
+    if (!ours || !sg_want) { post(NO); return; }
+    if (rejected) {
+        fail(rejected);
         return;
     }
-    if (rejected) fail(rejected);
-    else {
-        // Also advance here if hashing the previous file finished before this delegate callback.
-        startMissing();
-        post(NO);
+    if (error) {
+        BOOL cancelled = [error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled;
+        if (cancelled) { post(NO); return; }
+        fail([NSString stringWithFormat:@"The model stream failed: %@ (%ld). File: %@. Downloaded: %@ of %@.",
+              error.localizedDescription ?: @"unknown network error", (long)error.code, repoPathOf(i),
+              SGSingModelBytesText(MAX(0, sizeAt(arrivedFile(i)))), SGSingModelBytesText(files()[i].size)]);
+        return;
     }
-}
-
-- (void)URLSessionDidFinishEventsForBackgroundURLSession:(NSURLSession *)session {
-    void (^completion)(void) = sg_sessionCompletion;
-    sg_sessionCompletion = nil;
-    if (completion) completion();
+    int64_t actual = sizeAt(arrivedFile(i));
+    if (actual != files()[i].size) {
+        fail([NSString stringWithFormat:@"The model file was incomplete. File: %@. Received %lld of %lld bytes. The partial file is kept so the next attempt can resume.",
+              repoPathOf(i), (long long)actual, (long long)files()[i].size]);
+        return;
+    }
+    check(i);
+    post(NO);
 }
 
 @end
@@ -738,11 +725,8 @@ void SGSingModelRemove(void) {
 }
 
 BOOL SGSingModelHandlesSession(NSString *identifier, void (^completion)(void)) {
-    if (![identifier isEqualToString:kSessionIdentifier]) return NO;
-    sg_sessionCompletion = [completion copy];
-    load();
-    session();   // the events come to the session once it exists again
-    return YES;
+    // v3 uses foreground data tasks and app-owned partial files, not background download tasks.
+    return NO;
 }
 
 void SGSingModelReconnect(void) {
@@ -752,9 +736,6 @@ void SGSingModelReconnect(void) {
     if (SGInt(kDownloadKindKey, SGSingModelFull) != chosenKind()) {
         [NSUserDefaults.standardUserDefaults removeObjectForKey:SGKeySingModelDownload];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:kDownloadKindKey];
-        [session() getAllTasksWithCompletionHandler:^(NSArray<__kindof NSURLSessionTask *> *tasks) {
-            for (NSURLSessionTask *task in tasks) [task cancel];
-        }];
         return;
     }
     if (sg_installed) {
@@ -764,27 +745,7 @@ void SGSingModelReconnect(void) {
     }
     sg_want = YES;
     sg_metered = mode == 2;
-    NSUInteger epoch = sg_epoch;
-    [session() getAllTasksWithCompletionHandler:^(NSArray<__kindof NSURLSessionTask *> *tasks) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (epoch != sg_epoch || !sg_want) {
-                for (NSURLSessionTask *task in tasks) [task cancel];
-                return;
-            }
-            for (NSURLSessionTask *task in tasks) {
-                int i = indexOf(task);
-                if (i < 0 || sg_done[i] || sg_checking[i] || sg_tasks[@(i)] || ![task isKindOfClass:NSURLSessionDownloadTask.class]) {
-                    [task cancel];
-                    continue;
-                }
-                sg_tasks[@(i)] = (NSURLSessionDownloadTask *)task;
-                sg_bytes[i] = task.countOfBytesReceived;
-            }
-            SGLog(@"Sing voice model download picked up with %lu running", (unsigned long)sg_tasks.count);
-            startMissing();
-            installIfComplete();
-            post(NO);
-        });
-    }];
+    startMissing();
+    installIfComplete();
     post(NO);
 }
