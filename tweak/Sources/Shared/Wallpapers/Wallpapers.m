@@ -244,6 +244,11 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
 }
 - (void)filterChanged:(UISegmentedControl *)sender {
     BOOL discover = sender.selectedSegmentIndex == 1;
+    if (!discover) {
+        _searchText = @"";
+        _searchBar.text = @"";
+        _categoryFilter.selectedSegmentIndex = 0;
+    }
     _searchBar.hidden = !discover;
     _categoryFilter.hidden = !discover;
     _importButton.hidden = discover;
@@ -356,7 +361,8 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     NSURL *url = [NSURL URLWithString:item[@"video_url"] ?: @""];
     NSString *ext = url.pathExtension.lowercaseString;
     if (!identifier.length || !url || ![url.scheme.lowercaseString isEqualToString:@"https"] ||
-        ![@[@"mp4", @"mov", @"m4v"] containsObject:ext ?: @""] || [_downloadingIDs containsObject:identifier]) return;
+        ![@[@"mp4", @"mov", @"m4v"] containsObject:ext ?: @""] ||
+        [self localURLForCatalogItem:item] || [_downloadingIDs containsObject:identifier]) return;
     [_downloadingIDs addObject:identifier];
     [self updateEmptyState];
     [_grid reloadData];
@@ -496,12 +502,14 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
                 [self applyWallpaperAtURL:localURL];
             }]];
         }
-        NSString *downloadTitle = [self->_downloadingIDs containsObject:identifier] ? @"Downloading…" : (localURL ? @"Download Again" : @"Download to Library");
-        UIAlertAction *download = [UIAlertAction actionWithTitle:downloadTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-            [self downloadCatalogItem:item];
-        }];
-        download.enabled = ![self->_downloadingIDs containsObject:identifier];
-        [actions addAction:download];
+        if (!localURL) {
+            NSString *downloadTitle = [self->_downloadingIDs containsObject:identifier] ? @"Downloading…" : @"Download to Library";
+            UIAlertAction *download = [UIAlertAction actionWithTitle:downloadTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+                [self downloadCatalogItem:item];
+            }];
+            download.enabled = ![self->_downloadingIDs containsObject:identifier];
+            [actions addAction:download];
+        }
         [actions addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
         if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
             actions.popoverPresentationController.sourceView = collectionView;
@@ -545,16 +553,18 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
                 [strongSelf updateEmptyState];
                 [strongSelf->_grid reloadData];
             }];
-            UIAction *downloadAction = [UIAction actionWithTitle:@"Download to Library" image:[UIImage systemImageNamed:@"arrow.down.circle"] identifier:nil handler:^(__kindof UIAction *action) {
-                [weakSelf downloadCatalogItem:item];
-            }];
-            NSMutableArray<UIMenuElement *> *menuItems = [NSMutableArray arrayWithObjects:saveAction, downloadAction, nil];
+            NSMutableArray<UIMenuElement *> *menuItems = [NSMutableArray arrayWithObject:saveAction];
             NSURL *localURL = [weakSelf localURLForCatalogItem:item];
             if (localURL) {
                 UIAction *applyAction = [UIAction actionWithTitle:@"Apply to Spotify" image:[UIImage systemImageNamed:@"play.rectangle"] identifier:nil handler:^(__kindof UIAction *action) {
                     [weakSelf applyWallpaperAtURL:localURL];
                 }];
                 [menuItems addObject:applyAction];
+            } else {
+                UIAction *downloadAction = [UIAction actionWithTitle:@"Download to Library" image:[UIImage systemImageNamed:@"arrow.down.circle"] identifier:nil handler:^(__kindof UIAction *action) {
+                    [weakSelf downloadCatalogItem:item];
+                }];
+                [menuItems addObject:downloadAction];
             }
             return [UIMenu menuWithTitle:@"" children:menuItems];
         }];
@@ -566,6 +576,11 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
         UIAction *deleteAction = [UIAction actionWithTitle:@"Delete from Device" image:[UIImage systemImageNamed:@"trash"] identifier:nil attributes:UIMenuElementAttributesDestructive handler:^(__kindof UIAction *action) {
             SGWallpapersViewController *strongSelf = weakSelf;
             if (!strongSelf) return;
+            NSString *activePath = [NSUserDefaults.standardUserDefaults stringForKey:SGCustomBackgroundVideoKey];
+            if ([activePath isEqualToString:url.path]) {
+                [NSUserDefaults.standardUserDefaults removeObjectForKey:SGCustomBackgroundVideoKey];
+                [NSNotificationCenter.defaultCenter postNotificationName:SGCustomBackgroundDidChangeNotification object:nil];
+            }
             [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
             [strongSelf reloadLibrary];
         }];
