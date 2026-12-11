@@ -286,7 +286,7 @@ static void load(void) {
     if (sg_installed) return;
     for (int i = 0; i < kFileCount; i++) {
         sg_done[i] = sizeAt(stagedFile(i)) == files()[i].size;
-        sg_bytes[i] = sg_done[i] ? 0 : [[NSDictionary dictionaryWithContentsOfURL:resumeFile(i)][@"bytes"] longLongValue];
+        sg_bytes[i] = sg_done[i] ? 0 : MAX(0, sizeAt(arrivedFile(i)));
     }
 }
 
@@ -503,6 +503,16 @@ static int indexOf(NSURLSessionTask *task) {
         sg_rejected[i] = [NSString stringWithFormat:@"The model host did not honor the resume request (HTTP %ld).", (long)status];
         completionHandler(NSURLSessionResponseCancel);
         return;
+    }
+    if (status == 206 && offset > 0 && [response isKindOfClass:NSHTTPURLResponse.class]) {
+        NSString *range = ((NSHTTPURLResponse *)response).allHeaderFields[@"Content-Range"];
+        NSString *expectedPrefix = [NSString stringWithFormat:@"bytes %lld-", offset];
+        if (![range isKindOfClass:NSString.class] || ![range hasPrefix:expectedPrefix]) {
+            sg_rejected[i] = [NSString stringWithFormat:@"The model host returned an invalid resume range. Expected %@, received %@.",
+                              expectedPrefix, range ?: @"no Content-Range header"];
+            completionHandler(NSURLSessionResponseCancel);
+            return;
+        }
     }
     NSError *error = nil;
     NSURL *partial = arrivedFile(i);
