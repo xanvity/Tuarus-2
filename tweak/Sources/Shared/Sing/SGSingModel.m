@@ -64,6 +64,7 @@ static NSString *sg_failure;
 static BOOL sg_done[kFileCount], sg_checking[kFileCount], sg_restarted[kFileCount], sg_fromResume[kFileCount];
 static int64_t sg_bytes[kFileCount];
 static NSString *sg_rejected[kFileCount];
+static NSString *sg_retryDiagnostic[kFileCount];
 static NSMutableDictionary<NSNumber *, NSURLSessionDownloadTask *> *sg_tasks;
 static NSUInteger sg_epoch;
 static NSURLSession *sg_session;
@@ -182,6 +183,28 @@ static void logDownloadError(NSURLSessionTask *task, NSError *error) {
           nested.localizedDescription ?: @"<none>", nested.userInfo ?: @{});
 }
 
+static NSString *downloadErrorSummary(NSURLSessionTask *task, NSError *error, int index) {
+    NSError *underlying = [error.userInfo[NSUnderlyingErrorKey] isKindOfClass:NSError.class]
+        ? error.userInfo[NSUnderlyingErrorKey] : nil;
+    NSError *nested = [underlying.userInfo[NSUnderlyingErrorKey] isKindOfClass:NSError.class]
+        ? underlying.userInfo[NSUnderlyingErrorKey] : nil;
+    id filePath = error.userInfo[NSFilePathErrorKey] ?: underlying.userInfo[NSFilePathErrorKey]
+        ?: nested.userInfo[NSFilePathErrorKey] ?: @"not supplied by iOS";
+    id failingURL = error.userInfo[NSURLErrorFailingURLErrorKey]
+        ?: underlying.userInfo[NSURLErrorFailingURLErrorKey] ?: @"not supplied by iOS";
+    id failingURLString = error.userInfo[NSURLErrorFailingURLStringErrorKey]
+        ?: underlying.userInfo[NSURLErrorFailingURLStringErrorKey] ?: @"not supplied by iOS";
+    NSInteger status = [task.response isKindOfClass:NSHTTPURLResponse.class]
+        ? ((NSHTTPURLResponse *)task.response).statusCode : 0;
+    return [NSString stringWithFormat:
+        @"File: %@\nError: %@ (%ld)\nReason: %@\niOS file path: %@\nFailing URL: %@\nFailing URL string: %@\nUnderlying error: %@ (%ld) %@\nHTTP status: %ld\nBytes received: %lld of %lld",
+        repoPathOf(index), error.domain ?: @"unknown", (long)error.code,
+        error.localizedDescription ?: @"unknown", filePath, failingURL, failingURLString,
+        underlying.domain ?: @"none", (long)underlying.code,
+        underlying.localizedDescription ?: @"none", (long)status,
+        (long long)task.countOfBytesReceived, (long long)task.countOfBytesExpectedToReceive];
+}
+
 static BOOL ensureDirectory(NSURL *url, NSError **error);
 
 // Accept only file URLs below the model's own Application Support/test root. Ensure the
@@ -251,6 +274,7 @@ static void load(void) {
     memset(sg_done, 0, sizeof sg_done);
     memset(sg_checking, 0, sizeof sg_checking);
     memset(sg_restarted, 0, sizeof sg_restarted);
+    for (int i = 0; i < kFileCount; i++) sg_retryDiagnostic[i] = nil;
     memset(sg_fromResume, 0, sizeof sg_fromResume);
     memset(sg_bytes, 0, sizeof sg_bytes);
     if (!sg_tasks) sg_tasks = [NSMutableDictionary dictionary];
@@ -527,6 +551,7 @@ static int indexOf(NSURLSessionTask *task) {
         BOOL cannotCreateFile = [error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCannotCreateFile;
         BOOL retryFromBeginning = cannotCreateFile && !sg_restarted[i];
         if (cancelled || (sg_fromResume[i] && !sg_restarted[i]) || retryFromBeginning) {
+            if (retryFromBeginning) sg_retryDiagnostic[i] = downloadErrorSummary(task, error, i);
             if (!cancelled) sg_restarted[i] = YES;
             if (cannotCreateFile) {
                 // Do not reuse a resume blob or stale partial file after URLSession reports
@@ -551,13 +576,12 @@ static int indexOf(NSURLSessionTask *task) {
             post(NO);
             return;
         }
-        SGLog(@"Sing voice model: %s failed: %@ (domain %@, code %ld, userInfo %@)",
-              files()[i].path, error.localizedDescription, error.domain, (long)error.code, error.userInfo);
-        fail([NSString stringWithFormat:
-              @"The download stopped (%@, %ld): %@. File: %@. Resume attempt: %@. Bytes received: %lld.",
-              error.domain ?: @"unknown domain", (long)error.code,
-              error.localizedDescription ?: @"unknown download error", repoPathOf(i),
-              sg_fromResume[i] ? @"yes" : @"no", (long long)sg_bytes[i]]);
+        NSString *finalDetails = downloadErrorSummary(task, error, i);
+        NSString *firstAttempt = sg_retryDiagnostic[i];
+        sg_retryDiagnostic[i] = nil;
+        fail(firstAttempt
+            ? [NSString stringWithFormat:@"The model download failed twice. First attempt (before retry):\n%@\n\nRetry attempt:\n%@", firstAttempt, finalDetails]
+            : [NSString stringWithFormat:@"The model download failed:\n%@", finalDetails]);
         return;
     }
     if (rejected) fail(rejected);
