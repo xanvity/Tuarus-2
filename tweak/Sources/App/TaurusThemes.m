@@ -425,6 +425,7 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
     ];
     gradient.startPoint = CGPointMake(0, 0);
     gradient.endPoint = CGPointMake(1, 1);
+    gradient.frame = CGRectMake(0, 0, 58, 58);
     [art.layer insertSublayer:gradient atIndex:0];
 
     UIImageView *spark = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"sparkles"]];
