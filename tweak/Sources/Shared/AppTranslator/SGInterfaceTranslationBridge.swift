@@ -5,8 +5,8 @@ import UIKit
 
 @objc(SGInterfaceTranslationBridge)
 public final class SGInterfaceTranslationBridge: NSObject {
+    @available(iOS 26.0, *)
     private static var activeHost: UIHostingController<SGInterfaceTranslationTaskView>?
-    private static weak var activeParent: UIViewController?
 
     @objc public static func translate(_ texts: [String], sourceTag: String, targetTag: String,
                                        done: @escaping ([String]?, String?) -> Void) {
@@ -37,11 +37,9 @@ public final class SGInterfaceTranslationBridge: NSObject {
                 activeHost?.view.removeFromSuperview()
                 activeHost?.removeFromParent()
                 activeHost = nil
-                activeParent = nil
             }
             let host = UIHostingController(rootView: view)
             activeHost = host
-            activeParent = parent
             parent.addChild(host)
             host.view.frame = CGRect(x: -2, y: -2, width: 1, height: 1)
             host.view.alpha = 0.01
@@ -53,7 +51,7 @@ public final class SGInterfaceTranslationBridge: NSObject {
 
     private static func topController() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let root = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
+        let root = scenes.flatMap(\\.windows).first(where: \\.isKeyWindow)?.rootViewController
         var current = root
         while let presented = current?.presentedViewController { current = presented }
         if let nav = current as? UINavigationController { current = nav.visibleViewController }
@@ -78,8 +76,6 @@ private struct SGInterfaceTranslationTaskView: View {
                 guard !didRun else { return }
                 didRun = true
                 do {
-                    // This is the supported Apple flow: request model downloads/permission
-                    // before attempting to translate, rather than assuming models exist.
                     try await session.prepareTranslation()
                     let requests = texts.enumerated().map {
                         TranslationSession.Request(sourceText: $0.element, clientIdentifier: String($0.offset))
@@ -93,7 +89,7 @@ private struct SGInterfaceTranslationTaskView: View {
                     }
                     await MainActor.run { completion(output, nil) }
                 } catch {
-                    let message = "Apple's on-device translation could not prepare or translate this language pair: \(error.localizedDescription)"
+                    let message = "Apple's on-device translation could not prepare or translate this language pair: \\(error.localizedDescription)"
                     await MainActor.run { completion(nil, message) }
                 }
             }
