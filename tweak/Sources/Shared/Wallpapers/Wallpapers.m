@@ -14,6 +14,8 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
 @property(nonatomic,strong) UIView *shade;
 @property(nonatomic,strong) UILabel *nameLabel;
 @property(nonatomic,strong) UIImageView *favoriteIcon;
+@property(nonatomic,strong) AVAssetImageGenerator *thumbnailGenerator;
+@property(nonatomic,strong) NSURL *representedURL;
 @end
 
 @implementation SGWallpaperCell
@@ -45,6 +47,13 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     [self.contentView addSubview:_nameLabel];
     [self.contentView addSubview:_favoriteIcon];
     return self;
+}
+- (void)prepareForReuse {
+    [super prepareForReuse];
+    [self.thumbnailGenerator cancelAllCGImageGeneration];
+    self.thumbnailGenerator = nil;
+    self.representedURL = nil;
+    self.artwork.image = nil;
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
@@ -233,11 +242,14 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
 - (__kindof UICollectionViewCell *)collectionView:(UICollectionView *)collectionView cellForItemAtIndexPath:(NSIndexPath *)indexPath {
     SGWallpaperCell *cell = [collectionView dequeueReusableCellWithReuseIdentifier:@"WallpaperCell" forIndexPath:indexPath];
     NSURL *url = [self visibleWallpapers][indexPath.item];
+    [cell.thumbnailGenerator cancelAllCGImageGeneration];
+    cell.representedURL = url;
     cell.nameLabel.text = [url.lastPathComponent stringByDeletingPathExtension];
     cell.favoriteIcon.hidden = ![_favorites containsObject:url.lastPathComponent];
     cell.artwork.image = nil;
     cell.artwork.backgroundColor = [UIColor colorWithWhite:1 alpha:0.07];
     AVAssetImageGenerator *generator = [[AVAssetImageGenerator alloc] initWithAsset:[AVURLAsset URLAssetWithURL:url options:nil]];
+    cell.thumbnailGenerator = generator;
     generator.appliesPreferredTrackTransform = YES;
     generator.maximumSize = CGSizeMake(500, 700);
     [generator generateCGImagesAsynchronouslyForTimes:@[[NSValue valueWithCMTime:CMTimeMake(1, 2)]] completionHandler:^(CMTime requestedTime, CGImageRef image, CMTime actualTime, AVAssetImageGeneratorResult result, NSError *error) {
@@ -245,7 +257,8 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
         UIImage *thumbnail = [UIImage imageWithCGImage:image];
         dispatch_async(dispatch_get_main_queue(), ^{
             if ([collectionView.indexPathsForVisibleItems containsObject:indexPath] &&
-                [collectionView cellForItemAtIndexPath:indexPath] == cell) {
+                [collectionView cellForItemAtIndexPath:indexPath] == cell &&
+                [cell.representedURL isEqual:url]) {
                 cell.artwork.image = thumbnail;
             }
         });
