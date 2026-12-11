@@ -104,10 +104,6 @@ static NSURL *stagedModel(void) { return [staging() URLByAppendingPathComponent:
 static NSURL *stagedFile(int i) { return [stagedModel() URLByAppendingPathComponent:pathOf(i)]; }
 // Where a file waits for its hash, and where a stopped download of it keeps what it needs to resume.
 static NSURL *arrivedFile(int i) { return [staging() URLByAppendingPathComponent:[NSString stringWithFormat:@"%d.part", i]]; }
-static NSURL *resumeFileFor(int i, const SGSingModelDescriptor *downloadModel) {
-    NSURL *folder = [singFolder() URLByAppendingPathComponent:@(downloadModel->stagingFolder) isDirectory:YES];
-    return [folder URLByAppendingPathComponent:[NSString stringWithFormat:@"%d.resume", i]];
-}
 
 static int64_t sizeAt(NSURL *url) {
     NSNumber *size = [NSFileManager.defaultManager attributesOfItemAtPath:url.path error:nil][NSFileSize];
