@@ -222,7 +222,7 @@ static NSString *SGCachedTranslation(NSString *source) {
     // Spotify's UIKit hierarchy can now be collected even when they bypass NSBundle.
     NSArray<NSString *> *excluded = @[@"player", @"nowplaying", @"now-playing", @"track",
         @"artist", @"album", @"episode", @"podcast", @"playlist", @"search",
-        @"profile", @"avatar", @"creator", @"metadata", @"localfile", "local-file"];
+        @"profile", @"avatar", @"creator", @"metadata", @"localfile", @"local-file"];
     for (UIView *view = self; view; view = view.superview) {
         NSString *className = NSStringFromClass(view.class).lowercaseString;
         NSString *identifier = view.accessibilityIdentifier.lowercaseString ?: @"";
