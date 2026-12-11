@@ -5,7 +5,7 @@
 #import "Wallpapers.h"
 #import "Settings/SGPageStyle.h"
 #import "Core/SGCore.h"
-#import "CustomBackgrounds/CustomBackgrounds.h"
+#import "Shared/CustomBackgrounds/CustomBackgrounds.h"
 
 static NSString *const SGWallpaperFavoritesKey = @"taurus.wallpapers.favorites";
 static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
