@@ -182,7 +182,12 @@ static NSString *SGCachedTranslation(NSString *source) {
 @implementation NSBundle (SGAppTranslator)
 - (NSString *)sg_appTranslator_localizedStringForKey:(NSString *)key value:(NSString *)value table:(NSString *)tableName {
     NSString *original = [self sg_appTranslator_localizedStringForKey:key value:value table:tableName];
-    if (self != NSBundle.mainBundle || ![NSUserDefaults.standardUserDefaults boolForKey:SGKeyAppTranslatorEnabled]) return original;
+    NSString *mainPath = NSBundle.mainBundle.bundleURL.standardizedURL.path;
+    NSString *bundlePath = self.bundleURL.standardizedURL.path;
+    BOOL belongsToSpotify = [self isEqual:NSBundle.mainBundle] ||
+        (mainPath.length && bundlePath.length > mainPath.length &&
+         [bundlePath hasPrefix:[mainPath stringByAppendingString:@"/"]]);
+    if (!belongsToSpotify || ![NSUserDefaults.standardUserDefaults boolForKey:SGKeyAppTranslatorEnabled]) return original;
     if (![key isKindOfClass:NSString.class] || [key isEqualToString:original] || !SGEligible(original)) return original;
     return SGCachedTranslation(original);
 }
