@@ -223,11 +223,6 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     [_grid reloadData];
 }
 - (NSArray<NSURL *> *)visibleWallpapers {
-    if (_filter.selectedSegmentIndex == 2) {
-        return [_wallpapers filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSURL *url, NSDictionary *bindings) {
-            return [self->_favorites containsObject:url.lastPathComponent];
-        }]];
-    }
     return _wallpapers;
 }
 - (void)updateEmptyState {
@@ -308,7 +303,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
                     NSURL *thumb = [NSURL URLWithString:item[@"thumbnail_url"] ?: @""];
                     NSURL *video = [NSURL URLWithString:item[@"video_url"] ?: @""];
                     NSString *ext = video.pathExtension.lowercaseString;
-                    if (![identifier isKindOfClass:NSString.class] || !identifier.length ||
+                    if (!thumb || !video || !licenseURL || ![identifier isKindOfClass:NSString.class] || !identifier.length ||
                         ![title isKindOfClass:NSString.class] || !title.length ||
                         ![creator isKindOfClass:NSString.class] || !creator.length ||
                         ![license isKindOfClass:NSString.class] || !license.length ||
@@ -316,7 +311,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
                         ![allowed containsObject:category ?: @""] ||
                         ![thumb.scheme.lowercaseString isEqualToString:@"https"] ||
                         ![video.scheme.lowercaseString isEqualToString:@"https"] ||
-                        ![@[@"mp4", @"mov", @"m4v"] containsObject:ext]) continue;
+                        ![@[@"mp4", @"mov", @"m4v"] containsObject:ext ?: @""]) continue;
                     [valid addObject:item];
                 }
                 items = valid;
@@ -338,7 +333,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     NSURL *url = [NSURL URLWithString:item[@"video_url"] ?: @""];
     NSString *ext = url.pathExtension.lowercaseString;
     if (!identifier.length || !url || ![url.scheme.lowercaseString isEqualToString:@"https"] ||
-        ![@[@"mp4", @"mov", @"m4v"] containsObject:ext] || [_downloadingIDs containsObject:identifier]) return;
+        ![@[@"mp4", @"mov", @"m4v"] containsObject:ext ?: @""] || [_downloadingIDs containsObject:identifier]) return;
     [_downloadingIDs addObject:identifier];
     [self updateEmptyState];
     [_grid reloadData];
@@ -514,27 +509,13 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     BOOL favorite = [_favorites containsObject:filename];
     __weak typeof(self) weakSelf = self;
     return [UIContextMenuConfiguration configurationWithIdentifier:filename previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) {
-        UIAction *favoriteAction = [UIAction actionWithTitle:favorite ? @"Remove from Favorites" : @"Add to Favorites" image:[UIImage systemImageNamed:favorite ? @"heart.slash" : @"heart"] identifier:nil handler:^(__kindof UIAction *action) {
-            SGWallpapersViewController *strongSelf = weakSelf;
-            if (!strongSelf) return;
-            NSMutableSet *next = [strongSelf->_favorites mutableCopy];
-            if (favorite) [next removeObject:filename]; else [next addObject:filename];
-            strongSelf->_favorites = next;
-            [[NSUserDefaults standardUserDefaults] setObject:next.allObjects forKey:SGWallpaperFavoritesKey];
-            [strongSelf updateEmptyState];
-            [strongSelf->_grid reloadData];
-        }];
         UIAction *deleteAction = [UIAction actionWithTitle:@"Delete from Device" image:[UIImage systemImageNamed:@"trash"] identifier:nil attributes:UIMenuElementAttributesDestructive handler:^(__kindof UIAction *action) {
             SGWallpapersViewController *strongSelf = weakSelf;
             if (!strongSelf) return;
             [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
-            NSMutableSet *next = [strongSelf->_favorites mutableCopy];
-            [next removeObject:filename];
-            strongSelf->_favorites = next;
-            [[NSUserDefaults standardUserDefaults] setObject:next.allObjects forKey:SGWallpaperFavoritesKey];
             [strongSelf reloadLibrary];
         }];
-        return [UIMenu menuWithTitle:@"" children:@[favoriteAction, deleteAction]];
+        return [UIMenu menuWithTitle:@"" children:@[deleteAction]];
     }];
 }
 @end
