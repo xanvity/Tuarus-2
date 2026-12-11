@@ -316,15 +316,18 @@ static void placeGlyph(UIImageView *glyph, CGRect box) {
     _expanded = [NSMutableSet set];
 
     if (SGRReduceTransparency()) {
+        // Keep the menu near-black when the system disables blur; the old charcoal fill
+        // made the whole player menu read as a flat grey sheet.
         _backdrop = [UIView new];
-        _backdrop.backgroundColor = [UIColor colorWithWhite:0.13 alpha:1];
+        _backdrop.backgroundColor = [UIColor colorWithWhite:0.035 alpha:1];
         _backdrop.layer.cornerRadius = kCorner;
         _backdrop.layer.cornerCurve = kCACornerCurveContinuous;
     } else {
         UIVisualEffect *effect = SGGlassEffect();
-        // A dark film in the glass, so white words read over the brightest cover behind it.
-        if ([effect respondsToSelector:@selector(setTintColor:)]) [(id)effect setTintColor:[UIColor colorWithWhite:0 alpha:0.28]];
+        // Keep the material genuinely dark over both bright and dark album artwork.
+        if ([effect respondsToSelector:@selector(setTintColor:)]) [(id)effect setTintColor:[UIColor colorWithWhite:0 alpha:0.42]];
         UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
+        glass.contentView.backgroundColor = [UIColor colorWithWhite:0 alpha:0.16];
         _backdrop = glass;
     }
     _backdrop.userInteractionEnabled = NO;
