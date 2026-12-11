@@ -10,6 +10,7 @@ static NSMutableSet<NSString *> *sg_inFlight;
 static NSMutableArray<NSDictionary *> *sg_pending;
 static NSMutableSet<NSString *> *sg_knownSources;
 static BOOL sg_flushScheduled;
+static BOOL sg_applyingTranslatedText;
 static NSString *const kTranslatorStatusKey = @"taurus.appTranslator.status";
 static char kSGTranslatorOriginalTextKey;
 
@@ -76,9 +77,15 @@ static void SGRefreshVisibleLabels(void) {
                         NSString *translated = cache[SGToken(text, language)];
                         if (translated.length) {
                             objc_setAssociatedObject(label, &kSGTranslatorOriginalTextKey, text, OBJC_ASSOCIATION_COPY_NONATOMIC);
-                            if (![label.text isEqualToString:translated]) label.text = translated;
+                            if (![label.text isEqualToString:translated]) {
+                                sg_applyingTranslatedText = YES;
+                                label.text = translated;
+                                sg_applyingTranslatedText = NO;
+                            }
                         } else if (![label.text isEqualToString:text]) {
+                            sg_applyingTranslatedText = YES;
                             label.text = text;
+                            sg_applyingTranslatedText = NO;
                         }
                     }
                 } else if ([view isKindOfClass:UIButton.class]) {
@@ -199,6 +206,36 @@ static NSString *SGCachedTranslation(NSString *source) {
     return source;
 }
 
+@interface UILabel (SGAppTranslatorCapture)
+- (void)sg_appTranslator_setText:(NSString *)text;
+@end
+
+@implementation UILabel (SGAppTranslatorCapture)
+- (void)sg_appTranslator_setText:(NSString *)text {
+    [self sg_appTranslator_setText:text];
+    if (sg_applyingTranslatedText || ![NSUserDefaults.standardUserDefaults boolForKey:SGKeyAppTranslatorEnabled] || !SGEligible(text)) return;
+
+    NSDictionary *cache = [NSUserDefaults.standardUserDefaults dictionaryForKey:kCacheKey] ?: @{};
+    if ([[cache allValues] containsObject:text]) return;
+
+    // Keep live media and user-created names untouched. Static labels elsewhere in
+    // Spotify's UIKit hierarchy can now be collected even when they bypass NSBundle.
+    NSArray<NSString *> *excluded = @[@"player", @"nowplaying", @"now-playing", @"track",
+        @"artist", @"album", @"episode", @"podcast", @"playlist", @"search",
+        @"profile", @"avatar", @"creator", @"metadata", @"localfile", "local-file"];
+    for (UIView *view = self; view; view = view.superview) {
+        NSString *className = NSStringFromClass(view.class).lowercaseString;
+        NSString *identifier = view.accessibilityIdentifier.lowercaseString ?: @"";
+        for (NSString *token in excluded) {
+            if ([className containsString:token] || [identifier containsString:token]) return;
+        }
+    }
+
+    NSString *language = SGTargetLanguage();
+    SGQueueTranslation(text, language, SGToken(text, language));
+}
+@end
+
 @interface NSBundle (SGAppTranslator)
 - (NSString *)sg_appTranslator_localizedStringForKey:(NSString *)key value:(NSString *)value table:(NSString *)tableName;
 @end
@@ -234,6 +271,10 @@ static void SGInstallTranslatorHook(void) {
         Method original = class_getInstanceMethod(NSBundle.class, @selector(localizedStringForKey:value:table:));
         Method replacement = class_getInstanceMethod(NSBundle.class, @selector(sg_appTranslator_localizedStringForKey:value:table:));
         if (original && replacement) method_exchangeImplementations(original, replacement);
+
+        Method labelOriginal = class_getInstanceMethod(UILabel.class, @selector(setText:));
+        Method labelReplacement = class_getInstanceMethod(UILabel.class, @selector(sg_appTranslator_setText:));
+        if (labelOriginal && labelReplacement) method_exchangeImplementations(labelOriginal, labelReplacement);
     });
 }
 
