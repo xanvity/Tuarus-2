@@ -281,11 +281,21 @@ static NSString *SGCachedTranslation(NSString *source) {
 static void SGRequeueKnownSources(void) {
     NSArray<NSString *> *sources;
     @synchronized ([NSBundle class]) { sources = sg_knownSources.allObjects ?: @[]; }
-    [NSUserDefaults.standardUserDefaults setObject:@"Preparing Apple's language models…" forKey:kTranslatorStatusKey];
+    NSDictionary *cache = [NSUserDefaults.standardUserDefaults dictionaryForKey:kCacheKey] ?: @{};
+    NSString *language = SGTargetLanguage();
+    BOOL needsTranslation = NO;
     for (NSString *source in sources) {
-        if (SGEligible(source)) SGCachedTranslation(source);
+        if (!SGEligible(source)) continue;
+        if (!cache[SGToken(source, language)]) needsTranslation = YES;
+        SGCachedTranslation(source);
     }
-    dispatch_async(dispatch_get_main_queue(), ^{ SGRefreshVisibleLabels(); });
+    [NSUserDefaults.standardUserDefaults setObject:(needsTranslation ? @"Preparing Apple's language models…" :
+        (sources.count ? @"Translation ready" : @"Waiting for Spotify interface text"))
+        forKey:kTranslatorStatusKey];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        SGRefreshVisibleLabels();
+        [NSNotificationCenter.defaultCenter postNotificationName:@"taurus.appTranslator.didTranslate" object:nil];
+    });
 }
 
 static void SGInstallTranslatorHook(void) {
