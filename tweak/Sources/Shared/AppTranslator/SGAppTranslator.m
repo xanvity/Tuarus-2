@@ -122,6 +122,9 @@ static void SGFinishBatch(NSArray<NSDictionary *> *batch, NSArray<NSString *> *t
     } else if (error.length) {
         [NSUserDefaults.standardUserDefaults setObject:error forKey:kTranslatorStatusKey];
         SGLog(@"app translator: on-device translation unavailable: %@", error);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [NSNotificationCenter.defaultCenter postNotificationName:@"taurus.appTranslator.didTranslate" object:nil];
+        });
     }
 
     @synchronized ([NSBundle class]) {
@@ -214,6 +217,17 @@ static NSString *SGCachedTranslation(NSString *source) {
 }
 @end
 
+static void SGRequeueKnownSources(void) {
+    NSArray<NSString *> *sources;
+    @synchronized ([NSBundle class]) { sources = sg_knownSources.allObjects ?: @[]; }
+    NSString *language = SGTargetLanguage();
+    [NSUserDefaults.standardUserDefaults setObject:@"Preparing Apple's language models…" forKey:kTranslatorStatusKey];
+    for (NSString *source in sources) {
+        if (SGEligible(source)) SGCachedTranslation(source);
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{ SGRefreshVisibleLabels(); });
+}
+
 static void SGInstallTranslatorHook(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -234,6 +248,10 @@ UIViewController *SGTranslatorSettingsPage(void) {
     SGModRow *enabled = SGOptionRow(@"Translate app interface",
         @"Translate Spotify and Taurus interface text on this iPhone", SGKeyAppTranslatorEnabled);
     enabled.symbol = @"character.bubble";
+    enabled.changed = ^(BOOL on) {
+        if (on) SGRequeueKnownSources();
+        else [NSUserDefaults.standardUserDefaults setObject:@"Off" forKey:kTranslatorStatusKey];
+    };
 
     NSArray<NSString *> *languages = SGLanguages();
     SGModRow *language = SGMenuRow(@"App language", languages,
@@ -241,8 +259,9 @@ UIViewController *SGTranslatorSettingsPage(void) {
         ^(NSInteger index) {
             if (index >= 0 && index < (NSInteger)languages.count) {
                 [NSUserDefaults.standardUserDefaults setObject:languages[index] forKey:SGKeyAppTranslatorLanguage];
-                [NSUserDefaults.standardUserDefaults setObject:@"Language changed. Reopen Spotify screens to translate them." forKey:kTranslatorStatusKey];
+                [NSUserDefaults.standardUserDefaults setObject:@"Language changed. Preparing translations…" forKey:kTranslatorStatusKey];
                 SGLog(@"app translator: language set to %@", languages[index]);
+                SGRequeueKnownSources();
             }
         });
     language.symbol = @"globe";
@@ -251,6 +270,7 @@ UIViewController *SGTranslatorSettingsPage(void) {
         return [NSUserDefaults.standardUserDefaults stringForKey:kTranslatorStatusKey] ?: @"Waiting for interface text";
     });
     status.symbol = @"info.circle";
+    status.refreshOn = @"taurus.appTranslator.didTranslate";
 
     SGModSection *section = SGSection(@"LANGUAGE", @[enabled, language, status]);
     return [[SGModPage alloc] initWithTitle:@"App Translator"
