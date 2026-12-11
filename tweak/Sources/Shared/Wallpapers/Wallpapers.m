@@ -298,10 +298,15 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
                     if (![value isKindOfClass:NSDictionary.class]) continue;
                     NSDictionary *item = value;
                     NSString *identifier = item[@"id"], *title = item[@"title"], *creator = item[@"creator"];
-                    NSString *category = item[@"category"], *license = item[@"license"], *licenseURLString = item[@"license_url"];
-                    NSURL *licenseURL = [NSURL URLWithString:licenseURLString ?: @""];
-                    NSURL *thumb = [NSURL URLWithString:item[@"thumbnail_url"] ?: @""];
-                    NSURL *video = [NSURL URLWithString:item[@"video_url"] ?: @""];
+                    id categoryValue = item[@"category"], licenseValue = item[@"license"], licenseURLValue = item[@"license_url"];
+                    id thumbnailValue = item[@"thumbnail_url"], videoValue = item[@"video_url"];
+                    if (![categoryValue isKindOfClass:NSString.class] || ![licenseValue isKindOfClass:NSString.class] ||
+                        ![licenseURLValue isKindOfClass:NSString.class] || ![thumbnailValue isKindOfClass:NSString.class] ||
+                        ![videoValue isKindOfClass:NSString.class]) continue;
+                    NSString *category = categoryValue, *license = licenseValue;
+                    NSURL *licenseURL = [NSURL URLWithString:licenseURLValue];
+                    NSURL *thumb = [NSURL URLWithString:thumbnailValue];
+                    NSURL *video = [NSURL URLWithString:videoValue];
                     NSString *ext = video.pathExtension.lowercaseString;
                     if (!thumb || !video || !licenseURL || ![identifier isKindOfClass:NSString.class] || !identifier.length ||
                         ![title isKindOfClass:NSString.class] || !title.length ||
@@ -471,7 +476,10 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
         download.enabled = ![self->_downloadingIDs containsObject:identifier];
         [actions addAction:download];
         [actions addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-        if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) actions.popoverPresentationController.sourceView = collectionView;
+        if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
+            actions.popoverPresentationController.sourceView = collectionView;
+            actions.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(collectionView.bounds), CGRectGetMidY(collectionView.bounds), 1, 1);
+        }
         [self presentViewController:actions animated:YES completion:nil];
         return;
     }
@@ -506,7 +514,6 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     }
     NSURL *url = [self visibleWallpapers][indexPath.item];
     NSString *filename = url.lastPathComponent;
-    BOOL favorite = [_favorites containsObject:filename];
     __weak typeof(self) weakSelf = self;
     return [UIContextMenuConfiguration configurationWithIdentifier:filename previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) {
         UIAction *deleteAction = [UIAction actionWithTitle:@"Delete from Device" image:[UIImage systemImageNamed:@"trash"] identifier:nil attributes:UIMenuElementAttributesDestructive handler:^(__kindof UIAction *action) {
