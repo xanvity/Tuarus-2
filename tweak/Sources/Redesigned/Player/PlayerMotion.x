@@ -483,7 +483,10 @@ static void setCoverShown(BOOL shown, BOOL animated) {
 
 static BOOL coverShouldBeShown(void) {
     SGRPlayerBackgroundKind background = SGRPlayerBackground();
-    return background != SGRPlayerBackgroundFill && !(background == SGRPlayerBackgroundAnimated && (sg_motion || SGRPlayerAnimatedFallback() == SGRPlayerBackgroundFill));
+    // Animated mode replaces the center cover only while a real clip is attached.
+    // Its fallback is a backdrop style, not a reason to hide the track's artwork.
+    return background != SGRPlayerBackgroundFill
+        && !(background == SGRPlayerBackgroundAnimated && sg_motion != nil);
 }
 
 static void updateCoverVisibility(BOOL animated) {
