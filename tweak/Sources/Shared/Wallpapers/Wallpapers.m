@@ -5,6 +5,7 @@
 #import "Wallpapers.h"
 #import "Settings/SGPageStyle.h"
 #import "Core/SGCore.h"
+#import "CustomBackgrounds/CustomBackgrounds.h"
 
 static NSString *const SGWallpaperFavoritesKey = @"taurus.wallpapers.favorites";
 static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
@@ -331,6 +332,23 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     }];
     [task resume];
 }
+- (void)applyWallpaperAtURL:(NSURL *)url {
+    if (!url.isFileURL || ![[NSFileManager defaultManager] fileExistsAtPath:url.path]) return;
+    [NSUserDefaults.standardUserDefaults setObject:url.path forKey:SGCustomBackgroundVideoKey];
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGCustomBackgroundMatchColorsKey];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGCustomBackgroundDidChangeNotification object:nil];
+    UIAlertController *applied = [UIAlertController alertControllerWithTitle:@"Wallpaper applied" message:@"This moving wallpaper is now used by Taurus's supported Spotify backgrounds. Playback is muted and pauses when Spotify is inactive, Low Power Mode is on, or Reduce Motion is enabled." preferredStyle:UIAlertControllerStyleAlert];
+    [applied addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:applied animated:YES completion:nil];
+}
+- (NSURL *)localURLForCatalogItem:(NSDictionary *)item {
+    NSString *identifier = item[@"id"] ?: @"";
+    NSURL *remote = [NSURL URLWithString:item[@"video_url"] ?: @""];
+    NSString *ext = remote.pathExtension.lowercaseString;
+    if (!identifier.length || ![@[@"mp4", @"mov", @"m4v"] containsObject:ext ?: @""]) return nil;
+    NSURL *local = [_folder URLByAppendingPathComponent:[NSString stringWithFormat:@"%@.%@", identifier, ext]];
+    return [[NSFileManager defaultManager] fileExistsAtPath:local.path] ? local : nil;
+}
 - (void)downloadCatalogItem:(NSDictionary *)item {
     NSString *identifier = item[@"id"] ?: @"";
     NSCharacterSet *unsafeID = [[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyz0123456789-"] invertedSet];
@@ -360,7 +378,10 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
                 [[NSUserDefaults standardUserDefaults] setObject:metadata forKey:@"taurus.wallpapers.metadata"];
                 [self reloadLibrary];
                 UIAlertController *done = [UIAlertController alertControllerWithTitle:@"Wallpaper downloaded" message:[NSString stringWithFormat:@"%@ by %@", item[@"title"] ?: @"Wallpaper", item[@"creator"] ?: @"the creator"] preferredStyle:UIAlertControllerStyleAlert];
-                [done addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                [done addAction:[UIAlertAction actionWithTitle:@"Apply to Spotify" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                    [self applyWallpaperAtURL:destination];
+                }]];
+                [done addAction:[UIAlertAction actionWithTitle:@"Done" style:UIAlertActionStyleCancel handler:nil]];
                 [self presentViewController:done animated:YES completion:nil];
             } else {
                 UIAlertController *failed = [UIAlertController alertControllerWithTitle:@"Download failed" message:error.localizedDescription ?: moveError.localizedDescription ?: @"The wallpaper could not be saved." preferredStyle:UIAlertControllerStyleAlert];
@@ -469,7 +490,13 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
             [self presentViewController:preview animated:YES completion:^{ [preview.player play]; }];
         }]];
         NSString *identifier = item[@"id"] ?: @"";
-        NSString *downloadTitle = [self->_downloadingIDs containsObject:identifier] ? @"Downloading…" : @"Download to Library";
+        NSURL *localURL = [self localURLForCatalogItem:item];
+        if (localURL) {
+            [actions addAction:[UIAlertAction actionWithTitle:@"Apply to Spotify" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+                [self applyWallpaperAtURL:localURL];
+            }]];
+        }
+        NSString *downloadTitle = [self->_downloadingIDs containsObject:identifier] ? @"Downloading…" : (localURL ? @"Download Again" : @"Download to Library");
         UIAlertAction *download = [UIAlertAction actionWithTitle:downloadTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
             [self downloadCatalogItem:item];
         }];
@@ -484,10 +511,22 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
         return;
     }
     url = [self visibleWallpapers][indexPath.item];
-    AVPlayerViewController *preview = [AVPlayerViewController new];
-    preview.player = [AVPlayer playerWithURL:url];
-    preview.player.muted = YES;
-    [self presentViewController:preview animated:YES completion:^{ [preview.player play]; }];
+    UIAlertController *actions = [UIAlertController alertControllerWithTitle:[url.lastPathComponent stringByDeletingPathExtension] message:@"Preview this video or use it as the moving Spotify background." preferredStyle:UIAlertControllerStyleActionSheet];
+    [actions addAction:[UIAlertAction actionWithTitle:@"Preview" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        AVPlayerViewController *preview = [AVPlayerViewController new];
+        preview.player = [AVPlayer playerWithURL:url];
+        preview.player.muted = YES;
+        [self presentViewController:preview animated:YES completion:^{ [preview.player play]; }];
+    }]];
+    [actions addAction:[UIAlertAction actionWithTitle:@"Apply to Spotify" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        [self applyWallpaperAtURL:url];
+    }]];
+    [actions addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
+        actions.popoverPresentationController.sourceView = collectionView;
+        actions.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(collectionView.bounds), CGRectGetMidY(collectionView.bounds), 1, 1);
+    }
+    [self presentViewController:actions animated:YES completion:nil];
 }
 - (UIContextMenuConfiguration *)collectionView:(UICollectionView *)collectionView contextMenuConfigurationForItemAtIndexPath:(NSIndexPath *)indexPath point:(CGPoint)point API_AVAILABLE(ios(13.0)) {
     if (_filter.selectedSegmentIndex == 1 || _filter.selectedSegmentIndex == 2) {
@@ -509,7 +548,15 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
             UIAction *downloadAction = [UIAction actionWithTitle:@"Download to Library" image:[UIImage systemImageNamed:@"arrow.down.circle"] identifier:nil handler:^(__kindof UIAction *action) {
                 [weakSelf downloadCatalogItem:item];
             }];
-            return [UIMenu menuWithTitle:@"" children:@[saveAction, downloadAction]];
+            NSMutableArray<UIMenuElement *> *menuItems = [NSMutableArray arrayWithObjects:saveAction, downloadAction, nil];
+            NSURL *localURL = [weakSelf localURLForCatalogItem:item];
+            if (localURL) {
+                UIAction *applyAction = [UIAction actionWithTitle:@"Apply to Spotify" image:[UIImage systemImageNamed:@"play.rectangle"] identifier:nil handler:^(__kindof UIAction *action) {
+                    [weakSelf applyWallpaperAtURL:localURL];
+                }];
+                [menuItems addObject:applyAction];
+            }
+            return [UIMenu menuWithTitle:@"" children:menuItems];
         }];
     }
     NSURL *url = [self visibleWallpapers][indexPath.item];
