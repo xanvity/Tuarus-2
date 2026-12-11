@@ -10,6 +10,8 @@ static NSMutableSet<NSString *> *sg_inFlight;
 static NSMutableArray<NSDictionary *> *sg_pending;
 static NSMutableSet<NSString *> *sg_knownSources;
 static BOOL sg_flushScheduled;
+static NSString *const kTranslatorStatusKey = @"taurus.appTranslator.status";
+static char kSGTranslatorOriginalTextKey;
 
 static NSArray<NSString *> *SGLanguages(void) {
     return @[@"System language", @"English", @"Spanish", @"French", @"German", @"Italian",
@@ -69,10 +71,15 @@ static void SGRefreshVisibleLabels(void) {
 
                 if ([view isKindOfClass:UILabel.class]) {
                     UILabel *label = (UILabel *)view;
-                    NSString *text = label.text;
+                    NSString *text = objc_getAssociatedObject(label, &kSGTranslatorOriginalTextKey) ?: label.text;
                     if (text.length && [sources containsObject:text]) {
                         NSString *translated = cache[SGToken(text, language)];
-                        if (translated.length) label.text = translated;
+                        if (translated.length) {
+                            objc_setAssociatedObject(label, &kSGTranslatorOriginalTextKey, text, OBJC_ASSOCIATION_COPY_NONATOMIC);
+                            if (![label.text isEqualToString:translated]) label.text = translated;
+                        } else if (![label.text isEqualToString:text]) {
+                            label.text = text;
+                        }
                     }
                 } else if ([view isKindOfClass:UIButton.class]) {
                     UIButton *button = (UIButton *)view;
@@ -102,6 +109,7 @@ static void SGRefreshVisibleLabels(void) {
 
 static void SGFinishBatch(NSArray<NSDictionary *> *batch, NSArray<NSString *> *translated, NSString *error) {
     if (translated.count == batch.count) {
+        [NSUserDefaults.standardUserDefaults setObject:@"Translation ready" forKey:kTranslatorStatusKey];
         @synchronized ([NSUserDefaults standardUserDefaults]) {
             NSMutableDictionary *cache = [[NSUserDefaults.standardUserDefaults dictionaryForKey:kCacheKey] mutableCopy] ?: [NSMutableDictionary dictionary];
             for (NSUInteger i = 0; i < batch.count; i++) {
@@ -112,6 +120,7 @@ static void SGFinishBatch(NSArray<NSDictionary *> *batch, NSArray<NSString *> *t
             [NSUserDefaults.standardUserDefaults setObject:cache forKey:kCacheKey];
         }
     } else if (error.length) {
+        [NSUserDefaults.standardUserDefaults setObject:error forKey:kTranslatorStatusKey];
         SGLog(@"app translator: on-device translation unavailable: %@", error);
     }
 
@@ -145,7 +154,9 @@ static void SGFlushTranslations(void) {
     NSMutableArray<NSString *> *texts = [NSMutableArray arrayWithCapacity:batch.count];
     for (NSDictionary *item in batch) [texts addObject:item[@"source"]];
 
-    [SGOnDeviceTranslation translateInterfaceTexts:texts to:batch.firstObject[@"language"]
+    NSString *sourceTag = NSBundle.mainBundle.preferredLocalizations.firstObject ?: @"en";
+    [NSUserDefaults.standardUserDefaults setObject:@"Preparing Apple's language models…" forKey:kTranslatorStatusKey];
+    [SGInterfaceTranslationBridge translate:texts sourceTag:sourceTag targetTag:batch.firstObject[@"language"]
         done:^(NSArray<NSString *> *translated, NSString *error) {
             SGFinishBatch(batch, translated, error);
             BOOL schedule = NO;
@@ -230,12 +241,18 @@ UIViewController *SGTranslatorSettingsPage(void) {
         ^(NSInteger index) {
             if (index >= 0 && index < (NSInteger)languages.count) {
                 [NSUserDefaults.standardUserDefaults setObject:languages[index] forKey:SGKeyAppTranslatorLanguage];
+                [NSUserDefaults.standardUserDefaults setObject:@"Language changed. Reopen Spotify screens to translate them." forKey:kTranslatorStatusKey];
                 SGLog(@"app translator: language set to %@", languages[index]);
             }
         });
     language.symbol = @"globe";
 
-    SGModSection *section = SGSection(@"LANGUAGE", @[enabled, language]);
+    SGModRow *status = SGStatRow(@"Translation status", ^NSString *{
+        return [NSUserDefaults.standardUserDefaults stringForKey:kTranslatorStatusKey] ?: @"Waiting for interface text";
+    });
+    status.symbol = @"info.circle";
+
+    SGModSection *section = SGSection(@"LANGUAGE", @[enabled, language, status]);
     return [[SGModPage alloc] initWithTitle:@"App Translator"
         intro:@"Change Spotify's interface language without changing your iPhone language."
         sections:@[section]
