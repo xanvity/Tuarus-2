@@ -56,38 +56,48 @@ static void SGRefreshVisibleLabels(void) {
     NSArray<NSString *> *sources;
     @synchronized ([NSBundle class]) { sources = sg_knownSources.allObjects ?: @[]; }
 
-    __block void (^visit)(UIView *) = nil;
-    visit = ^(UIView *view) {
-        if ([view isKindOfClass:UILabel.class]) {
-            UILabel *label = (UILabel *)view;
-            NSString *text = label.text;
-            if (text.length && [sources containsObject:text]) {
-                NSString *translated = cache[SGToken(text, language)];
-                if (translated.length) label.text = translated;
-            }
-        } else if ([view isKindOfClass:UIButton.class]) {
-            UIButton *button = (UIButton *)view;
-            for (NSNumber *state in @[@(UIControlStateNormal), @(UIControlStateHighlighted),
-                                      @(UIControlStateSelected), @(UIControlStateDisabled)]) {
-                UIControlState value = state.unsignedIntegerValue;
-                NSString *text = [button titleForState:value];
-                if (text.length && [sources containsObject:text]) {
-                    NSString *translated = cache[SGToken(text, language)];
-                    if (translated.length) [button setTitle:translated forState:value];
+    // Walk each active scene iteratively. This avoids a recursive block retain cycle
+    // and uses UIWindowScene.windows instead of deprecated UIApplication.windows.
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        UIWindowScene *windowScene = (UIWindowScene *)scene;
+        for (UIWindow *window in windowScene.windows) {
+            NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:window];
+            while (stack.count) {
+                UIView *view = stack.lastObject;
+                [stack removeLastObject];
+
+                if ([view isKindOfClass:UILabel.class]) {
+                    UILabel *label = (UILabel *)view;
+                    NSString *text = label.text;
+                    if (text.length && [sources containsObject:text]) {
+                        NSString *translated = cache[SGToken(text, language)];
+                        if (translated.length) label.text = translated;
+                    }
+                } else if ([view isKindOfClass:UIButton.class]) {
+                    UIButton *button = (UIButton *)view;
+                    for (NSNumber *state in @[@(UIControlStateNormal), @(UIControlStateHighlighted),
+                                              @(UIControlStateSelected), @(UIControlStateDisabled)]) {
+                        UIControlState value = state.unsignedIntegerValue;
+                        NSString *text = [button titleForState:value];
+                        if (text.length && [sources containsObject:text]) {
+                            NSString *translated = cache[SGToken(text, language)];
+                            if (translated.length) [button setTitle:translated forState:value];
+                        }
+                    }
+                } else if ([view isKindOfClass:UITextField.class]) {
+                    UITextField *field = (UITextField *)view;
+                    NSString *text = field.placeholder;
+                    if (text.length && [sources containsObject:text]) {
+                        NSString *translated = cache[SGToken(text, language)];
+                        if (translated.length) field.placeholder = translated;
+                    }
                 }
-            }
-        } else if ([view isKindOfClass:UITextField.class]) {
-            UITextField *field = (UITextField *)view;
-            NSString *text = field.placeholder;
-            if (text.length && [sources containsObject:text]) {
-                NSString *translated = cache[SGToken(text, language)];
-                if (translated.length) field.placeholder = translated;
+
+                [stack addObjectsFromArray:view.subviews];
             }
         }
-        for (UIView *child in view.subviews) visit(child);
-    };
-
-    for (UIWindow *window in UIApplication.sharedApplication.windows) visit(window);
+    }
 }
 
 static void SGFinishBatch(NSArray<NSDictionary *> *batch, NSArray<NSString *> *translated, NSString *error) {
