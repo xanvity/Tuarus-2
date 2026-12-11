@@ -57,7 +57,7 @@ SGRPlayerBackgroundKind SGRPlayerAnimatedFallback(void) {
         SGRPlayerBackgroundVisualiser,
         SGRPlayerBackgroundFill,
     };
-    NSInteger index = SGInt(SGRKeyPlayerAnimatedFallback, (NSInteger)(sizeof choices / sizeof *choices) - 1);
+    NSInteger index = SGInt(SGRKeyPlayerAnimatedFallback, 2); // Fluid keeps the cover visible when no animated clip is available.
     if (index < 0 || index >= (NSInteger)(sizeof choices / sizeof *choices)) index = (NSInteger)(sizeof choices / sizeof *choices) - 1;
     return choices[index];
 }
