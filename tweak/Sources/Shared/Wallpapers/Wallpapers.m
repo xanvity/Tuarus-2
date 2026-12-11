@@ -95,6 +95,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     self.view.backgroundColor = SGPageBackground();
     self.view.tintColor = SGGreen();
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(refreshCatalogue)];
     _favorites = [NSSet setWithArray:[[NSUserDefaults standardUserDefaults] stringArrayForKey:SGWallpaperFavoritesKey] ?: @[]];
     _catalogItems = @[];
     _downloadingIDs = [NSMutableSet set];
@@ -277,14 +278,20 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     }];
     return [_catalogItems filteredArrayUsingPredicate:predicate];
 }
+- (void)refreshCatalogue {
+    _catalogError = nil;
+    [self updateEmptyState];
+    [self loadCatalog];
+}
 - (void)loadCatalog {
-    NSURL *url = [NSURL URLWithString:@"https://gitlab.com/useriscoolb/taurus-3/-/raw/feature/native-wallpapers-page/wallpapers/catalog.json"];
+    NSURL *url = [NSURL URLWithString:@"https://gitlab.com/useriscoolb/taurus-3/-/raw/main/wallpapers/catalog.json"];
     if (!url || ![url.scheme.lowercaseString isEqualToString:@"https"]) return;
     NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSString *failure = nil;
         NSArray *items = nil;
         if (error) failure = @"Check your connection and try again.";
         else if (![response isKindOfClass:NSHTTPURLResponse.class] || ((NSHTTPURLResponse *)response).statusCode != 200) failure = @"The catalogue server did not respond successfully.";
+        else if (!data.length) failure = @"The catalogue returned no data.";
         else {
             id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
             NSArray *candidate = [json isKindOfClass:NSDictionary.class] ? json[@"wallpapers"] : nil;
@@ -326,8 +333,8 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
 }
 - (void)downloadCatalogItem:(NSDictionary *)item {
     NSString *identifier = item[@"id"] ?: @"";
-    NSCharacterSet *safeID = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyz0123456789-"];
-    if (![identifier isEqualToString:[identifier stringByTrimmingCharactersInSet:safeID]]) return;
+    NSCharacterSet *unsafeID = [[NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyz0123456789-"] invertedSet];
+    if ([identifier rangeOfCharacterFromSet:unsafeID].location != NSNotFound) return;
     NSURL *url = [NSURL URLWithString:item[@"video_url"] ?: @""];
     NSString *ext = url.pathExtension.lowercaseString;
     if (!identifier.length || !url || ![url.scheme.lowercaseString isEqualToString:@"https"] ||
