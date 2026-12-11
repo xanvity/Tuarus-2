@@ -51,7 +51,7 @@ public final class SGInterfaceTranslationBridge: NSObject {
 
     private static func topController() -> UIViewController? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let root = scenes.flatMap(\\.windows).first(where: \\.isKeyWindow)?.rootViewController
+        let root = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
         var current = root
         while let presented = current?.presentedViewController { current = presented }
         if let nav = current as? UINavigationController { current = nav.visibleViewController }
@@ -89,7 +89,7 @@ private struct SGInterfaceTranslationTaskView: View {
                     }
                     await MainActor.run { completion(output, nil) }
                 } catch {
-                    let message = "Apple's on-device translation could not prepare or translate this language pair: \\(error.localizedDescription)"
+                    let message = "Apple's on-device translation could not prepare or translate this language pair: \(error.localizedDescription)"
                     await MainActor.run { completion(nil, message) }
                 }
             }
