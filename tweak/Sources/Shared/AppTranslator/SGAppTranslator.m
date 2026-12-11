@@ -56,7 +56,7 @@ static void SGRefreshVisibleLabels(void) {
     NSArray<NSString *> *sources;
     @synchronized ([NSBundle class]) { sources = sg_knownSources.allObjects ?: @[]; }
 
-    void (^visit)(UIView *) = nil;
+    __block void (^visit)(UIView *) = nil;
     visit = ^(UIView *view) {
         if ([view isKindOfClass:UILabel.class]) {
             UILabel *label = (UILabel *)view;
