@@ -864,9 +864,9 @@ static NSString *sg_miniTrackURI;
 static SGRMiniPlayerWatcher *sg_miniWatcher;
 static id sg_artworkObserver;
 
-// Find the highest ancestor whose bounds contain the card's visible rectangle.
- // The dock host itself is only as tall as the tab bar; the expanded card sits above it.
- // A sibling touch host at this ancestor keeps the expanded surface inside UIKit hit-testing.
+// Keep the touch host in the nearest ancestor that can contain the expanded card.
+ // Choosing the highest ancestor promotes the floating pill above unrelated screens
+ // (including the full player) because that ancestor can outlive the tab-bar page.
 static UIView *miniTouchRoot(UIView *host, CGRect target, CGRect *targetInRoot) {
     UIView *root = host;
     CGRect converted = target;
@@ -875,6 +875,7 @@ static UIView *miniTouchRoot(UIView *host, CGRect target, CGRect *targetInRoot) 
         if (CGRectContainsRect(CGRectInset(candidate.bounds, -0.5, -0.5), candidateRect)) {
             root = candidate;
             converted = candidateRect;
+            break;
         }
     }
     if (targetInRoot) *targetInRoot = converted;
