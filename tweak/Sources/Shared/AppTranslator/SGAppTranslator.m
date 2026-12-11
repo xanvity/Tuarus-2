@@ -216,7 +216,19 @@ static NSString *SGCachedTranslation(NSString *source) {
     if (sg_applyingTranslatedText || ![NSUserDefaults.standardUserDefaults boolForKey:SGKeyAppTranslatorEnabled] || !SGEligible(text)) return;
 
     NSDictionary *cache = [NSUserDefaults.standardUserDefaults dictionaryForKey:kCacheKey] ?: @{};
-    if ([[cache allValues] containsObject:text]) return;
+    if ([[cache allValues] containsObject:text]) {
+        for (NSString *token in cache) {
+            if ([cache[token] isEqualToString:text]) {
+                NSRange separator = [token rangeOfString:@"|"];
+                if (separator.location != NSNotFound && separator.location + 1 < token.length) {
+                    NSString *source = [token substringFromIndex:separator.location + 1];
+                    objc_setAssociatedObject(self, &kSGTranslatorOriginalTextKey, source, OBJC_ASSOCIATION_COPY_NONATOMIC);
+                }
+                break;
+            }
+        }
+        return;
+    }
 
     // Keep live media and user-created names untouched. Static labels elsewhere in
     // Spotify's UIKit hierarchy can now be collected even when they bypass NSBundle.
