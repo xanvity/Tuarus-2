@@ -165,6 +165,18 @@ static void SGFlushTranslations(void) {
     for (NSDictionary *item in batch) [texts addObject:item[@"source"]];
 
     NSString *sourceTag = NSBundle.mainBundle.preferredLocalizations.firstObject ?: @"en";
+    NSString *sourceBase = [[sourceTag componentsSeparatedByString:@"-"] firstObject].lowercaseString;
+    NSString *targetBase = [[[batch.firstObject[@"language"] componentsSeparatedByString:@"-"] firstObject] lowercaseString];
+    if (sourceBase.length && [sourceBase isEqualToString:targetBase]) {
+        SGFinishBatch(batch, texts, nil);
+        BOOL schedule = NO;
+        @synchronized ([NSBundle class]) {
+            if (sg_pending.count && !sg_flushScheduled) { sg_flushScheduled = YES; schedule = YES; }
+        }
+        if (schedule) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)),
+                                     dispatch_get_main_queue(), ^{ SGFlushTranslations(); });
+        return;
+    }
     [NSUserDefaults.standardUserDefaults setObject:@"Preparing Apple's language models…" forKey:kTranslatorStatusKey];
     [SGInterfaceTranslationBridge translate:texts sourceTag:sourceTag targetTag:batch.firstObject[@"language"]
         done:^(NSArray<NSString *> *translated, NSString *error) {
@@ -269,7 +281,6 @@ static NSString *SGCachedTranslation(NSString *source) {
 static void SGRequeueKnownSources(void) {
     NSArray<NSString *> *sources;
     @synchronized ([NSBundle class]) { sources = sg_knownSources.allObjects ?: @[]; }
-    NSString *language = SGTargetLanguage();
     [NSUserDefaults.standardUserDefaults setObject:@"Preparing Apple's language models…" forKey:kTranslatorStatusKey];
     for (NSString *source in sources) {
         if (SGEligible(source)) SGCachedTranslation(source);
