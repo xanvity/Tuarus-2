@@ -5,6 +5,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRAccent.h"
 #import "Native/Appearance/Appearance.h"
+#import "Shared/Wallpapers/Wallpapers.h"
 
 static NSString *const kSGThemePresetKey = @"spotifyglass.theme.preset";
 static NSString *const kSGThemeAtmosphereKey = @"spotifyglass.theme.atmosphere";
@@ -169,6 +170,8 @@ static BOOL SGThemeAtmosphereOn(void) {
 
 @interface SGTaurusThemesViewController : SGPage
 - (void)refreshSelection;
+- (void)buildWallpapersEntry;
+- (void)openWallpapers;
 @end
 
 @interface SGTaurusThemePickerDelegate : NSObject <UIColorPickerViewControllerDelegate>
@@ -272,6 +275,7 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
 
     [self buildHero];
     [self buildThemeGrid];
+    [self buildWallpapersEntry];
     [self buildAtmosphereControl];
     __weak typeof(self) weakSelf = self;
     [NSNotificationCenter.defaultCenter addObserverForName:SGRAccentDidChangeNotification object:nil
@@ -398,7 +402,90 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
     }
     [_content addArrangedSubview:grid];
 }
-- (void)buildAtmosphereControl {
+
+- (void)buildWallpapersEntry {
+    UIControl *entry = [UIControl new];
+    entry.translatesAutoresizingMaskIntoConstraints = NO;
+    entry.backgroundColor = [UIColor colorWithWhite:1 alpha:0.055];
+    entry.layer.cornerRadius = 18;
+    entry.layer.cornerCurve = kCACornerCurveContinuous;
+    entry.layer.borderWidth = 0.7;
+    entry.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.10].CGColor;
+    [entry.heightAnchor constraintGreaterThanOrEqualToConstant:92].active = YES;
+
+    UIView *art = [UIView new];
+    art.translatesAutoresizingMaskIntoConstraints = NO;
+    art.layer.cornerRadius = 12;
+    art.clipsToBounds = YES;
+    CAGradientLayer *gradient = [CAGradientLayer layer];
+    gradient.colors = @[
+        (__bridge id)SGThemeColor(0x21123D).CGColor,
+        (__bridge id)SGThemeColor(0x0A2631).CGColor,
+        (__bridge id)SGThemeColor(0x172016).CGColor
+    ];
+    gradient.startPoint = CGPointMake(0, 0);
+    gradient.endPoint = CGPointMake(1, 1);
+    [art.layer insertSublayer:gradient atIndex:0];
+
+    UIImageView *spark = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"sparkles"]];
+    spark.translatesAutoresizingMaskIntoConstraints = NO;
+    spark.tintColor = UIColor.whiteColor;
+    spark.contentMode = UIViewContentModeScaleAspectFit;
+    [art addSubview:spark];
+
+    UILabel *eyebrow = [UILabel new];
+    eyebrow.text = @"CREATOR-MADE MOTION";
+    eyebrow.font = [UIFont systemFontOfSize:8 weight:UIFontWeightBold];
+    eyebrow.textColor = [UIColor colorWithWhite:1 alpha:0.48];
+    eyebrow.attributedText = [[NSAttributedString alloc] initWithString:eyebrow.text attributes:@{NSKernAttributeName:@1.0, NSForegroundColorAttributeName:eyebrow.textColor}];
+
+    UILabel *title = [UILabel new];
+    title.text = @"WALLPAPERS";
+    title.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
+    title.textColor = UIColor.whiteColor;
+
+    UILabel *subtitle = [UILabel new];
+    subtitle.text = @"Browse your moving wallpaper library";
+    subtitle.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
+    subtitle.textColor = [UIColor colorWithWhite:1 alpha:0.54];
+
+    UIStackView *labels = [[UIStackView alloc] initWithArrangedSubviews:@[eyebrow, title, subtitle]];
+    labels.translatesAutoresizingMaskIntoConstraints = NO;
+    labels.axis = UILayoutConstraintAxisVertical;
+    labels.spacing = 4;
+
+    UIImageView *chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
+    chevron.translatesAutoresizingMaskIntoConstraints = NO;
+    chevron.tintColor = [UIColor colorWithWhite:1 alpha:0.38];
+
+    [entry addSubview:art];
+    [entry addSubview:labels];
+    [entry addSubview:chevron];
+    [NSLayoutConstraint activateConstraints:@[
+        [art.leadingAnchor constraintEqualToAnchor:entry.leadingAnchor constant:12],
+        [art.centerYAnchor constraintEqualToAnchor:entry.centerYAnchor],
+        [art.widthAnchor constraintEqualToConstant:58],
+        [art.heightAnchor constraintEqualToConstant:58],
+        [spark.centerXAnchor constraintEqualToAnchor:art.centerXAnchor],
+        [spark.centerYAnchor constraintEqualToAnchor:art.centerYAnchor],
+        [spark.widthAnchor constraintEqualToConstant:24],
+        [spark.heightAnchor constraintEqualToConstant:24],
+        [labels.leadingAnchor constraintEqualToAnchor:art.trailingAnchor constant:13],
+        [labels.centerYAnchor constraintEqualToAnchor:entry.centerYAnchor],
+        [labels.trailingAnchor constraintLessThanOrEqualToAnchor:chevron.leadingAnchor constant:-8],
+        [chevron.trailingAnchor constraintEqualToAnchor:entry.trailingAnchor constant:-15],
+        [chevron.centerYAnchor constraintEqualToAnchor:entry.centerYAnchor],
+        [chevron.widthAnchor constraintEqualToConstant:10],
+        [chevron.heightAnchor constraintEqualToConstant:14]
+    ]];
+    [entry addTarget:self action:@selector(openWallpapers) forControlEvents:UIControlEventTouchUpInside];
+    [_content addArrangedSubview:entry];
+}
+- (void)openWallpapers {
+    UIViewController *page = SGWallpapersPage();
+    if (page) [self.navigationController pushViewController:page animated:YES];
+}
+\n- (void)buildAtmosphereControl {
     UIView *panel = [UIView new];
     panel.backgroundColor = [UIColor colorWithWhite:1 alpha:0.055];
     panel.layer.cornerRadius = 17;
