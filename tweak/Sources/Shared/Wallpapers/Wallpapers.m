@@ -279,20 +279,24 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     __weak typeof(self) weakSelf = self;
     return [UIContextMenuConfiguration configurationWithIdentifier:filename previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) {
         UIAction *favoriteAction = [UIAction actionWithTitle:favorite ? @"Remove from Favorites" : @"Add to Favorites" image:[UIImage systemImageNamed:favorite ? @"heart.slash" : @"heart"] identifier:nil handler:^(__kindof UIAction *action) {
-            NSMutableSet *next = [weakSelf->_favorites mutableCopy];
+            SGWallpapersViewController *strongSelf = weakSelf;
+            if (!strongSelf) return;
+            NSMutableSet *next = [strongSelf->_favorites mutableCopy];
             if (favorite) [next removeObject:filename]; else [next addObject:filename];
-            weakSelf->_favorites = next;
+            strongSelf->_favorites = next;
             [[NSUserDefaults standardUserDefaults] setObject:next.allObjects forKey:SGWallpaperFavoritesKey];
-            [weakSelf updateEmptyState];
-            [weakSelf->_grid reloadData];
+            [strongSelf updateEmptyState];
+            [strongSelf->_grid reloadData];
         }];
         UIAction *deleteAction = [UIAction actionWithTitle:@"Delete from Device" image:[UIImage systemImageNamed:@"trash"] identifier:nil attributes:UIMenuElementAttributesDestructive handler:^(__kindof UIAction *action) {
+            SGWallpapersViewController *strongSelf = weakSelf;
+            if (!strongSelf) return;
             [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
-            NSMutableSet *next = [weakSelf->_favorites mutableCopy];
+            NSMutableSet *next = [strongSelf->_favorites mutableCopy];
             [next removeObject:filename];
-            weakSelf->_favorites = next;
+            strongSelf->_favorites = next;
             [[NSUserDefaults standardUserDefaults] setObject:next.allObjects forKey:SGWallpaperFavoritesKey];
-            [weakSelf reloadLibrary];
+            [strongSelf reloadLibrary];
         }];
         return [UIMenu menuWithTitle:@"" children:@[favoriteAction, deleteAction]];
     }];
