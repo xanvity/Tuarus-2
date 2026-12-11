@@ -132,6 +132,8 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
 
     _categoryFilter = [[UISegmentedControl alloc] initWithItems:@[@"All", @"Anime", @"Gaming", @"Nature", @"Abstract"]];
     _categoryFilter.selectedSegmentIndex = 0;
+    _categoryFilter.hidden = YES;
+    _searchBar.hidden = YES;
     _categoryFilter.apportionsSegmentWidthsByContent = YES;
     [_categoryFilter addTarget:self action:@selector(categoryChanged:) forControlEvents:UIControlEventValueChanged];
 
@@ -220,7 +222,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     [_grid reloadData];
 }
 - (NSArray<NSURL *> *)visibleWallpapers {
-    if (_filter.selectedSegmentIndex == 1) {
+    if (_filter.selectedSegmentIndex == 2) {
         return [_wallpapers filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSURL *url, NSDictionary *bindings) {
             return [self->_favorites containsObject:url.lastPathComponent];
         }]];
@@ -228,7 +230,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     return _wallpapers;
 }
 - (void)updateEmptyState {
-    BOOL empty = [self visibleWallpapers].count == 0;
+    BOOL empty = (_filter.selectedSegmentIndex == 1 || _filter.selectedSegmentIndex == 2) ? ([self visibleCatalogItems].count == 0) : ([self visibleWallpapers].count == 0);
     _emptyTitle.hidden = !empty;
     _emptySubtitle.hidden = !empty;
     _emptyTitle.text = _filter.selectedSegmentIndex == 1 ? @"No favorites yet" : @"Your library is empty";
@@ -294,7 +296,8 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
                     if (![value isKindOfClass:NSDictionary.class]) continue;
                     NSDictionary *item = value;
                     NSString *identifier = item[@"id"], *title = item[@"title"], *creator = item[@"creator"];
-                    NSString *category = item[@"category"], *license = item[@"license"];
+                    NSString *category = item[@"category"], *license = item[@"license"], *licenseURLString = item[@"license_url"];
+                    NSURL *licenseURL = [NSURL URLWithString:licenseURLString ?: @""];
                     NSURL *thumb = [NSURL URLWithString:item[@"thumbnail_url"] ?: @""];
                     NSURL *video = [NSURL URLWithString:item[@"video_url"] ?: @""];
                     NSString *ext = video.pathExtension.lowercaseString;
@@ -302,6 +305,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
                         ![title isKindOfClass:NSString.class] || !title.length ||
                         ![creator isKindOfClass:NSString.class] || !creator.length ||
                         ![license isKindOfClass:NSString.class] || !license.length ||
+                        ![licenseURL.scheme.lowercaseString isEqualToString:@"https"] ||
                         ![allowed containsObject:category ?: @""] ||
                         ![thumb.scheme.lowercaseString isEqualToString:@"https"] ||
                         ![video.scheme.lowercaseString isEqualToString:@"https"] ||
@@ -322,6 +326,8 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
 }
 - (void)downloadCatalogItem:(NSDictionary *)item {
     NSString *identifier = item[@"id"] ?: @"";
+    NSCharacterSet *safeID = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyz0123456789-"];
+    if (![identifier isEqualToString:[identifier stringByTrimmingCharactersInSet:safeID]]) return;
     NSURL *url = [NSURL URLWithString:item[@"video_url"] ?: @""];
     NSString *ext = url.pathExtension.lowercaseString;
     if (!identifier.length || !url || ![url.scheme.lowercaseString isEqualToString:@"https"] ||
@@ -332,7 +338,9 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     NSURLSessionDownloadTask *task = [[NSURLSession sharedSession] downloadTaskWithURL:url completionHandler:^(NSURL *location, NSURLResponse *response, NSError *error) {
         NSError *moveError = nil;
         NSURL *destination = nil;
-        if (!error && [response isKindOfClass:NSHTTPURLResponse.class] && ((NSHTTPURLResponse *)response).statusCode == 200 && location) {
+        BOOL responseOK = [response isKindOfClass:NSHTTPURLResponse.class] && ((NSHTTPURLResponse *)response).statusCode == 200;
+        BOOL sizeOK = !response.expectedContentLength || response.expectedContentLength <= (100LL * 1024LL * 1024LL);
+        if (!error && responseOK && sizeOK && location) {
             destination = [self->_folder URLByAppendingPathComponent:[NSString stringWithFormat:@"%@.%@", identifier, ext]];
             [[NSFileManager defaultManager] removeItemAtURL:destination error:nil];
             [[NSFileManager defaultManager] moveItemAtURL:location toURL:destination error:&moveError];
@@ -394,6 +402,8 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
         cell.favoriteIcon.hidden = ![_favorites containsObject:identifier];
         cell.artwork.image = nil;
         cell.artwork.backgroundColor = [UIColor colorWithWhite:1 alpha:0.07];
+        [cell.imageTask cancel];
+        cell.imageTask = nil;
         [cell.thumbnailGenerator cancelAllCGImageGeneration];
         NSURL *thumbURL = [NSURL URLWithString:item[@"thumbnail_url"] ?: @""];
         cell.representedURL = thumbURL;
@@ -414,7 +424,9 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     cell.imageTask = nil;
     [cell.thumbnailGenerator cancelAllCGImageGeneration];
     cell.representedURL = url;
-    cell.nameLabel.text = [url.lastPathComponent stringByDeletingPathExtension];
+    NSDictionary *metadata = [[NSUserDefaults standardUserDefaults] dictionaryForKey:@"taurus.wallpapers.metadata"];
+    NSDictionary *details = metadata[[url.lastPathComponent stringByDeletingPathExtension]];
+    cell.nameLabel.text = details[@"title"] ?: [url.lastPathComponent stringByDeletingPathExtension];
     cell.favoriteIcon.hidden = ![_favorites containsObject:url.lastPathComponent];
     cell.artwork.image = nil;
     cell.artwork.backgroundColor = [UIColor colorWithWhite:1 alpha:0.07];
