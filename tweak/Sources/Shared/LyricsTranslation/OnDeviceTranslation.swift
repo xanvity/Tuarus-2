@@ -111,8 +111,14 @@ public final class SGOnDeviceTranslation: NSObject {
         let target = Locale.Language(identifier: languageTag)
         Task {
             do {
-                let configuration = TranslationSession.Configuration(source: nil, target: target)
-                let session = TranslationSession(configuration: configuration)
+                let recognizer = NLLanguageRecognizer()
+                recognizer.processString(texts.joined(separator: "\n"))
+                guard let detected = recognizer.dominantLanguage, detected != .undetermined else {
+                    return finish(done, nil, "The app interface language could not be identified.")
+                }
+                let source = Locale.Language(identifier: detected.rawValue)
+                if same(source, target) { return finish(done, texts, nil) }
+                let session = TranslationSession(installedSource: source, target: target)
                 let requests = texts.enumerated().map { index, text in
                     TranslationSession.Request(sourceText: text, clientIdentifier: String(index))
                 }
