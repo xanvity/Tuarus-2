@@ -16,6 +16,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
 @property(nonatomic,strong) UIImageView *favoriteIcon;
 @property(nonatomic,strong) AVAssetImageGenerator *thumbnailGenerator;
 @property(nonatomic,strong) NSURL *representedURL;
+@property(nonatomic,strong) NSURLSessionDataTask *imageTask;
 @end
 
 @implementation SGWallpaperCell
@@ -52,6 +53,8 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     [super prepareForReuse];
     [self.thumbnailGenerator cancelAllCGImageGeneration];
     self.thumbnailGenerator = nil;
+    [self.imageTask cancel];
+    self.imageTask = nil;
     self.representedURL = nil;
     self.artwork.image = nil;
 }
@@ -66,7 +69,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
 }
 @end
 
-@interface SGWallpapersViewController : UIViewController <UICollectionViewDataSource, UICollectionViewDelegate, UIDocumentPickerDelegate>
+@interface SGWallpapersViewController : UIViewController <UICollectionViewDataSource, UICollectionViewDelegate, UIDocumentPickerDelegate, UISearchBarDelegate>
 @end
 
 @implementation SGWallpapersViewController {
@@ -79,6 +82,12 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     NSSet<NSString *> *_favorites;
     NSURL *_folder;
     UIActivityIndicatorView *_loading;
+    UISearchBar *_searchBar;
+    UISegmentedControl *_categoryFilter;
+    NSArray<NSDictionary *> *_catalogItems;
+    NSMutableSet<NSString *> *_downloadingIDs;
+    NSString *_searchText;
+    NSString *_catalogError;
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -87,6 +96,9 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     self.view.tintColor = SGGreen();
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     _favorites = [NSSet setWithArray:[[NSUserDefaults standardUserDefaults] stringArrayForKey:SGWallpaperFavoritesKey] ?: @[]];
+    _catalogItems = @[];
+    _downloadingIDs = [NSMutableSet set];
+    _searchText = @"";
     _folder = [[[[NSFileManager defaultManager] URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask] firstObject] URLByAppendingPathComponent:SGWallpaperFolderName isDirectory:YES];
     [[NSFileManager defaultManager] createDirectoryAtURL:_folder withIntermediateDirectories:YES attributes:nil error:nil];
 
@@ -107,9 +119,21 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     detail.textColor = [UIColor colorWithWhite:1 alpha:0.55];
     detail.numberOfLines = 2;
 
-    _filter = [[UISegmentedControl alloc] initWithItems:@[@"Library", @"Favorites"]];
+    _filter = [[UISegmentedControl alloc] initWithItems:@[@"My Library", @"Discover", @"Saved"]];
     _filter.selectedSegmentIndex = 0;
     [_filter addTarget:self action:@selector(filterChanged:) forControlEvents:UIControlEventValueChanged];
+
+    _searchBar = [UISearchBar new];
+    _searchBar.delegate = self;
+    _searchBar.placeholder = @"Search wallpapers or creators";
+    _searchBar.searchBarStyle = UISearchBarStyleMinimal;
+    _searchBar.backgroundColor = UIColor.clearColor;
+    _searchBar.tintColor = SGGreen();
+
+    _categoryFilter = [[UISegmentedControl alloc] initWithItems:@[@"All", @"Anime", @"Gaming", @"Nature", @"Abstract"]];
+    _categoryFilter.selectedSegmentIndex = 0;
+    _categoryFilter.apportionsSegmentWidthsByContent = YES;
+    [_categoryFilter addTarget:self action:@selector(categoryChanged:) forControlEvents:UIControlEventValueChanged];
 
     _importButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [_importButton setTitle:@"Import wallpaper video" forState:UIControlStateNormal];
@@ -138,13 +162,13 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     _emptyTitle.textColor = UIColor.whiteColor;
     _emptyTitle.textAlignment = NSTextAlignmentCenter;
     _emptySubtitle = [UILabel new];
-    _emptySubtitle.text = @"Import a creator-made MP4 or MOV to preview it here. Wallpapers stay on this device.";
+    _emptySubtitle.text = @"Import a creator-made MP4 or MOV, or discover creator-approved wallpapers.";
     _emptySubtitle.font = [UIFont systemFontOfSize:12];
     _emptySubtitle.textColor = [UIColor colorWithWhite:1 alpha:0.5];
     _emptySubtitle.numberOfLines = 0;
     _emptySubtitle.textAlignment = NSTextAlignmentCenter;
 
-    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[eyebrow, headline, detail, _filter, _importButton]];
+    UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[eyebrow, headline, detail, _filter, _searchBar, _categoryFilter, _importButton]];
     header.axis = UILayoutConstraintAxisVertical;
     header.spacing = 10;
     header.translatesAutoresizingMaskIntoConstraints = NO;
@@ -174,6 +198,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
         [_emptySubtitle.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-28]
     ]];
     [self reloadLibrary];
+    [self loadCatalog];
 }
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
@@ -207,11 +232,131 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     _emptyTitle.hidden = !empty;
     _emptySubtitle.hidden = !empty;
     _emptyTitle.text = _filter.selectedSegmentIndex == 1 ? @"No favorites yet" : @"Your library is empty";
-    _emptySubtitle.text = _filter.selectedSegmentIndex == 1 ? @"Save wallpapers as favorites and they will appear here." : @"Import a creator-made MP4 or MOV to preview it here. Wallpapers stay on this device.";
+    if (_filter.selectedSegmentIndex == 1) {
+        _emptyTitle.text = _catalogError.length ? @"Catalogue unavailable" : (_catalogItems.count ? @"No matching wallpapers" : @"Creator catalogue is being curated");
+        _emptySubtitle.text = _catalogError.length ? _catalogError : (_catalogItems.count ? @"Try another search or category." : @"Only real creator-made work with distribution permission will appear here. No AI-generated packs.");
+    } else if (_filter.selectedSegmentIndex == 2) {
+        _emptyTitle.text = @"No saved wallpapers yet";
+        _emptySubtitle.text = @"Save creator wallpapers and they will appear here.";
+    } else {
+        _emptyTitle.text = @"Your library is empty";
+        _emptySubtitle.text = @"Import a creator-made MP4 or MOV, or download one from Discover.";
+    }
 }
 - (void)filterChanged:(UISegmentedControl *)sender {
+    BOOL discover = sender.selectedSegmentIndex == 1;
+    _searchBar.hidden = !discover;
+    _categoryFilter.hidden = !discover;
+    _importButton.hidden = discover;
     [self updateEmptyState];
     [_grid reloadData];
+}
+- (void)categoryChanged:(UISegmentedControl *)sender {
+    [self updateEmptyState];
+    [_grid reloadData];
+}
+- (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)searchText {
+    _searchText = searchText ?: @"";
+    [self updateEmptyState];
+    [_grid reloadData];
+}
+- (NSArray<NSDictionary *> *)visibleCatalogItems {
+    NSString *category = @[@"All", @"Anime", @"Gaming", @"Nature", @"Abstract"][(NSUInteger)MAX(0, _categoryFilter.selectedSegmentIndex)];
+    NSString *needle = _searchText.lowercaseString;
+    NSPredicate *predicate = [NSPredicate predicateWithBlock:^BOOL(NSDictionary *item, NSDictionary *bindings) {
+        NSString *identifier = item[@"id"] ?: @"";
+        NSString *title = item[@"title"] ?: @"";
+        NSString *creator = item[@"creator"] ?: @"";
+        NSString *itemCategory = item[@"category"] ?: @"Other";
+        BOOL saved = self->_filter.selectedSegmentIndex != 2 || [self->_favorites containsObject:identifier];
+        BOOL categoryMatch = [category isEqualToString:@"All"] || [itemCategory caseInsensitiveCompare:category] == NSOrderedSame;
+        BOOL searchMatch = needle.length == 0 || [title.lowercaseString containsString:needle] || [creator.lowercaseString containsString:needle] || [itemCategory.lowercaseString containsString:needle];
+        return saved && categoryMatch && searchMatch;
+    }];
+    return [_catalogItems filteredArrayUsingPredicate:predicate];
+}
+- (void)loadCatalog {
+    NSURL *url = [NSURL URLWithString:@"https://gitlab.com/useriscoolb/taurus-3/-/raw/feature/native-wallpapers-page/wallpapers/catalog.json"];
+    if (!url || ![url.scheme.lowercaseString isEqualToString:@"https"]) return;
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSString *failure = nil;
+        NSArray *items = nil;
+        if (error) failure = @"Check your connection and try again.";
+        else if (![response isKindOfClass:NSHTTPURLResponse.class] || ((NSHTTPURLResponse *)response).statusCode != 200) failure = @"The catalogue server did not respond successfully.";
+        else {
+            id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            NSArray *candidate = [json isKindOfClass:NSDictionary.class] ? json[@"wallpapers"] : nil;
+            if (![candidate isKindOfClass:NSArray.class]) failure = @"The wallpaper catalogue has an invalid format.";
+            else {
+                NSMutableArray *valid = [NSMutableArray array];
+                NSSet *allowed = [NSSet setWithArray:@[@"Anime", @"Gaming", @"Nature", @"Abstract", @"Other"]];
+                for (id value in candidate) {
+                    if (![value isKindOfClass:NSDictionary.class]) continue;
+                    NSDictionary *item = value;
+                    NSString *identifier = item[@"id"], *title = item[@"title"], *creator = item[@"creator"];
+                    NSString *category = item[@"category"], *license = item[@"license"];
+                    NSURL *thumb = [NSURL URLWithString:item[@"thumbnail_url"] ?: @""];
+                    NSURL *video = [NSURL URLWithString:item[@"video_url"] ?: @""];
+                    NSString *ext = video.pathExtension.lowercaseString;
+                    if (![identifier isKindOfClass:NSString.class] || !identifier.length ||
+                        ![title isKindOfClass:NSString.class] || !title.length ||
+                        ![creator isKindOfClass:NSString.class] || !creator.length ||
+                        ![license isKindOfClass:NSString.class] || !license.length ||
+                        ![allowed containsObject:category ?: @""] ||
+                        ![thumb.scheme.lowercaseString isEqualToString:@"https"] ||
+                        ![video.scheme.lowercaseString isEqualToString:@"https"] ||
+                        ![@[@"mp4", @"mov", @"m4v"] containsObject:ext]) continue;
+                    [valid addObject:item];
+                }
+                items = valid;
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_catalogItems = items ?: @[];
+            self->_catalogError = failure;
+            [self updateEmptyState];
+            [self->_grid reloadData];
+        });
+    }];
+    [task resume];
+}
+- (void)downloadCatalogItem:(NSDictionary *)item {
+    NSString *identifier = item[@"id"] ?: @"";
+    NSURL *url = [NSURL URLWithString:item[@"video_url"] ?: @""];
+    NSString *ext = url.pathExtension.lowercaseString;
+    if (!identifier.length || !url || ![url.scheme.lowercaseString isEqualToString:@"https"] ||
+        ![@[@"mp4", @"mov", @"m4v"] containsObject:ext] || [_downloadingIDs containsObject:identifier]) return;
+    [_downloadingIDs addObject:identifier];
+    [self updateEmptyState];
+    [_grid reloadData];
+    NSURLSessionDownloadTask *task = [[NSURLSession sharedSession] downloadTaskWithURL:url completionHandler:^(NSURL *location, NSURLResponse *response, NSError *error) {
+        NSError *moveError = nil;
+        NSURL *destination = nil;
+        if (!error && [response isKindOfClass:NSHTTPURLResponse.class] && ((NSHTTPURLResponse *)response).statusCode == 200 && location) {
+            destination = [self->_folder URLByAppendingPathComponent:[NSString stringWithFormat:@"%@.%@", identifier, ext]];
+            [[NSFileManager defaultManager] removeItemAtURL:destination error:nil];
+            [[NSFileManager defaultManager] moveItemAtURL:location toURL:destination error:&moveError];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self->_downloadingIDs removeObject:identifier];
+            if (!error && !moveError && destination) {
+                NSMutableDictionary *metadata = [[[NSUserDefaults standardUserDefaults] dictionaryForKey:@"taurus.wallpapers.metadata"] mutableCopy] ?: [NSMutableDictionary dictionary];
+                metadata[identifier] = @{@"title": item[@"title"] ?: @"Wallpaper", @"creator": item[@"creator"] ?: @"Creator", @"license": item[@"license"] ?: @""};
+                [[NSUserDefaults standardUserDefaults] setObject:metadata forKey:@"taurus.wallpapers.metadata"];
+                [self reloadLibrary];
+                UIAlertController *done = [UIAlertController alertControllerWithTitle:@"Wallpaper downloaded" message:[NSString stringWithFormat:@"%@ by %@", item[@"title"] ?: @"Wallpaper", item[@"creator"] ?: @"the creator"] preferredStyle:UIAlertControllerStyleAlert];
+                [done addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                [self presentViewController:done animated:YES completion:nil];
+            } else {
+                UIAlertController *failed = [UIAlertController alertControllerWithTitle:@"Download failed" message:error.localizedDescription ?: moveError.localizedDescription ?: @"The wallpaper could not be saved." preferredStyle:UIAlertControllerStyleAlert];
+                [failed addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+                [self presentViewController:failed animated:YES completion:nil];
+            }
+            [self updateEmptyState];
+            [self->_grid reloadData];
+        });
+    }];
+    [task resume];
 }
 - (void)importWallpaper {
     UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTType.movie, UTType.video] asCopy:YES];
@@ -237,11 +382,36 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     [self reloadLibrary];
 }
 - (NSInteger)collectionView:(UICollectionView *)collectionView numberOfItemsInSection:(NSInteger)section {
+    if (_filter.selectedSegmentIndex == 1 || _filter.selectedSegmentIndex == 2) return [self visibleCatalogItems].count;
     return [self visibleWallpapers].count;
 }
 - (__kindof UICollectionViewCell *)collectionView:(UICollectionView *)collectionView cellForItemAtIndexPath:(NSIndexPath *)indexPath {
     SGWallpaperCell *cell = [collectionView dequeueReusableCellWithReuseIdentifier:@"WallpaperCell" forIndexPath:indexPath];
+    if (_filter.selectedSegmentIndex == 1 || _filter.selectedSegmentIndex == 2) {
+        NSDictionary *item = [self visibleCatalogItems][indexPath.item];
+        NSString *identifier = item[@"id"] ?: @"";
+        cell.nameLabel.text = item[@"title"] ?: @"Untitled wallpaper";
+        cell.favoriteIcon.hidden = ![_favorites containsObject:identifier];
+        cell.artwork.image = nil;
+        cell.artwork.backgroundColor = [UIColor colorWithWhite:1 alpha:0.07];
+        [cell.thumbnailGenerator cancelAllCGImageGeneration];
+        NSURL *thumbURL = [NSURL URLWithString:item[@"thumbnail_url"] ?: @""];
+        cell.representedURL = thumbURL;
+        __weak SGWallpaperCell *weakCell = cell;
+        cell.imageTask = [[NSURLSession sharedSession] dataTaskWithURL:thumbURL completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+            UIImage *image = data.length ? [UIImage imageWithData:data] : nil;
+            if (!image) return;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                SGWallpaperCell *strongCell = weakCell;
+                if (strongCell && [strongCell.representedURL isEqual:thumbURL]) strongCell.artwork.image = image;
+            });
+        }];
+        [cell.imageTask resume];
+        return cell;
+    }
     NSURL *url = [self visibleWallpapers][indexPath.item];
+    [cell.imageTask cancel];
+    cell.imageTask = nil;
     [cell.thumbnailGenerator cancelAllCGImageGeneration];
     cell.representedURL = url;
     cell.nameLabel.text = [url.lastPathComponent stringByDeletingPathExtension];
@@ -266,13 +436,60 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     return cell;
 }
 - (void)collectionView:(UICollectionView *)collectionView didSelectItemAtIndexPath:(NSIndexPath *)indexPath {
-    NSURL *url = [self visibleWallpapers][indexPath.item];
+    NSURL *url = nil;
+    NSDictionary *item = nil;
+    if (_filter.selectedSegmentIndex == 1 || _filter.selectedSegmentIndex == 2) {
+        item = [self visibleCatalogItems][indexPath.item];
+        url = [NSURL URLWithString:item[@"video_url"] ?: @""];
+        NSString *message = [NSString stringWithFormat:@"Created by %@\nLicense: %@", item[@"creator"] ?: @"Unknown creator", item[@"license"] ?: @"Not listed"];
+        UIAlertController *actions = [UIAlertController alertControllerWithTitle:item[@"title"] ?: @"Wallpaper" message:message preferredStyle:UIAlertControllerStyleActionSheet];
+        [actions addAction:[UIAlertAction actionWithTitle:@"Preview" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            AVPlayerViewController *preview = [AVPlayerViewController new];
+            preview.player = [AVPlayer playerWithURL:url];
+            preview.player.muted = YES;
+            [self presentViewController:preview animated:YES completion:^{ [preview.player play]; }];
+        }]];
+        NSString *identifier = item[@"id"] ?: @"";
+        NSString *downloadTitle = [self->_downloadingIDs containsObject:identifier] ? @"Downloading…" : @"Download to Library";
+        UIAlertAction *download = [UIAlertAction actionWithTitle:downloadTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+            [self downloadCatalogItem:item];
+        }];
+        download.enabled = ![self->_downloadingIDs containsObject:identifier];
+        [actions addAction:download];
+        [actions addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) actions.popoverPresentationController.sourceView = collectionView;
+        [self presentViewController:actions animated:YES completion:nil];
+        return;
+    }
+    url = [self visibleWallpapers][indexPath.item];
     AVPlayerViewController *preview = [AVPlayerViewController new];
     preview.player = [AVPlayer playerWithURL:url];
     preview.player.muted = YES;
     [self presentViewController:preview animated:YES completion:^{ [preview.player play]; }];
 }
 - (UIContextMenuConfiguration *)collectionView:(UICollectionView *)collectionView contextMenuConfigurationForItemAtIndexPath:(NSIndexPath *)indexPath point:(CGPoint)point API_AVAILABLE(ios(13.0)) {
+    if (_filter.selectedSegmentIndex == 1 || _filter.selectedSegmentIndex == 2) {
+        NSDictionary *item = [self visibleCatalogItems][indexPath.item];
+        NSString *identifier = item[@"id"] ?: @"";
+        BOOL saved = [_favorites containsObject:identifier];
+        __weak typeof(self) weakSelf = self;
+        return [UIContextMenuConfiguration configurationWithIdentifier:identifier previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) {
+            UIAction *saveAction = [UIAction actionWithTitle:saved ? @"Remove from Saved" : @"Save Wallpaper" image:[UIImage systemImageNamed:saved ? @"heart.slash" : @"heart"] identifier:nil handler:^(__kindof UIAction *action) {
+                SGWallpapersViewController *strongSelf = weakSelf;
+                if (!strongSelf) return;
+                NSMutableSet *next = [strongSelf->_favorites mutableCopy];
+                if (saved) [next removeObject:identifier]; else [next addObject:identifier];
+                strongSelf->_favorites = next;
+                [[NSUserDefaults standardUserDefaults] setObject:next.allObjects forKey:SGWallpaperFavoritesKey];
+                [strongSelf updateEmptyState];
+                [strongSelf->_grid reloadData];
+            }];
+            UIAction *downloadAction = [UIAction actionWithTitle:@"Download to Library" image:[UIImage systemImageNamed:@"arrow.down.circle"] identifier:nil handler:^(__kindof UIAction *action) {
+                [weakSelf downloadCatalogItem:item];
+            }];
+            return [UIMenu menuWithTitle:@"" children:@[saveAction, downloadAction]];
+        }];
+    }
     NSURL *url = [self visibleWallpapers][indexPath.item];
     NSString *filename = url.lastPathComponent;
     BOOL favorite = [_favorites containsObject:filename];
