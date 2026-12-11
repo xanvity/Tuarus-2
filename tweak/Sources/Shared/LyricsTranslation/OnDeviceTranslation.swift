@@ -100,6 +100,37 @@ public final class SGOnDeviceTranslation: NSObject {
         }
     }
 
+    // Translate short Spotify/Taurus interface labels locally. A nil source lets Apple's
+    // Translation framework identify the language of each label; no network API or key is used.
+    @objc public static func translateInterfaceTexts(_ texts: [String], to languageTag: String,
+                                                      done: @escaping ([String]?, String?) -> Void) {
+        guard #available(iOS 26.0, *) else {
+            return finish(done, nil, "On-device app translation needs iOS 26 or later.")
+        }
+        guard !texts.isEmpty else { return finish(done, [], nil) }
+        let target = Locale.Language(identifier: languageTag)
+        Task {
+            do {
+                let session = TranslationSession(installedSource: nil, target: target)
+                let requests = texts.enumerated().map { index, text in
+                    TranslationSession.Request(sourceText: text, clientIdentifier: String(index))
+                }
+                let responses = try await session.translations(from: requests)
+                var output = texts
+                for response in responses {
+                    if let id = response.clientIdentifier, let index = Int(id), output.indices.contains(index) {
+                        output[index] = response.targetText
+                    }
+                }
+                log.notice("app interface: translated \\(texts.count) labels into \\(target.minimalIdentifier, privacy: .public) on device")
+                finish(done, output, nil)
+            } catch {
+                log.error("app interface translation failed: \\(String(describing: error), privacy: .public)")
+                finish(done, nil, "Apple's on-device translation could not translate these labels (\\(error.localizedDescription)).")
+            }
+        }
+    }
+
     // MARK: Apple Intelligence
 
     @available(iOS 26.0, *)
