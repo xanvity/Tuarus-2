@@ -868,16 +868,13 @@ static id sg_artworkObserver;
  // Choosing the highest ancestor promotes the floating pill above unrelated screens
  // (including the full player) because that ancestor can outlive the tab-bar page.
 static UIView *miniTouchRoot(UIView *host, CGRect target, CGRect *targetInRoot) {
-    UIView *root = host;
-    CGRect converted = target;
-    for (UIView *candidate = host.superview; candidate; candidate = candidate.superview) {
-        CGRect candidateRect = [host convertRect:target toView:candidate];
-        if (CGRectContainsRect(CGRectInset(candidate.bounds, -0.5, -0.5), candidateRect)) {
-            root = candidate;
-            converted = candidateRect;
-            break;
-        }
-    }
+    // The mini-player must live in the NowPlayingBar container, not in an
+    // intermediate tab-bar/layout view that can be detached during scrolling.
+    // This container is stable across the dock/undock transition and remains
+    // underneath the full player, so the pill cannot float over that screen.
+    UIView *root = sg_container.viewIfLoaded;
+    if (!root || !root.window || !SGIsInside(host, root)) root = host;
+    CGRect converted = [host convertRect:target toView:root];
     if (targetInRoot) *targetInRoot = converted;
     return root;
 }
