@@ -108,7 +108,6 @@ static NSURL *resumeFileFor(int i, const SGSingModelDescriptor *downloadModel) {
     NSURL *folder = [singFolder() URLByAppendingPathComponent:@(downloadModel->stagingFolder) isDirectory:YES];
     return [folder URLByAppendingPathComponent:[NSString stringWithFormat:@"%d.resume", i]];
 }
-static NSURL *resumeFile(int i) { return resumeFileFor(i, model()); }
 
 static int64_t sizeAt(NSURL *url) {
     NSNumber *size = [NSFileManager.defaultManager attributesOfItemAtPath:url.path error:nil][NSFileSize];
@@ -155,57 +154,6 @@ static void logFileError(NSString *operation, NSURL *url, NSError *error) {
           error.domain, (long)error.code, error.localizedDescription, error.userInfo,
           underlying.domain ?: @"<none>", (long)underlying.code,
           underlying.localizedDescription ?: @"<none>", underlying.userInfo ?: @{});
-}
-
-// URLSession can fail before didFinishDownloadingToURL supplies a temporary file.
-// Log the task's URLs and the path keys explicitly so -3000 can be diagnosed from device logs.
-static void logDownloadError(NSURLSessionTask *task, NSError *error) {
-    if (!error) return;
-    NSError *underlying = [error.userInfo[NSUnderlyingErrorKey] isKindOfClass:NSError.class]
-        ? error.userInfo[NSUnderlyingErrorKey] : nil;
-    NSError *nested = [underlying.userInfo[NSUnderlyingErrorKey] isKindOfClass:NSError.class]
-        ? underlying.userInfo[NSUnderlyingErrorKey] : nil;
-    id filePath = error.userInfo[NSFilePathErrorKey] ?: underlying.userInfo[NSFilePathErrorKey] ?: nested.userInfo[NSFilePathErrorKey] ?: @"<not provided>";
-    id failingURL = error.userInfo[NSURLErrorFailingURLErrorKey] ?: underlying.userInfo[NSURLErrorFailingURLErrorKey] ?: @"<not provided>";
-    id failingURLString = error.userInfo[NSURLErrorFailingURLStringErrorKey] ?: underlying.userInfo[NSURLErrorFailingURLStringErrorKey] ?: @"<not provided>";
-    NSInteger status = [task.response isKindOfClass:NSHTTPURLResponse.class]
-        ? ((NSHTTPURLResponse *)task.response).statusCode : 0;
-    SGLog(@"Sing model URLSession failure BEFORE retry: task=%@ description=%@ currentURL=%@ originalURL=%@ responseURL=%@ HTTP=%ld received=%lld expected=%lld error={domain=%@ code=%ld description=%@ failureReason=%@ recovery=%@ filePath=%@ failingURL=%@ failingURLString=%@ userInfo=%@} underlying={domain=%@ code=%ld description=%@ filePath=%@ userInfo=%@} nested={domain=%@ code=%ld description=%@ userInfo=%@}",
-          task, task.taskDescription ?: @"<none>",
-          task.currentRequest.URL.absoluteString ?: @"<none>",
-          task.originalRequest.URL.absoluteString ?: @"<none>",
-          task.response.URL.absoluteString ?: @"<none>", (long)status,
-          (long long)task.countOfBytesReceived, (long long)task.countOfBytesExpectedToReceive,
-          error.domain, (long)error.code, error.localizedDescription ?: @"<none>",
-          error.localizedFailureReason ?: @"<none>", error.localizedRecoverySuggestion ?: @"<none>",
-          filePath, failingURL, failingURLString, error.userInfo ?: @{},
-          underlying.domain ?: @"<none>", (long)underlying.code,
-          underlying.localizedDescription ?: @"<none>",
-          underlying.userInfo[NSFilePathErrorKey] ?: @"<not provided>", underlying.userInfo ?: @{},
-          nested.domain ?: @"<none>", (long)nested.code,
-          nested.localizedDescription ?: @"<none>", nested.userInfo ?: @{});
-}
-
-static NSString *downloadErrorSummary(NSURLSessionTask *task, NSError *error, int index) {
-    NSError *underlying = [error.userInfo[NSUnderlyingErrorKey] isKindOfClass:NSError.class]
-        ? error.userInfo[NSUnderlyingErrorKey] : nil;
-    NSError *nested = [underlying.userInfo[NSUnderlyingErrorKey] isKindOfClass:NSError.class]
-        ? underlying.userInfo[NSUnderlyingErrorKey] : nil;
-    id filePath = error.userInfo[NSFilePathErrorKey] ?: underlying.userInfo[NSFilePathErrorKey]
-        ?: nested.userInfo[NSFilePathErrorKey] ?: @"not supplied by iOS";
-    id failingURL = error.userInfo[NSURLErrorFailingURLErrorKey]
-        ?: underlying.userInfo[NSURLErrorFailingURLErrorKey] ?: @"not supplied by iOS";
-    id failingURLString = error.userInfo[NSURLErrorFailingURLStringErrorKey]
-        ?: underlying.userInfo[NSURLErrorFailingURLStringErrorKey] ?: @"not supplied by iOS";
-    NSInteger status = [task.response isKindOfClass:NSHTTPURLResponse.class]
-        ? ((NSHTTPURLResponse *)task.response).statusCode : 0;
-    return [NSString stringWithFormat:
-        @"File: %@\nError: %@ (%ld)\nReason: %@\niOS file path: %@\nFailing URL: %@\nFailing URL string: %@\nUnderlying error: %@ (%ld) %@\nHTTP status: %ld\nBytes received: %lld of %lld",
-        repoPathOf(index), error.domain ?: @"unknown", (long)error.code,
-        error.localizedDescription ?: @"unknown", filePath, failingURL, failingURLString,
-        underlying.domain ?: @"none", (long)underlying.code,
-        underlying.localizedDescription ?: @"none", (long)status,
-        (long long)task.countOfBytesReceived, (long long)task.countOfBytesExpectedToReceive];
 }
 
 static BOOL ensureDirectory(NSURL *url, NSError **error);
@@ -463,9 +411,7 @@ static void check(int i) {
                 if (sg_want) fail(@"A downloaded file didn't match Sing's voice model, so it wasn't kept.");
                 return;
             }
-            // Keep background URLSession file creation strictly serial. Starting all five
-            // model members together can make iOS fail to create its temporary download file
-            // (NSURLErrorCannotCreateFile) before any bytes arrive.
+            // Verify each streamed file before starting the next member of the model.
             startMissing();
             installIfComplete();
             post(NO);
