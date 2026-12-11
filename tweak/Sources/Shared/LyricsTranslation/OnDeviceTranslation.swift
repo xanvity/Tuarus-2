@@ -111,7 +111,8 @@ public final class SGOnDeviceTranslation: NSObject {
         let target = Locale.Language(identifier: languageTag)
         Task {
             do {
-                let session = TranslationSession(installedSource: nil, target: target)
+                let configuration = TranslationSession.Configuration(source: nil, target: target)
+                let session = TranslationSession(configuration: configuration)
                 let requests = texts.enumerated().map { index, text in
                     TranslationSession.Request(sourceText: text, clientIdentifier: String(index))
                 }
