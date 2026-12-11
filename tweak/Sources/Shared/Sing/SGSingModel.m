@@ -74,6 +74,7 @@ static void (^sg_sessionCompletion)(void);
 static NSTimeInterval sg_lastPost;
 
 static void startMissing(void);
+static void check(int i);
 
 #pragma mark - the files
 
