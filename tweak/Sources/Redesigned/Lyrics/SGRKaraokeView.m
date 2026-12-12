@@ -1226,6 +1226,7 @@ typedef struct {
     // away rather than by the view going: see scheduleLink.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scheduleLink) name:UIApplicationDidBecomeActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scheduleLink) name:UIApplicationWillResignActiveNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scheduleLink) name:NSProcessInfoThermalStateDidChangeNotification object:nil];
     return self;
 }
 
@@ -1411,8 +1412,11 @@ typedef struct {
 - (void)startLink {
     if (!self.window || _link) return;
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    NSProcessInfoThermalState thermal = NSProcessInfo.processInfo.thermalState;
+    if (thermal >= NSProcessInfoThermalStateSerious) return;
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
-    _link.preferredFrameRateRange = CAFrameRateRangeMake(80, 120, 120);
+    float targetFPS = (thermal == NSProcessInfoThermalStateFair || NSProcessInfo.processInfo.lowPowerModeEnabled) ? 30.0f : 60.0f;
+    _link.preferredFrameRateRange = CAFrameRateRangeMake(targetFPS, targetFPS, targetFPS);
     [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
 

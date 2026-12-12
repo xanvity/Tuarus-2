@@ -620,7 +620,9 @@ static NSString *const kSGSoundChimes = @"chimes";
     self.sleepRemainingSeconds = 0.0;
     [self persistState];
     if (self.engine.isRunning) {
-        [self.engine pause];
+        // Stop the render graph when Ambient is off; pause can leave the engine graph allocated
+        // and ready while no audio is being produced.
+        [self.engine stop];
     }
 }
 
