@@ -594,7 +594,8 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
 
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     for (NSNotificationName name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification,
-                                      NSProcessInfoPowerStateDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification]) {
+                                      NSProcessInfoPowerStateDidChangeNotification, NSProcessInfoThermalStateDidChangeNotification,
+                                      UIAccessibilityReduceMotionStatusDidChangeNotification]) {
         [center addObserver:self selector:@selector(updateMotionSoon) name:name object:nil];
     }
     [center addObserver:self selector:@selector(artworkChanged) name:SGRNowPlayingArtworkDidChangeNotification object:nil];
@@ -1320,7 +1321,9 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
     [self updateConcertStatusLabel];
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(updateMotion) object:nil];
     BOOL front = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
-    BOOL may = self.window && front && !NSProcessInfo.processInfo.lowPowerModeEnabled;
+    NSProcessInfoThermalState thermal = NSProcessInfo.processInfo.thermalState;
+    BOOL thermallyRestricted = thermal >= NSProcessInfoThermalStateSerious;
+    BOOL may = self.window && front && !NSProcessInfo.processInfo.lowPowerModeEnabled && !thermallyRestricted;
     NSTimeInterval wait = SGPlayerTransitionEnds() - CACurrentMediaTime();
     BOOL transitioning = SGRPlayerIsTransitioning();
     if (may && (wait > 0 || transitioning)) {
@@ -1360,7 +1363,9 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         // the idle/Reduce Motion throttles so its movement never intentionally slows.
         float displayMax = (float)MAX(60, UIScreen.mainScreen.maximumFramesPerSecond);
         if (laserShow) {
-            _link.preferredFrameRateRange = CAFrameRateRangeMake(60, displayMax, displayMax);
+            // Keep the full concert rate on a cool device; cap it when iOS reports thermal pressure.
+            float concertFPS = (NSProcessInfo.processInfo.thermalState == NSProcessInfoThermalStateFair) ? 30.0f : 60.0f;
+            _link.preferredFrameRateRange = CAFrameRateRangeMake(concertFPS, concertFPS, concertFPS);
         } else {
             float preferred = _idle ? 4 : (SGRReduceMotion() ? 15 : 60);
             _link.preferredFrameRateRange = CAFrameRateRangeMake(preferred, preferred, preferred);
