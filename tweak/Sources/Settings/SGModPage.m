@@ -2,7 +2,6 @@
 #import <QuartzCore/QuartzCore.h>
 #import "SGModPage.h"
 #import "SGPageStyle.h"
-#import "SGGlowSwitch.h"
 #import "Core/SGCore.h"
 
 NSString *const SGRestartNote = @"Changes apply after you restart Spotify.";
@@ -287,12 +286,6 @@ static void SGAnimateSwitchFeedback(UIControl *control) {
     settle.duration = 0.24;
     settle.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
     [control.layer addAnimation:settle forKey:@"taurus.settings.switchFeedback"];
-}
-
-static UIImage *SGModAccentTile(NSString *symbol, UIColor *accent) {
-    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
-    UIImage *glyph = [UIImage systemImageNamed:symbol withConfiguration:config];
-    return [glyph imageWithTintColor:accent renderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
 static UIView *valueAndChevron(NSString *text) {
@@ -684,15 +677,16 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
     }
     UITableViewCell *cell = SGDequeueCell(table, @"row");
     UIColor *titleColor = [row.color isEqual:SGRed()] ? row.color : nil;
-    SGFillCell(cell, row.title, row.subtitle, titleColor, nil);
+    SGFillCell(cell, row.title, row.key ? nil : row.subtitle, titleColor, nil);
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     if (row.image) {
         content.image = [row.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
         content.imageProperties.tintColor = row.color ?: UIColor.whiteColor;
         content.imageToTextPadding = 12;
     } else if (row.symbol) {
-        content.image = row.color ? SGModAccentTile(row.symbol, row.color) : SGTileImage(row.symbol);
-        content.imageProperties.tintColor = row.color ?: SGGreen();
+        UIImageSymbolConfiguration *symbol = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightRegular];
+        content.image = [UIImage systemImageNamed:row.symbol withConfiguration:symbol];
+        content.imageProperties.tintColor = row.color ?: UIColor.whiteColor;
         content.imageToTextPadding = 12;
     }
     cell.contentConfiguration = content;
@@ -707,18 +701,10 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
         if (locked) SGLockedFlagValue(row.key, &beats);
         BOOL showsLock = locked && (beats || !SGFlagOverride(row.key));
         BOOL on = row.flag ? (showsLock ? lockedRowOn(row) : flagRowOn(row)) : SGFlag(row.key, row.defaultOn);
-        UIControl *toggle;
-        if (row.glows) {
-            SGGlowSwitch *glow = [SGGlowSwitch new];
-            glow.on = on;
-            glow.accessibilityLabel = row.title;
-            toggle = glow;
-        } else {
-            UISwitch *plain = [UISwitch new];
-            plain.onTintColor = SGGreen();
-            plain.on = on;
-            toggle = plain;
-        }
+        UISwitch *plain = [UISwitch new];
+        plain.onTintColor = SGGreen();
+        plain.on = on;
+        UIControl *toggle = plain;
         toggle.enabled = !locked;
         // A disabled switch would swallow the tap; letting it through is what gets the row asked.
         toggle.userInteractionEnabled = !locked;
@@ -788,7 +774,7 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
     [self presentViewController:alert animated:YES completion:nil];
 }
 
-// A UISwitch or an SGGlowSwitch, both answering isOn.
+// Read the native switch state.
 - (void)toggled:(UIControl *)toggle {
     SGAnimateSwitchFeedback(toggle);
     BOOL on = [(UISwitch *)toggle isOn];
@@ -798,7 +784,7 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
     if (row.flag) SGSetFlagOverride(row.key, on ? @(!row.forceOff) : nil);
     else SGSetEnabled(row.key, on);
     if (row.changed) row.changed(on);
-    NSTimeInterval wait = [toggle isKindOfClass:SGGlowSwitch.class] ? 0.45 : 0;
+    NSTimeInterval wait = 0;
     void (^reload)(void) = ^{
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self.tableView reloadData]; });
     };
