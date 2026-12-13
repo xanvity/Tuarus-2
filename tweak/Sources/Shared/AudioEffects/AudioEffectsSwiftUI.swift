@@ -39,10 +39,9 @@ private struct DSPControl: Identifiable {
         case slider(key: String, unit: String, multiplier: Double)
         case choice(key: String, options: [String])
         case curve(key: String, limit: Double)
-        case page(detail: String, destination: DSPDestination)
+        case page(DSPDestination)
     }
-    // Stable identity is essential: slider updates refresh the parent view while dragging.
-    // A fresh UUID here recreated the Slider on every value change and interrupted the gesture.
+    // Stable identity keeps sliders alive while parent state refreshes during a drag.
     var id: String { title }
     let title: String
     let kind: Kind
@@ -59,9 +58,7 @@ private struct DSPEffect: Identifiable {
     let id: String
     let key: String?
     let title: String
-    let subtitle: String
     let symbol: String
-    let tint: Color
     let controls: [DSPControl]
 }
 
@@ -70,50 +67,50 @@ private func dspEffects() -> [DSPEffect] {
     let reverbPresets = SGDSPReverbPresetNames() ?? ["Ambience", "Small room", "Medium room", "Large room", "Chamber", "Plate", "Small hall", "Large hall", "Cathedral"]
     let crossfeedModes = SGDSPCrossfeedModeNames() ?? ["Jan Meier", "Chu Moy", "Default"]
     return [
-        DSPEffect(id: "output", key: nil, title: "Output control", subtitle: "Gain and limiter · always active", symbol: "speaker.wave.2.fill", tint: Color(red: 0.22, green: 0.60, blue: 1.0), controls: [
+        DSPEffect(id: "output", key: nil, title: "Output stage", symbol: "speaker.wave.2.fill", controls: [
             DSPControl(title: "Post gain", kind: .slider(key: DSPKey.postGain, unit: " dB", multiplier: 1)),
             DSPControl(title: "Limiter threshold", kind: .slider(key: DSPKey.limiterThreshold, unit: " dB", multiplier: 1)),
             DSPControl(title: "Limiter release", kind: .slider(key: DSPKey.limiterRelease, unit: " ms", multiplier: 1))
         ]),
-        DSPEffect(id: DSPKey.compander, key: DSPKey.compander, title: "Multiband compander", subtitle: "Shape the dynamics across seven frequency bands", symbol: "slider.vertical.3", tint: Color(red: 0.49, green: 0.36, blue: 1), controls: [
+        DSPEffect(id: DSPKey.compander, key: DSPKey.compander, title: "Multiband compander", symbol: "slider.vertical.3", controls: [
             DSPControl(title: "Band response", kind: .curve(key: DSPKey.companderGains, limit: 1)),
             DSPControl(title: "Release", kind: .slider(key: DSPKey.companderTime, unit: " s", multiplier: 1))
         ]),
-        DSPEffect(id: DSPKey.bass, key: DSPKey.bass, title: "Bass boost", subtitle: "Add weight and depth to the low end", symbol: "waveform", tint: Color(red: 0.96, green: 0.22, blue: 0.52), controls: [
-            DSPControl(title: "Maximum gain", kind: .slider(key: DSPKey.bassGain, unit: " dB", multiplier: 1))
+        DSPEffect(id: DSPKey.bass, key: DSPKey.bass, title: "Low-frequency gain", symbol: "waveform", controls: [
+            DSPControl(title: "Gain limit", kind: .slider(key: DSPKey.bassGain, unit: " dB", multiplier: 1))
         ]),
-        DSPEffect(id: DSPKey.equalizer, key: DSPKey.equalizer, title: "Equalizer", subtitle: "15-band tone shaping", symbol: "slider.horizontal.3", tint: Color(red: 0.13, green: 0.78, blue: 0.39), controls: [
+        DSPEffect(id: DSPKey.equalizer, key: DSPKey.equalizer, title: "Equalizer", symbol: "slider.horizontal.3", controls: [
             DSPControl(title: "Frequency response", kind: .curve(key: DSPKey.equalizerGains, limit: 12))
         ]),
-        DSPEffect(id: DSPKey.graphicEQ, key: DSPKey.graphicEQ, title: "Graphic EQ", subtitle: "Import and edit detailed AutoEq-style curves", symbol: "chart.xyaxis.line", tint: Color(red: 0.96, green: 0.62, blue: 0.08), controls: [
-            DSPControl(title: "Response curve", kind: .page(detail: "Edit custom frequency nodes", destination: .graphicEQ))
+        DSPEffect(id: DSPKey.graphicEQ, key: DSPKey.graphicEQ, title: "Graphic EQ", symbol: "chart.xyaxis.line", controls: [
+            DSPControl(title: "Response curve", kind: .page(.graphicEQ))
         ]),
-        DSPEffect(id: DSPKey.convolver, key: DSPKey.convolver, title: "Convolver", subtitle: "Apply recorded rooms and speaker responses", symbol: "waveform.path", tint: Color(red: 0.15, green: 0.46, blue: 0.99), controls: [
-            DSPControl(title: "Impulse response", kind: .page(detail: "Choose an impulse response file", destination: .impulseResponse)),
-            DSPControl(title: "Optimization", kind: .choice(key: DSPKey.convolverMode, options: convolverModes))
+        DSPEffect(id: DSPKey.convolver, key: DSPKey.convolver, title: "Convolver", symbol: "waveform.path", controls: [
+            DSPControl(title: "Impulse response", kind: .page(.impulseResponse)),
+            DSPControl(title: "Phase mode", kind: .choice(key: DSPKey.convolverMode, options: convolverModes))
         ]),
-        DSPEffect(id: DSPKey.ddc, key: DSPKey.ddc, title: "ViPER DDC", subtitle: "Apply headphone correction profiles", symbol: "headphones", tint: Color(red: 0.08, green: 0.72, blue: 0.65), controls: [
-            DSPControl(title: "Correction file", kind: .page(detail: "Choose a DDC profile", destination: .ddc))
+        DSPEffect(id: DSPKey.ddc, key: DSPKey.ddc, title: "ViPER DDC", symbol: "headphones", controls: [
+            DSPControl(title: "Correction file", kind: .page(.ddc))
         ]),
-        DSPEffect(id: DSPKey.liveprog, key: DSPKey.liveprog, title: "Liveprog", subtitle: "Run custom EEL audio scripts", symbol: "chevron.left.forwardslash.chevron.right", tint: Color(red: 0.68, green: 0.34, blue: 0.95), controls: [
-            DSPControl(title: "Audio script", kind: .page(detail: "Choose a Liveprog script", destination: .liveprog))
+        DSPEffect(id: DSPKey.liveprog, key: DSPKey.liveprog, title: "Liveprog", symbol: "chevron.left.forwardslash.chevron.right", controls: [
+            DSPControl(title: "Audio script", kind: .page(.liveprog))
         ]),
-        DSPEffect(id: DSPKey.reverb, key: DSPKey.reverb, title: "Reverb", subtitle: "Place the sound in a simulated space", symbol: "building.2", tint: Color(red: 0.30, green: 0.46, blue: 0.98), controls: [
+        DSPEffect(id: DSPKey.reverb, key: DSPKey.reverb, title: "Reverb", symbol: "building.2", controls: [
             DSPControl(title: "Room", kind: .choice(key: DSPKey.reverbPreset, options: reverbPresets)),
-            DSPControl(title: "Wet amount", kind: .slider(key: DSPKey.reverbAmount, unit: "%", multiplier: 1))
+            DSPControl(title: "Wet mix", kind: .slider(key: DSPKey.reverbAmount, unit: "%", multiplier: 1))
         ]),
-        DSPEffect(id: DSPKey.stereo, key: DSPKey.stereo, title: "Stereo widening", subtitle: "Adjust the width of the stereo image", symbol: "arrow.left.and.right", tint: Color(red: 0.02, green: 0.72, blue: 0.83), controls: [
+        DSPEffect(id: DSPKey.stereo, key: DSPKey.stereo, title: "Stereo width", symbol: "arrow.left.and.right", controls: [
             DSPControl(title: "Width", kind: .slider(key: DSPKey.stereoLevel, unit: "%", multiplier: 2))
         ]),
-        DSPEffect(id: DSPKey.eightD, key: DSPKey.eightD, title: "8D audio", subtitle: "Move the stereo image around your head", symbol: "arrow.triangle.2.circlepath", tint: Color(red: 0.94, green: 0.28, blue: 0.61), controls: [
-            DSPControl(title: "Rotation speed", kind: .slider(key: DSPKey.eightDSpeed, unit: " Hz", multiplier: 1)),
-            DSPControl(title: "Spatial depth", kind: .slider(key: DSPKey.eightDDepth, unit: "%", multiplier: 100)),
+        DSPEffect(id: DSPKey.eightD, key: DSPKey.eightD, title: "8D audio", symbol: "arrow.triangle.2.circlepath", controls: [
+            DSPControl(title: "Rotation rate", kind: .slider(key: DSPKey.eightDSpeed, unit: " Hz", multiplier: 1)),
+            DSPControl(title: "Depth", kind: .slider(key: DSPKey.eightDDepth, unit: "%", multiplier: 100)),
             DSPControl(title: "Motion pattern", kind: .choice(key: DSPKey.eightDPattern, options: ["Circular orbit", "Pendulum sweep", "Wide stage"]))
         ]),
-        DSPEffect(id: DSPKey.crossfeed, key: DSPKey.crossfeed, title: "Crossfeed", subtitle: "A more natural headphone stereo image", symbol: "ear", tint: Color(red: 0.39, green: 0.40, blue: 0.94), controls: [
+        DSPEffect(id: DSPKey.crossfeed, key: DSPKey.crossfeed, title: "Crossfeed", symbol: "ear", controls: [
             DSPControl(title: "Preset", kind: .choice(key: DSPKey.crossfeedMode, options: crossfeedModes))
         ]),
-        DSPEffect(id: DSPKey.tube, key: DSPKey.tube, title: "Analog modelling", subtitle: "Add tube amplifier warmth", symbol: "flame", tint: Color(red: 0.97, green: 0.43, blue: 0.08), controls: [
+        DSPEffect(id: DSPKey.tube, key: DSPKey.tube, title: "Tube saturation", symbol: "flame", controls: [
             DSPControl(title: "Drive", kind: .slider(key: DSPKey.tubeDrive, unit: " dB", multiplier: 1))
         ])
     ]
@@ -136,55 +133,49 @@ private struct AudioEffectsRootView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header
+            VStack(alignment: .leading, spacing: 0) {
                 masterCard
-                HStack {
-                    Text("SOUND PROCESSING")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .tracking(1.5)
-                        .foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Effects")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.primary)
                     Spacer()
-                    Text("\(effects.filter { $0.key != nil && SGDSPSwitch($0.key!) }.count) ACTIVE")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .tracking(1)
-                        .foregroundStyle(Color(uiColor: SGAccentMark()))
+                    Text("\(effects.filter { $0.key != nil && SGDSPSwitch($0.key!) }.count) active")
+                        .font(.system(size: 13, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
+                .padding(.top, 22)
+                .padding(.bottom, 8)
                 ForEach(effects) { effect in
-                    EffectCard(
-                        effect: effect,
-                        enabled: effect.key.map { SGDSPSwitch($0) } ?? true,
-                        expanded: Binding(
-                            get: { expanded.contains(effect.id) },
-                            set: { value in
+                    VStack(spacing: 0) {
+                        EffectCard(
+                            effect: effect,
+                            enabled: effect.key.map { SGDSPSwitch($0) } ?? true,
+                            expanded: Binding(
+                                get: { expanded.contains(effect.id) },
+                                set: { value in
+                                    if value { expanded.insert(effect.id) } else { expanded.remove(effect.id) }
+                                }
+                            ),
+                            reduceMotion: reduceMotion,
+                            onToggle: { value in
+                                guard let key = effect.key else { return }
+                                SGDSPSetSwitch(key, value)
                                 if value { expanded.insert(effect.id) } else { expanded.remove(effect.id) }
-                            }
-                        ),
-                        reduceMotion: reduceMotion,
-                        onToggle: { value in
-                            guard let key = effect.key else { return }
-                            SGDSPSetSwitch(key, value)
-                            if value { expanded.insert(effect.id) } else { expanded.remove(effect.id) }
-                            refresh()
-                        },
-                        onOpenPage: { destination in open(destination) },
-                        onChanged: refresh
-                    )
+                                refresh()
+                            },
+                            onOpenPage: { destination in open(destination) },
+                            onChanged: refresh
+                        )
+                        if effect.id != effects.last?.id {
+                            Divider().overlay(Color.primary.opacity(0.12)).padding(.leading, 28)
+                        }
+                    }
                 }
-                Button {
-                    showResetConfirmation = true
-                } label: {
-                    Label("Reset all effects", systemImage: "arrow.counterclockwise")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color(uiColor: SGRed()))
-                        .frame(maxWidth: .infinity, minHeight: 54)
-                        .background(Color(uiColor: SGCardBackground()), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
                 credits
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 18)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
             .padding(.bottom, 34)
         }
         .background(Color(uiColor: SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()).ignoresSafeArea())
@@ -220,40 +211,26 @@ private struct AudioEffectsRootView: View {
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("AUDIO")
-                .font(.system(size: 11, weight: .semibold))
-                .tracking(0.6)
-                .foregroundStyle(.secondary)
-            Text("Audio Effects")
-                .font(.system(size: 28, weight: .semibold))
-                .foregroundStyle(.primary)
-            Text("Adjust playback processing in real time.")
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, 2)
-    }
-
     private var masterCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: "waveform")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Color(uiColor: SGGreen()))
-                    .frame(width: 28, height: 28)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Color(uiColor: SGAccentMark()))
+                    .frame(width: 24)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Audio processing")
-                        .font(.system(size: 16, weight: .bold))
-                    Text(status)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                    Text("DSP engine")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    if status != "Ready" {
+                        Text(status)
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
                 }
-                Spacer()
-                Toggle("Audio processing", isOn: Binding(
+                Spacer(minLength: 8)
+                Toggle("DSP engine", isOn: Binding(
                     get: { masterOn },
                     set: { value in
                         masterOn = value
@@ -262,27 +239,31 @@ private struct AudioEffectsRootView: View {
                     }
                 ))
                 .labelsHidden()
-                .tint(Color(uiColor: SGGreen()))
+                .tint(Color(uiColor: SGAccentMark()))
             }
-            HStack(spacing: 6) {
-                Circle().fill(masterOn ? Color.green : Color.gray).frame(width: 6, height: 6)
-                Text(masterOn ? "ENGINE ENABLED" : "ENGINE BYPASSED")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .tracking(1.1)
-                    .foregroundStyle(.secondary)
-                Spacer()
+            .padding(.vertical, 14)
+            HStack {
                 Button {
                     present(SGDSPPresetsPage())
                 } label: {
                     Label("Presets", systemImage: "slider.horizontal.3")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Color(uiColor: SGAccentMark()))
                 }
                 .buttonStyle(.plain)
+                Spacer()
+                Button {
+                    showResetConfirmation = true
+                } label: {
+                    Text("Reset effects")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color(uiColor: SGRed()))
+                }
+                .buttonStyle(.plain)
             }
+            .padding(.bottom, 14)
+            Divider().overlay(Color.primary.opacity(0.16))
         }
-        .padding(16)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(uiColor: SGCardBackground())))
     }
 
     private var credits: some View {
@@ -329,7 +310,6 @@ private struct LegacyDSPController: UIViewControllerRepresentable {
 }
 
 private struct EffectCard: View {
-    @Environment(\.accessibilityReduceMotion) private var environmentReduceMotion
     let effect: DSPEffect
     let enabled: Bool
     @Binding var expanded: Bool
@@ -340,76 +320,70 @@ private struct EffectCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Image(systemName: effect.symbol)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(effect.tint)
-                    .frame(width: 25, height: 25)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(effect.title)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.primary)
-                    Text(effect.subtitle)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 4)
-                if let _ = effect.key {
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22)
+                Text(effect.title)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if effect.key != nil {
                     Toggle(effect.title, isOn: Binding(get: { enabled }, set: onToggle))
                         .labelsHidden()
-                        .tint(effect.tint)
-                        .scaleEffect(0.88)
+                        .tint(Color(uiColor: SGAccentMark()))
                 } else {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(effect.tint)
+                    Text("Always on")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(.secondary)
                 }
                 Button {
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82)) {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
                         expanded.toggle()
                     }
                 } label: {
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(expanded ? 180 : 0))
-                        .frame(width: 26, height: 36)
+                        .frame(width: 28, height: 36)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(expanded ? "Collapse \(effect.title)" : "Expand \(effect.title)")
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
+            .padding(.vertical, 13)
 
             if expanded {
-                Rectangle().fill(effect.tint.opacity(0.22)).frame(height: 1).padding(.horizontal, 14)
+                Divider().overlay(Color.primary.opacity(0.10))
                 VStack(spacing: 0) {
                     ForEach(effect.controls) { control in
-                        DSPControlView(control: control, tint: effect.tint, onOpenPage: onOpenPage, onChanged: onChanged)
+                        DSPControlView(control: control, tint: Color(uiColor: SGAccentMark()), onOpenPage: onOpenPage, onChanged: onChanged)
                         if control.id != effect.controls.last?.id {
-                            Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1).padding(.leading, 14)
+                            Divider().overlay(Color.primary.opacity(0.08)).padding(.leading, 12)
                         }
                     }
                     if let key = effect.key,
                        [DSPKey.graphicEQ, DSPKey.convolver, DSPKey.ddc, DSPKey.liveprog].contains(key),
                        let error = SGDSPError(key), !error.isEmpty {
                         HStack(alignment: .top, spacing: 7) {
-                            Image(systemName: "exclamationmark.triangle.fill")
+                            Image(systemName: "exclamationmark.triangle")
                             Text("Not applied · \(error)")
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(Color(uiColor: SGRed()))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 9)
+                        .padding(.vertical, 10)
                     }
                 }
-                .padding(.horizontal, 13)
-                .padding(.vertical, 8)
-                .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
+                .padding(.leading, 32)
+                .padding(.bottom, 10)
+                .transition(reduceMotion ? .identity : .opacity)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(uiColor: SGCardBackground())))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -462,12 +436,14 @@ private struct DSPControlView: View {
                     .frame(height: 124)
             }
             .padding(.vertical, 10)
-        case let .page(detail, destination):
+        case let .page(destination):
             Button { onOpenPage(destination) } label: {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(control.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.primary)
-                        Text(pageDetail(destination, fallback: detail)).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(control.title).font(.system(size: 13, weight: .medium)).foregroundStyle(.primary)
+                        if let detail = pageDetail(destination) {
+                            Text(detail).font(.system(size: 12, weight: .regular)).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
                     Spacer()
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(tint)
@@ -487,18 +463,18 @@ private struct DSPControlView: View {
 }
 
 
-private func pageDetail(_ destination: DSPDestination, fallback: String) -> String {
+private func pageDetail(_ destination: DSPDestination) -> String? {
     switch destination {
     case .graphicEQ:
         let source = SGDSPString("spotifyglass.dsp.geq.nodes") ?? ""
         let count = source.components(separatedBy: ";").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
-        return count > 1 ? "\(count) response points" : fallback
+        return count > 1 ? "\(count) points" : nil
     case .impulseResponse:
-        return SGDSPChosenFile(SGDSPFileKind(rawValue: 0)!) ?? fallback
+        return SGDSPChosenFile(SGDSPFileKind(rawValue: 0)!)
     case .ddc:
-        return SGDSPChosenFile(SGDSPFileKind(rawValue: 1)!) ?? fallback
+        return SGDSPChosenFile(SGDSPFileKind(rawValue: 1)!)
     case .liveprog:
-        return SGDSPChosenFile(SGDSPFileKind(rawValue: 2)!) ?? fallback
+        return SGDSPChosenFile(SGDSPFileKind(rawValue: 2)!)
     }
 }
 
