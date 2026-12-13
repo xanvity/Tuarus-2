@@ -39,7 +39,7 @@ private struct DSPControl: Identifiable {
         case slider(key: String, unit: String, multiplier: Double)
         case choice(key: String, options: [String])
         case curve(key: String, limit: Double)
-        case page(detail: String, destination: DSPDestination)
+        case page(DSPDestination)
     }
     let id = UUID()
     let title: String
@@ -82,17 +82,17 @@ private func dspEffects() -> [DSPEffect] {
             DSPControl(title: "Frequency response", kind: .curve(key: DSPKey.equalizerGains, limit: 12))
         ]),
         DSPEffect(id: DSPKey.graphicEQ, key: DSPKey.graphicEQ, title: "Graphic EQ", symbol: "chart.xyaxis.line", controls: [
-            DSPControl(title: "Response curve", kind: .page(detail: "Edit custom frequency nodes", destination: .graphicEQ))
+            DSPControl(title: "Response curve", kind: .page(.graphicEQ))
         ]),
         DSPEffect(id: DSPKey.convolver, key: DSPKey.convolver, title: "Convolver", symbol: "waveform.path", controls: [
-            DSPControl(title: "Impulse response", kind: .page(detail: "Choose an impulse response file", destination: .impulseResponse)),
+            DSPControl(title: "Impulse response", kind: .page(.impulseResponse)),
             DSPControl(title: "Optimization", kind: .choice(key: DSPKey.convolverMode, options: convolverModes))
         ]),
         DSPEffect(id: DSPKey.ddc, key: DSPKey.ddc, title: "ViPER DDC", symbol: "headphones", controls: [
-            DSPControl(title: "Correction file", kind: .page(detail: "Choose a DDC profile", destination: .ddc))
+            DSPControl(title: "Correction file", kind: .page(.ddc))
         ]),
         DSPEffect(id: DSPKey.liveprog, key: DSPKey.liveprog, title: "Liveprog", symbol: "chevron.left.forwardslash.chevron.right", controls: [
-            DSPControl(title: "Audio script", kind: .page(detail: "Choose a Liveprog script", destination: .liveprog))
+            DSPControl(title: "Audio script", kind: .page(.liveprog))
         ]),
         DSPEffect(id: DSPKey.reverb, key: DSPKey.reverb, title: "Reverb", symbol: "building.2", controls: [
             DSPControl(title: "Room", kind: .choice(key: DSPKey.reverbPreset, options: reverbPresets)),
@@ -435,7 +435,7 @@ private struct DSPControlView: View {
                     .frame(height: 124)
             }
             .padding(.vertical, 10)
-        case let .page(_, destination):
+        case let .page(destination):
             Button { onOpenPage(destination) } label: {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
