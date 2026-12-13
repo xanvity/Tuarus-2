@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 import Combine
-import QuartzCore
 
 private enum DSPKey {
     static let master = "spotifyglass.dsp"
@@ -58,9 +57,7 @@ private struct DSPEffect: Identifiable {
     let id: String
     let key: String?
     let title: String
-    let subtitle: String
     let symbol: String
-    let tint: Color
     let controls: [DSPControl]
 }
 
@@ -69,50 +66,50 @@ private func dspEffects() -> [DSPEffect] {
     let reverbPresets = SGDSPReverbPresetNames() ?? ["Ambience", "Small room", "Medium room", "Large room", "Chamber", "Plate", "Small hall", "Large hall", "Cathedral"]
     let crossfeedModes = SGDSPCrossfeedModeNames() ?? ["Jan Meier", "Chu Moy", "Default"]
     return [
-        DSPEffect(id: "output", key: nil, title: "Output control", subtitle: "Gain and limiter · always active", symbol: "speaker.wave.2.fill", tint: Color(red: 0.22, green: 0.60, blue: 1.0), controls: [
+        DSPEffect(id: "output", key: nil, title: "Output control", symbol: "speaker.wave.2.fill", controls: [
             DSPControl(title: "Post gain", kind: .slider(key: DSPKey.postGain, unit: " dB", multiplier: 1)),
             DSPControl(title: "Limiter threshold", kind: .slider(key: DSPKey.limiterThreshold, unit: " dB", multiplier: 1)),
             DSPControl(title: "Limiter release", kind: .slider(key: DSPKey.limiterRelease, unit: " ms", multiplier: 1))
         ]),
-        DSPEffect(id: DSPKey.compander, key: DSPKey.compander, title: "Multiband compander", subtitle: "Shape the dynamics across seven frequency bands", symbol: "slider.vertical.3", tint: Color(red: 0.49, green: 0.36, blue: 1), controls: [
+        DSPEffect(id: DSPKey.compander, key: DSPKey.compander, title: "Multiband compander", symbol: "slider.vertical.3", controls: [
             DSPControl(title: "Band response", kind: .curve(key: DSPKey.companderGains, limit: 1)),
             DSPControl(title: "Release", kind: .slider(key: DSPKey.companderTime, unit: " s", multiplier: 1))
         ]),
-        DSPEffect(id: DSPKey.bass, key: DSPKey.bass, title: "Bass boost", subtitle: "Add weight and depth to the low end", symbol: "waveform", tint: Color(red: 0.96, green: 0.22, blue: 0.52), controls: [
+        DSPEffect(id: DSPKey.bass, key: DSPKey.bass, title: "Bass boost", symbol: "waveform", controls: [
             DSPControl(title: "Maximum gain", kind: .slider(key: DSPKey.bassGain, unit: " dB", multiplier: 1))
         ]),
-        DSPEffect(id: DSPKey.equalizer, key: DSPKey.equalizer, title: "Equalizer", subtitle: "15-band tone shaping", symbol: "slider.horizontal.3", tint: Color(red: 0.13, green: 0.78, blue: 0.39), controls: [
+        DSPEffect(id: DSPKey.equalizer, key: DSPKey.equalizer, title: "Equalizer", symbol: "slider.horizontal.3", controls: [
             DSPControl(title: "Frequency response", kind: .curve(key: DSPKey.equalizerGains, limit: 12))
         ]),
-        DSPEffect(id: DSPKey.graphicEQ, key: DSPKey.graphicEQ, title: "Graphic EQ", subtitle: "Import and edit detailed AutoEq-style curves", symbol: "chart.xyaxis.line", tint: Color(red: 0.96, green: 0.62, blue: 0.08), controls: [
+        DSPEffect(id: DSPKey.graphicEQ, key: DSPKey.graphicEQ, title: "Graphic EQ", symbol: "chart.xyaxis.line", controls: [
             DSPControl(title: "Response curve", kind: .page(detail: "Edit custom frequency nodes", destination: .graphicEQ))
         ]),
-        DSPEffect(id: DSPKey.convolver, key: DSPKey.convolver, title: "Convolver", subtitle: "Apply recorded rooms and speaker responses", symbol: "waveform.path", tint: Color(red: 0.15, green: 0.46, blue: 0.99), controls: [
+        DSPEffect(id: DSPKey.convolver, key: DSPKey.convolver, title: "Convolver", symbol: "waveform.path", controls: [
             DSPControl(title: "Impulse response", kind: .page(detail: "Choose an impulse response file", destination: .impulseResponse)),
             DSPControl(title: "Optimization", kind: .choice(key: DSPKey.convolverMode, options: convolverModes))
         ]),
-        DSPEffect(id: DSPKey.ddc, key: DSPKey.ddc, title: "ViPER DDC", subtitle: "Apply headphone correction profiles", symbol: "headphones", tint: Color(red: 0.08, green: 0.72, blue: 0.65), controls: [
+        DSPEffect(id: DSPKey.ddc, key: DSPKey.ddc, title: "ViPER DDC", symbol: "headphones", controls: [
             DSPControl(title: "Correction file", kind: .page(detail: "Choose a DDC profile", destination: .ddc))
         ]),
-        DSPEffect(id: DSPKey.liveprog, key: DSPKey.liveprog, title: "Liveprog", subtitle: "Run custom EEL audio scripts", symbol: "chevron.left.forwardslash.chevron.right", tint: Color(red: 0.68, green: 0.34, blue: 0.95), controls: [
+        DSPEffect(id: DSPKey.liveprog, key: DSPKey.liveprog, title: "Liveprog", symbol: "chevron.left.forwardslash.chevron.right", controls: [
             DSPControl(title: "Audio script", kind: .page(detail: "Choose a Liveprog script", destination: .liveprog))
         ]),
-        DSPEffect(id: DSPKey.reverb, key: DSPKey.reverb, title: "Reverb", subtitle: "Place the sound in a simulated space", symbol: "building.2", tint: Color(red: 0.30, green: 0.46, blue: 0.98), controls: [
+        DSPEffect(id: DSPKey.reverb, key: DSPKey.reverb, title: "Reverb", symbol: "building.2", controls: [
             DSPControl(title: "Room", kind: .choice(key: DSPKey.reverbPreset, options: reverbPresets)),
             DSPControl(title: "Wet amount", kind: .slider(key: DSPKey.reverbAmount, unit: "%", multiplier: 1))
         ]),
-        DSPEffect(id: DSPKey.stereo, key: DSPKey.stereo, title: "Stereo widening", subtitle: "Adjust the width of the stereo image", symbol: "arrow.left.and.right", tint: Color(red: 0.02, green: 0.72, blue: 0.83), controls: [
+        DSPEffect(id: DSPKey.stereo, key: DSPKey.stereo, title: "Stereo widening", symbol: "arrow.left.and.right", controls: [
             DSPControl(title: "Width", kind: .slider(key: DSPKey.stereoLevel, unit: "%", multiplier: 2))
         ]),
-        DSPEffect(id: DSPKey.eightD, key: DSPKey.eightD, title: "8D audio", subtitle: "Move the stereo image around your head", symbol: "arrow.triangle.2.circlepath", tint: Color(red: 0.94, green: 0.28, blue: 0.61), controls: [
+        DSPEffect(id: DSPKey.eightD, key: DSPKey.eightD, title: "8D audio", symbol: "arrow.triangle.2.circlepath", controls: [
             DSPControl(title: "Rotation speed", kind: .slider(key: DSPKey.eightDSpeed, unit: " Hz", multiplier: 1)),
             DSPControl(title: "Spatial depth", kind: .slider(key: DSPKey.eightDDepth, unit: "%", multiplier: 100)),
             DSPControl(title: "Motion pattern", kind: .choice(key: DSPKey.eightDPattern, options: ["Circular orbit", "Pendulum sweep", "Wide stage"]))
         ]),
-        DSPEffect(id: DSPKey.crossfeed, key: DSPKey.crossfeed, title: "Crossfeed", subtitle: "A more natural headphone stereo image", symbol: "ear", tint: Color(red: 0.39, green: 0.40, blue: 0.94), controls: [
+        DSPEffect(id: DSPKey.crossfeed, key: DSPKey.crossfeed, title: "Crossfeed", symbol: "ear", controls: [
             DSPControl(title: "Preset", kind: .choice(key: DSPKey.crossfeedMode, options: crossfeedModes))
         ]),
-        DSPEffect(id: DSPKey.tube, key: DSPKey.tube, title: "Analog modelling", subtitle: "Add tube amplifier warmth", symbol: "flame", tint: Color(red: 0.97, green: 0.43, blue: 0.08), controls: [
+        DSPEffect(id: DSPKey.tube, key: DSPKey.tube, title: "Analog modelling", symbol: "flame", controls: [
             DSPControl(title: "Drive", kind: .slider(key: DSPKey.tubeDrive, unit: " dB", multiplier: 1))
         ])
     ]
@@ -533,85 +530,6 @@ private struct GainCurveEditor: View {
 
     private func load() {
         gains = (SGDSPGains(key) ?? []).map(\.doubleValue)
-    }
-}
-
-private struct CoreAnimationCardSurface: UIViewRepresentable {
-    let tint: Color
-    let active: Bool
-    let reduceMotion: Bool
-
-    func makeUIView(context: Context) -> CardSurfaceView {
-        let view = CardSurfaceView()
-        view.isUserInteractionEnabled = false
-        view.update(tint: UIColor(tint), active: active, reduceMotion: reduceMotion)
-        return view
-    }
-
-    func updateUIView(_ view: CardSurfaceView, context: Context) {
-        view.update(tint: UIColor(tint), active: active, reduceMotion: reduceMotion)
-    }
-}
-
-private final class CardSurfaceView: UIView {
-    private let edge = CAGradientLayer()
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isOpaque = false
-        backgroundColor = SGCardBackground()
-        layer.cornerRadius = 19
-        layer.cornerCurve = .continuous
-        layer.borderWidth = 1
-        layer.borderColor = UIColor.white.withAlphaComponent(0.10).cgColor
-        layer.shadowRadius = 16
-        layer.shadowOffset = CGSize(width: 0, height: 5)
-        edge.startPoint = CGPoint(x: 0, y: 0)
-        edge.endPoint = CGPoint(x: 1, y: 1)
-        edge.locations = [0, 0.5, 1]
-        edge.cornerRadius = 19
-        layer.addSublayer(edge)
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        edge.frame = bounds
-        edge.cornerRadius = layer.cornerRadius
-    }
-
-    func update(tint: UIColor, active: Bool, reduceMotion: Bool) {
-        backgroundColor = SGCardBackground()
-        let alpha: CGFloat = active ? 0.32 : 0.12
-        edge.colors = [
-            tint.withAlphaComponent(alpha).cgColor,
-            UIColor.clear.cgColor,
-            tint.withAlphaComponent(alpha * 0.7).cgColor
-        ]
-        layer.borderColor = tint.withAlphaComponent(active ? 0.52 : 0.18).cgColor
-        layer.shadowColor = tint.cgColor
-        layer.shadowOpacity = active ? 0.20 : 0.04
-        if reduceMotion || !active {
-            layer.removeAnimation(forKey: "taurus.edge.pulse")
-            edge.removeAnimation(forKey: "taurus.edge.shift")
-            return
-        }
-        if layer.animation(forKey: "taurus.edge.pulse") == nil {
-            let pulse = CABasicAnimation(keyPath: "shadowOpacity")
-            pulse.fromValue = 0.10
-            pulse.toValue = 0.30
-            pulse.duration = 2.8
-            pulse.autoreverses = true
-            pulse.repeatCount = .infinity
-            layer.add(pulse, forKey: "taurus.edge.pulse")
-            let shift = CABasicAnimation(keyPath: "opacity")
-            shift.fromValue = 0.55
-            shift.toValue = 1
-            shift.duration = 3.2
-            shift.autoreverses = true
-            shift.repeatCount = .infinity
-            edge.add(shift, forKey: "taurus.edge.shift")
-        }
     }
 }
 
