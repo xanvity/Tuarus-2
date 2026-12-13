@@ -16,7 +16,7 @@ UIFont *SGSubtitleFont(void);
 void SGAdoptFonts(UIView *list, UIView *exclude);
 
 UIImageView *SGSymbolView(NSString *name, CGFloat size, UIImageSymbolWeight weight, CGFloat box);
-// A symbol on a rounded grey square, the leading icon of a row that opens a page.
+// A native SF Symbol for a list row that opens a page.
 UIImage *SGTileImage(NSString *symbol);
 // The Discord mark as a template image, for a row's leading slot (Settings/SGDiscordIcon.m).
 UIImage *SGDiscordIcon(void);
