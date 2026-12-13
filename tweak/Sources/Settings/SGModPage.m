@@ -2,7 +2,6 @@
 #import <QuartzCore/QuartzCore.h>
 #import "SGModPage.h"
 #import "SGPageStyle.h"
-#import "SGGlowSwitch.h"
 #import "Core/SGCore.h"
 
 NSString *const SGRestartNote = @"Changes apply after you restart Spotify.";
@@ -668,7 +667,7 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
     }
     UITableViewCell *cell = SGDequeueCell(table, @"row");
     UIColor *titleColor = [row.color isEqual:SGRed()] ? row.color : nil;
-    SGFillCell(cell, row.title, row.subtitle, titleColor, nil);
+    SGFillCell(cell, row.title, row.key ? nil : row.subtitle, titleColor, nil);
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     if (row.image) {
         content.image = [row.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
