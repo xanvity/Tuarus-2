@@ -113,7 +113,6 @@ workflows:
               build-ios-device/ggml/src/ggml-blas/Release-iphoneos/libggml-blas.a
               build-ios-device/tools/mtmd/Release-iphoneos/libmtmd.a
               build-ios-device/vendor/hash/Release-iphoneos/libvendor-hash.a
-            build-ios-device/vendor/wuffs/Release-iphoneos/libvendor-wuffs.a
               build-ios-device/vendor/wuffs/Release-iphoneos/libvendor-wuffs.a
             )
             existing=()
@@ -180,6 +179,19 @@ workflows:
         script: |
           set -euo pipefail
           cd vendor/llama.cpp
+          # mtmd-helper calls Wuffs image-decoder symbols. The upstream
+          # Apple packager omits libvendor-wuffs.a from its combined framework.
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path("build-xcframework.sh")
+          source = script.read_text()
+          needle = '        "${base_dir}/${build_dir}/vendor/hash/${release_dir}/libvendor-hash.a"\n'
+          addition = needle + '        "${base_dir}/${build_dir}/vendor/wuffs/${release_dir}/libvendor-wuffs.a"\n'
+          if "libvendor-wuffs.a" not in source:
+              if needle not in source:
+                  raise SystemExit("Could not locate llama.cpp static-library list; refusing an incomplete build")
+              script.write_text(source.replace(needle, addition, 1))
+          PY
           chmod +x build-xcframework.sh
           ./build-xcframework.sh ios-device
           test -d build-apple/llama.xcframework
@@ -194,6 +206,7 @@ workflows:
             build-ios-device/ggml/src/ggml-blas/Release-iphoneos/libggml-blas.a
             build-ios-device/tools/mtmd/Release-iphoneos/libmtmd.a
             build-ios-device/vendor/hash/Release-iphoneos/libvendor-hash.a
+            build-ios-device/vendor/wuffs/Release-iphoneos/libvendor-wuffs.a
           )
           existing=()
           for lib in "${libs[@]}"; do
