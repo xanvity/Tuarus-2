@@ -765,7 +765,7 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
     [self presentViewController:alert animated:YES completion:nil];
 }
 
-// A UISwitch or an SGGlowSwitch, both answering isOn.
+// Read the native switch state.
 - (void)toggled:(UIControl *)toggle {
     SGAnimateSwitchFeedback(toggle);
     BOOL on = [(UISwitch *)toggle isOn];
