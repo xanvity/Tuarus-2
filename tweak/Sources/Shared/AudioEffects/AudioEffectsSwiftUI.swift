@@ -174,17 +174,6 @@ private struct AudioEffectsRootView: View {
                         }
                     }
                 }
-                Button {
-                    showResetConfirmation = true
-                } label: {
-                    Label("Reset all effects", systemImage: "arrow.counterclockwise")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color(uiColor: SGRed()))
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
                 credits
             }
             .padding(.horizontal, 20)
@@ -368,12 +357,6 @@ private struct EffectCard: View {
                 .accessibilityLabel(expanded ? "Collapse \(effect.title)" : "Expand \(effect.title)")
             }
             .padding(.vertical, 13)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
-                    expanded.toggle()
-                }
-            }
 
             if expanded {
                 Divider().overlay(Color.primary.opacity(0.10))
@@ -455,7 +438,7 @@ private struct DSPControlView: View {
                     .frame(height: 124)
             }
             .padding(.vertical, 10)
-        case let .page(detail, destination):
+        case let .page(_, destination):
             Button { onOpenPage(destination) } label: {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
