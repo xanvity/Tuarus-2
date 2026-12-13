@@ -174,12 +174,10 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
 
 UIView *SGSectionHeader(UITableView *table, NSString *title) {
     UILabel *label = [UILabel new];
-    label.text = title.uppercaseString;
-    label.font = [UIFont systemFontOfSize:10 weight:UIFontWeightSemibold];
-    label.textColor = [UIColor colorWithWhite:1 alpha:0.48];
-    label.attributedText = [[NSAttributedString alloc] initWithString:label.text
-        attributes:@{NSKernAttributeName:@1.05, NSForegroundColorAttributeName:label.textColor}];
-    label.frame = CGRectMake(16, 19, table.bounds.size.width - 32, 15);
+    label.text = title;
+    label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    label.textColor = SGGrey();
+    label.frame = CGRectMake(16, 14, table.bounds.size.width - 32, 18);
     label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, table.bounds.size.width, SGSectionHeaderHeight)];
     [header addSubview:label];
