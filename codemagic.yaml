@@ -99,7 +99,7 @@ workflows:
               if needle not in source:
                   raise SystemExit("Could not locate llama.cpp static-library list; refusing an incomplete build")
               script.write_text(source.replace(needle, addition, 1))
-PY
+          PY
             chmod +x build-xcframework.sh
             ./build-xcframework.sh ios-device
             test -d build-ios-device/framework/llama.framework/Headers
