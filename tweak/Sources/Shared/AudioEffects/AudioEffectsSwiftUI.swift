@@ -135,40 +135,44 @@ private struct AudioEffectsRootView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header
+            VStack(alignment: .leading, spacing: 0) {
                 masterCard
-                HStack {
-                    Text("SOUND PROCESSING")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .tracking(1.5)
-                        .foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Effects")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.primary)
                     Spacer()
-                    Text("\(effects.filter { $0.key != nil && SGDSPSwitch($0.key!) }.count) ACTIVE")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .tracking(1)
-                        .foregroundStyle(Color(uiColor: SGAccentMark()))
+                    Text("\(effects.filter { $0.key != nil && SGDSPSwitch($0.key!) }.count) active")
+                        .font(.system(size: 13, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
+                .padding(.top, 22)
+                .padding(.bottom, 8)
                 ForEach(effects) { effect in
-                    EffectCard(
-                        effect: effect,
-                        enabled: effect.key.map { SGDSPSwitch($0) } ?? true,
-                        expanded: Binding(
-                            get: { expanded.contains(effect.id) },
-                            set: { value in
+                    VStack(spacing: 0) {
+                        EffectCard(
+                            effect: effect,
+                            enabled: effect.key.map { SGDSPSwitch($0) } ?? true,
+                            expanded: Binding(
+                                get: { expanded.contains(effect.id) },
+                                set: { value in
+                                    if value { expanded.insert(effect.id) } else { expanded.remove(effect.id) }
+                                }
+                            ),
+                            reduceMotion: reduceMotion,
+                            onToggle: { value in
+                                guard let key = effect.key else { return }
+                                SGDSPSetSwitch(key, value)
                                 if value { expanded.insert(effect.id) } else { expanded.remove(effect.id) }
-                            }
-                        ),
-                        reduceMotion: reduceMotion,
-                        onToggle: { value in
-                            guard let key = effect.key else { return }
-                            SGDSPSetSwitch(key, value)
-                            if value { expanded.insert(effect.id) } else { expanded.remove(effect.id) }
-                            refresh()
-                        },
-                        onOpenPage: { destination in open(destination) },
-                        onChanged: refresh
-                    )
+                                refresh()
+                            },
+                            onOpenPage: { destination in open(destination) },
+                            onChanged: refresh
+                        )
+                        if effect.id != effects.last?.id {
+                            Divider().overlay(Color.primary.opacity(0.12)).padding(.leading, 28)
+                        }
+                    }
                 }
                 Button {
                     showResetConfirmation = true
@@ -176,14 +180,15 @@ private struct AudioEffectsRootView: View {
                     Label("Reset all effects", systemImage: "arrow.counterclockwise")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Color(uiColor: SGRed()))
-                        .frame(maxWidth: .infinity, minHeight: 54)
-                        .background(Color(uiColor: SGCardBackground()), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 credits
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 18)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
             .padding(.bottom, 34)
         }
         .background(Color(uiColor: SGPageBackground()).ignoresSafeArea())
@@ -219,40 +224,25 @@ private struct AudioEffectsRootView: View {
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("TAURUS 2 / AUDIO")
-                .font(.system(size: 10, weight: .bold, design: .rounded))
-                .tracking(2.2)
-                .foregroundStyle(Color(uiColor: SGAccentMark()))
-            Text("Audio Studio")
-                .font(.system(size: 31, weight: .bold, design: .rounded))
-                .foregroundStyle(.primary)
-            Text("Shape your sound. Every adjustment applies as you make it.")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, 2)
-    }
-
     private var masterCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: "waveform")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(Color(uiColor: SGGreen()))
-                    .frame(width: 46, height: 46)
-                    .background(Color(uiColor: SGGreen()).opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Color(uiColor: SGAccentMark()))
+                    .frame(width: 24)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Audio processing")
-                        .font(.system(size: 16, weight: .bold))
-                    Text(status)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    if status != "Ready" {
+                        Text(status)
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 Toggle("Audio processing", isOn: Binding(
                     get: { masterOn },
                     set: { value in
@@ -262,27 +252,31 @@ private struct AudioEffectsRootView: View {
                     }
                 ))
                 .labelsHidden()
-                .tint(Color(uiColor: SGGreen()))
+                .tint(Color(uiColor: SGAccentMark()))
             }
-            HStack(spacing: 6) {
-                Circle().fill(masterOn ? Color.green : Color.gray).frame(width: 6, height: 6)
-                Text(masterOn ? "ENGINE ENABLED" : "ENGINE BYPASSED")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .tracking(1.1)
-                    .foregroundStyle(.secondary)
-                Spacer()
+            .padding(.vertical, 14)
+            HStack {
                 Button {
                     present(SGDSPPresetsPage())
                 } label: {
                     Label("Presets", systemImage: "slider.horizontal.3")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Color(uiColor: SGAccentMark()))
                 }
                 .buttonStyle(.plain)
+                Spacer()
+                Button {
+                    showResetConfirmation = true
+                } label: {
+                    Text("Reset effects")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color(uiColor: SGRed()))
+                }
+                .buttonStyle(.plain)
             }
+            .padding(.bottom, 14)
+            Divider().overlay(Color.primary.opacity(0.16))
         }
-        .padding(16)
-        .background(CoreAnimationCardSurface(tint: Color(uiColor: SGGreen()), active: masterOn, reduceMotion: reduceMotion))
     }
 
     private var credits: some View {
@@ -329,7 +323,6 @@ private struct LegacyDSPController: UIViewControllerRepresentable {
 }
 
 private struct EffectCard: View {
-    @Environment(\.accessibilityReduceMotion) private var environmentReduceMotion
     let effect: DSPEffect
     let enabled: Bool
     @Binding var expanded: Bool
@@ -340,77 +333,76 @@ private struct EffectCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Image(systemName: effect.symbol)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(effect.tint)
-                    .frame(width: 44, height: 44)
-                    .background(effect.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(effect.title)
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.primary)
-                    Text(effect.subtitle)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 4)
-                if let _ = effect.key {
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22)
+                Text(effect.title)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if effect.key != nil {
                     Toggle(effect.title, isOn: Binding(get: { enabled }, set: onToggle))
                         .labelsHidden()
-                        .tint(effect.tint)
-                        .scaleEffect(0.88)
+                        .tint(Color(uiColor: SGAccentMark()))
                 } else {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(effect.tint)
+                    Text("Always on")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(.secondary)
                 }
                 Button {
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82)) {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
                         expanded.toggle()
                     }
                 } label: {
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(expanded ? 180 : 0))
-                        .frame(width: 26, height: 36)
+                        .frame(width: 28, height: 36)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(expanded ? "Collapse \(effect.title)" : "Expand \(effect.title)")
             }
-            .padding(.horizontal, 14)
             .padding(.vertical, 13)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                    expanded.toggle()
+                }
+            }
 
             if expanded {
-                Rectangle().fill(effect.tint.opacity(0.22)).frame(height: 1).padding(.horizontal, 14)
+                Divider().overlay(Color.primary.opacity(0.10))
                 VStack(spacing: 0) {
                     ForEach(effect.controls) { control in
-                        DSPControlView(control: control, tint: effect.tint, onOpenPage: onOpenPage, onChanged: onChanged)
+                        DSPControlView(control: control, tint: Color(uiColor: SGAccentMark()), onOpenPage: onOpenPage, onChanged: onChanged)
                         if control.id != effect.controls.last?.id {
-                            Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1).padding(.leading, 14)
+                            Divider().overlay(Color.primary.opacity(0.08)).padding(.leading, 12)
                         }
                     }
                     if let key = effect.key,
                        [DSPKey.graphicEQ, DSPKey.convolver, DSPKey.ddc, DSPKey.liveprog].contains(key),
                        let error = SGDSPError(key), !error.isEmpty {
                         HStack(alignment: .top, spacing: 7) {
-                            Image(systemName: "exclamationmark.triangle.fill")
+                            Image(systemName: "exclamationmark.triangle")
                             Text("Not applied · \(error)")
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(Color(uiColor: SGRed()))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 9)
+                        .padding(.vertical, 10)
                     }
                 }
-                .padding(.horizontal, 13)
-                .padding(.vertical, 8)
-                .transition(reduceMotion ? .identity : .opacity.combined(with: .move(edge: .top)))
+                .padding(.leading, 32)
+                .padding(.bottom, 10)
+                .transition(reduceMotion ? .identity : .opacity)
             }
         }
-        .background(CoreAnimationCardSurface(tint: effect.tint, active: enabled, reduceMotion: reduceMotion))
-        .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
     }
 }
 
@@ -467,8 +459,10 @@ private struct DSPControlView: View {
             Button { onOpenPage(destination) } label: {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(control.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.primary)
-                        Text(pageDetail(destination, fallback: detail)).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(control.title).font(.system(size: 13, weight: .medium)).foregroundStyle(.primary)
+                        if let detail = pageDetail(destination) {
+                            Text(detail).font(.system(size: 12, weight: .regular)).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
                     Spacer()
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(tint)
@@ -488,18 +482,18 @@ private struct DSPControlView: View {
 }
 
 
-private func pageDetail(_ destination: DSPDestination, fallback: String) -> String {
+private func pageDetail(_ destination: DSPDestination) -> String? {
     switch destination {
     case .graphicEQ:
         let source = SGDSPString("spotifyglass.dsp.geq.nodes") ?? ""
         let count = source.components(separatedBy: ";").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
-        return count > 1 ? "\(count) response points" : fallback
+        return count > 1 ? "\(count) points" : nil
     case .impulseResponse:
-        return SGDSPChosenFile(SGDSPFileKind(rawValue: 0)!) ?? fallback
+        return SGDSPChosenFile(SGDSPFileKind(rawValue: 0)!)
     case .ddc:
-        return SGDSPChosenFile(SGDSPFileKind(rawValue: 1)!) ?? fallback
+        return SGDSPChosenFile(SGDSPFileKind(rawValue: 1)!)
     case .liveprog:
-        return SGDSPChosenFile(SGDSPFileKind(rawValue: 2)!) ?? fallback
+        return SGDSPChosenFile(SGDSPFileKind(rawValue: 2)!)
     }
 }
 
