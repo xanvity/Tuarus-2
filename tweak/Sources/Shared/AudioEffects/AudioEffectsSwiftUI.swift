@@ -66,7 +66,7 @@ private func dspEffects() -> [DSPEffect] {
     let reverbPresets = SGDSPReverbPresetNames() ?? ["Ambience", "Small room", "Medium room", "Large room", "Chamber", "Plate", "Small hall", "Large hall", "Cathedral"]
     let crossfeedModes = SGDSPCrossfeedModeNames() ?? ["Jan Meier", "Chu Moy", "Default"]
     return [
-        DSPEffect(id: "output", key: nil, title: "Output control", symbol: "speaker.wave.2.fill", controls: [
+        DSPEffect(id: "output", key: nil, title: "Output stage", symbol: "speaker.wave.2.fill", controls: [
             DSPControl(title: "Post gain", kind: .slider(key: DSPKey.postGain, unit: " dB", multiplier: 1)),
             DSPControl(title: "Limiter threshold", kind: .slider(key: DSPKey.limiterThreshold, unit: " dB", multiplier: 1)),
             DSPControl(title: "Limiter release", kind: .slider(key: DSPKey.limiterRelease, unit: " ms", multiplier: 1))
@@ -75,8 +75,8 @@ private func dspEffects() -> [DSPEffect] {
             DSPControl(title: "Band response", kind: .curve(key: DSPKey.companderGains, limit: 1)),
             DSPControl(title: "Release", kind: .slider(key: DSPKey.companderTime, unit: " s", multiplier: 1))
         ]),
-        DSPEffect(id: DSPKey.bass, key: DSPKey.bass, title: "Bass boost", symbol: "waveform", controls: [
-            DSPControl(title: "Maximum gain", kind: .slider(key: DSPKey.bassGain, unit: " dB", multiplier: 1))
+        DSPEffect(id: DSPKey.bass, key: DSPKey.bass, title: "Low-frequency gain", symbol: "waveform", controls: [
+            DSPControl(title: "Gain limit", kind: .slider(key: DSPKey.bassGain, unit: " dB", multiplier: 1))
         ]),
         DSPEffect(id: DSPKey.equalizer, key: DSPKey.equalizer, title: "Equalizer", symbol: "slider.horizontal.3", controls: [
             DSPControl(title: "Frequency response", kind: .curve(key: DSPKey.equalizerGains, limit: 12))
@@ -86,7 +86,7 @@ private func dspEffects() -> [DSPEffect] {
         ]),
         DSPEffect(id: DSPKey.convolver, key: DSPKey.convolver, title: "Convolver", symbol: "waveform.path", controls: [
             DSPControl(title: "Impulse response", kind: .page(.impulseResponse)),
-            DSPControl(title: "Optimization", kind: .choice(key: DSPKey.convolverMode, options: convolverModes))
+            DSPControl(title: "Phase mode", kind: .choice(key: DSPKey.convolverMode, options: convolverModes))
         ]),
         DSPEffect(id: DSPKey.ddc, key: DSPKey.ddc, title: "ViPER DDC", symbol: "headphones", controls: [
             DSPControl(title: "Correction file", kind: .page(.ddc))
@@ -96,20 +96,20 @@ private func dspEffects() -> [DSPEffect] {
         ]),
         DSPEffect(id: DSPKey.reverb, key: DSPKey.reverb, title: "Reverb", symbol: "building.2", controls: [
             DSPControl(title: "Room", kind: .choice(key: DSPKey.reverbPreset, options: reverbPresets)),
-            DSPControl(title: "Wet amount", kind: .slider(key: DSPKey.reverbAmount, unit: "%", multiplier: 1))
+            DSPControl(title: "Wet mix", kind: .slider(key: DSPKey.reverbAmount, unit: "%", multiplier: 1))
         ]),
-        DSPEffect(id: DSPKey.stereo, key: DSPKey.stereo, title: "Stereo widening", symbol: "arrow.left.and.right", controls: [
+        DSPEffect(id: DSPKey.stereo, key: DSPKey.stereo, title: "Stereo width", symbol: "arrow.left.and.right", controls: [
             DSPControl(title: "Width", kind: .slider(key: DSPKey.stereoLevel, unit: "%", multiplier: 2))
         ]),
         DSPEffect(id: DSPKey.eightD, key: DSPKey.eightD, title: "8D audio", symbol: "arrow.triangle.2.circlepath", controls: [
-            DSPControl(title: "Rotation speed", kind: .slider(key: DSPKey.eightDSpeed, unit: " Hz", multiplier: 1)),
-            DSPControl(title: "Spatial depth", kind: .slider(key: DSPKey.eightDDepth, unit: "%", multiplier: 100)),
+            DSPControl(title: "Rotation rate", kind: .slider(key: DSPKey.eightDSpeed, unit: " Hz", multiplier: 1)),
+            DSPControl(title: "Depth", kind: .slider(key: DSPKey.eightDDepth, unit: "%", multiplier: 100)),
             DSPControl(title: "Motion pattern", kind: .choice(key: DSPKey.eightDPattern, options: ["Circular orbit", "Pendulum sweep", "Wide stage"]))
         ]),
         DSPEffect(id: DSPKey.crossfeed, key: DSPKey.crossfeed, title: "Crossfeed", symbol: "ear", controls: [
             DSPControl(title: "Preset", kind: .choice(key: DSPKey.crossfeedMode, options: crossfeedModes))
         ]),
-        DSPEffect(id: DSPKey.tube, key: DSPKey.tube, title: "Analog modelling", symbol: "flame", controls: [
+        DSPEffect(id: DSPKey.tube, key: DSPKey.tube, title: "Tube saturation", symbol: "flame", controls: [
             DSPControl(title: "Drive", kind: .slider(key: DSPKey.tubeDrive, unit: " dB", multiplier: 1))
         ])
     ]
@@ -218,7 +218,7 @@ private struct AudioEffectsRootView: View {
                     .foregroundStyle(Color(uiColor: SGAccentMark()))
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Audio processing")
+                    Text("DSP engine")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(.primary)
                     if status != "Ready" {
@@ -229,7 +229,7 @@ private struct AudioEffectsRootView: View {
                     }
                 }
                 Spacer(minLength: 8)
-                Toggle("Audio processing", isOn: Binding(
+                Toggle("DSP engine", isOn: Binding(
                     get: { masterOn },
                     set: { value in
                         masterOn = value
