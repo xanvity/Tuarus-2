@@ -43,6 +43,15 @@
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(editsChanged:)
         name:SGLocalFileEditsDidChangeNotification object:nil];
     SGAddPlayerStateObserver(self);
+
+    // Player-state observers are not replayed when they register. The player can already
+    // be playing when this follower is created, so seed the first walk from the latest
+    // published state instead of waiting for the next track or playback-state change.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        SGMotionFollower *follower = weakSelf;
+        SPTPlayerState *state = SGPlayerState();
+        if (follower && state) [follower playerStateDidChange:state];
+    });
     return self;
 }
 
