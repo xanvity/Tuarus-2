@@ -8,6 +8,8 @@ const double SGDSPEqualizerGainLimit = 12;
 const double SGDSPCompanderFrequencies[7] = {95, 200, 400, 800, 1600, 3400, 7500};
 const double SGDSPCompanderGainLimit = 1;
 
+static NSUserDefaults *store(void);
+
 #pragma mark - the keys
 
 typedef struct {
@@ -22,13 +24,13 @@ static const SGDSPNumberKey kNumbers[] = {
     {SGKeyDSPCompanderTime,     {0.05, 0.5, 0.2, 0.01}},
     {SGKeyDSPBassGain,          {1, 15, 6, 0.5}},
     {SGKeyDSPConvolverMode,     {0, 2, 0, 1}},
-    {SGKeyDSPReverbPreset,      {0, 8, 5, 1}},     // Plate
+    {SGKeyDSPReverbPreset,      {0, 8, 5, 1}},
     {SGKeyDSPReverbAmount,      {0, 100, 35, 1}},
     {SGKeyDSP8DSpeed,           {0.05, 1.0, 0.18, 0.01}},
     {SGKeyDSP8DDepth,           {0.0, 1.0, 0.85, 0.01}},
     {SGKeyDSP8DPattern,         {0, 2, 0, 1}},
     {SGKeyDSPStereoWideLevel,   {0, 100, 60, 1}},
-    {SGKeyDSPCrossfeedMode,     {0, 2, 2, 1}},     // libbs2b's own default
+    {SGKeyDSPCrossfeedMode,     {0, 2, 2, 1}},
     {SGKeyDSPTubeDrive,         {0, 18, 4, 0.5}},
     {SGKeyDSPSpatialWidth,       {0, 100, 58, 1}},
     {SGKeyDSPSpatialDepth,       {0, 100, 32, 1}},
@@ -52,7 +54,6 @@ static NSDictionary<NSString *, NSString *> *stringDefaults(void) {
     return defaults;
 }
 
-// The switches of the effects, each the prefix of its own keys' names.
 static NSArray<NSString *> *effectSwitches(void) {
     return @[SGKeyDSPCompander, SGKeyDSPBass, SGKeyDSPEqualizer, SGKeyDSPGraphicEq, SGKeyDSPConvolver, SGKeyDSPDDC,
              SGKeyDSPLiveprog, SGKeyDSPReverb, SGKeyDSPStereoWide, SGKeyDSPCrossfeed, SGKeyDSPTube, SGKeyDSP8D, SGKeyDSPSpatial];
@@ -64,7 +65,6 @@ NSString *SGDSPEffectOf(NSString *key) {
     }
     return SGKeyDSP;
 }
-
 
 NSString *SGDSPOutputRouteSummary(void) {
     AVAudioSessionRouteDescription *route = AVAudioSession.sharedInstance.currentRoute;
@@ -90,7 +90,6 @@ NSString *SGDSPOutputRouteSummary(void) {
     }
     return [parts componentsJoinedByString:@", "];
 }
-
 
 void SGDSPRefreshSpatialRouteProfile(void) {
     if ((NSInteger)lround(SGDSPNumber(SGKeyDSPSpatialProfile)) != 0) return;
@@ -157,13 +156,13 @@ void SGDSPSetNumber(NSString *key, double value) {
     [store() setDouble:value forKey:key];
     if ([key isEqualToString:SGKeyDSPSpatialProfile]) {
         static const double profiles[7][3] = {
-            {58, 32, 25}, // Automatic fallback
-            {58, 32, 25}, // Music
-            {72, 62, 12}, // Cinema
-            {42, 20, 78}, // Vocal
-            {64, 42, 35}, // Gaming
-            {48, 22, 52}, // Headphones
-            {56, 28, 40}  // AirPlay
+            {58, 32, 25},
+            {58, 32, 25},
+            {72, 62, 12},
+            {42, 20, 78},
+            {64, 42, 35},
+            {48, 22, 52},
+            {56, 28, 40}
         };
         NSUInteger profile = (NSUInteger)lround(value);
         [store() setDouble:profiles[profile][0] forKey:SGKeyDSPSpatialWidth];
@@ -264,7 +263,7 @@ NSArray<NSNumber *> *SGDSPEqualizerPreset(NSInteger index) {
         {5, 5, 4, 2, 0, -1, -2, -1, 0, 1, 1, 2, 3, 4, 4},
         {2, 2, 2, 1, 1, 0, 0, 1, 1, 2, 2, 2, 2, 1, 1},
         {3, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 3},
-        {-6, -6, -4, -2, -1, 0, 1, 2, 2, 2, 1, 0, -1, -2, -3},
+        {-6, -6, -4, -2, -1, 0, 1, 2, 2, 2, 2, 1, 0, -1, -2, -3},
     };
     if (index < 0 || index >= (NSInteger)(sizeof presets / sizeof *presets)) return nil;
     NSMutableArray<NSNumber *> *gains = [NSMutableArray arrayWithCapacity:15];
