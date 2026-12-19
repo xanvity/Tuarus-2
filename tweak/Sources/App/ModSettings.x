@@ -786,8 +786,6 @@ static UIViewController *modSettingsPage(void) {
         coloredPageRow(@"Home", @"house", orange, ^UIViewController *{ return SGHomeSettingsPage(); }),
         coloredPageRow(@"Custom Backgrounds", @"rectangle.stack.badge.play", purple, ^UIViewController *{ return SGCustomBackgroundSettingsPage(); }),
         coloredPageRow(@"Player", @"play.circle", red, ^UIViewController *{ return SGPlayerSettingsPage(); }),
-        visualizerStyle,
-        coloredPageRow(@"Lyrics", @"quote.bubble", amber, ^UIViewController *{ return SGLyricsSettingsPage(); }),
     ]];
     if (SGRedesignedUIStored()) {
         [mainPages addObject:coloredPageRow(@"Albums", @"square.stack", green, ^UIViewController *{ return SGRAlbumSettingsPage(); })];
@@ -861,11 +859,9 @@ static UIViewController *modSettingsPage(void) {
         downloads,
         audioEffects,
         nova,
-        playerEffects,
         autoMix,
         gameMode,
         titleColor,
-        playlistMotion,
         airPlay,
         carPlay,
         flashlightSync,
@@ -883,7 +879,22 @@ static UIViewController *modSettingsPage(void) {
         SGModRow *karaoke = coloredPageRow(@"Karaoke", @"music.mic", purple, ^UIViewController *{ return SGRKaraokeSettingsPage(); });
         karaoke.value = ^NSString *{ return SGRKaraokeSummary(); };
         karaoke.refreshOn = SGSingModelDidChangeNotification;
-        [mediaRows addObject:karaoke];
+
+        NSMutableArray<SGModRow *> *chromaRows = [NSMutableArray arrayWithArray:@[
+            coloredPageRow(@"Lyrics", @"quote.bubble", amber, ^UIViewController *{ return SGLyricsSettingsPage(); }),
+            visualizerStyle,
+            playlistMotion,
+            playerEffects,
+            karaoke,
+        ]];
+        [sections addObject:SGSection(@"CHROMA", chromaRows)];
+    } else {
+        [sections addObject:SGSection(@"YOUR SPOTIFY", @[
+            coloredPageRow(@"Lyrics", @"quote.bubble", amber, ^UIViewController *{ return SGLyricsSettingsPage(); }),
+            visualizerStyle,
+            playlistMotion,
+            playerEffects,
+        ])];
     }
     [mediaRows addObject:ambient];
     [mediaRows addObject:losslessSoulseek];
