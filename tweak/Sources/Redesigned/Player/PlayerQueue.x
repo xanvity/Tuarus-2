@@ -14,7 +14,7 @@ static char kSGRQueueGestureKey, kSGRQueueTargetKey;
 static void SGROpenQueue(void);
 
 static UIColor *SGRQAccent(void) {
-    return [UIColor colorWithRed:0.20 green:0.82 blue:0.43 alpha:1.0];
+    return [UIColor colorWithRed:1.0 green:0.176 blue:0.333 alpha:1.0];
 }
 
 static NSString *SGRQTitle(SPTPlayerTrack *track) {
@@ -69,8 +69,6 @@ static BOOL SGRQIsRealTrack(id value) {
 @property (nonatomic, copy) NSString *representedURI;
 @end
 
-@implementation SGRQueueCell@end
-
 @implementation SGRQueueCell
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
     self = [super initWithStyle:UITableViewCellStyleDefault reuseIdentifier:reuseIdentifier];
@@ -121,8 +119,6 @@ static BOOL SGRQIsRealTrack(id value) {
 }
 @end
 
-@interface SGRQueueSheet@end
-
 @interface SGRQueueSheet : UIViewController <SGPlayerStateObserver, UITableViewDataSource, UITableViewDelegate>
 @property (nonatomic, strong) UILabel *heading;
 @property (nonatomic, strong) UIButton *closeButton;
@@ -144,8 +140,6 @@ static BOOL SGRQIsRealTrack(id value) {
 @property (nonatomic, assign) BOOL queueWriteInFlight;
 @property (nonatomic, strong) UILongPressGestureRecognizer *reorderGesture;
 @end
-
-@implementation SGRQueueSheet@end
 
 @implementation SGRQueueSheet
 
@@ -275,7 +269,7 @@ static BOOL SGRQIsRealTrack(id value) {
     }
 }
 
-- (void)playerStateDidChange:- (void)playerStateDidChange:(SPTPlayerState *)state {
+- (void)playerStateDidChange:(SPTPlayerState *)state {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (self.isViewLoaded && !self.closing) {
             [self rebuild];
@@ -522,32 +516,6 @@ static BOOL SGRQIsRealTrack(id value) {
     if (style != UITableViewCellEditingStyleDelete) return;
     NSString *uid = SGRQUID([self trackAtIndexPath:indexPath]);
     if (uid) [self mutateQueueRemovingUIDs:[NSSet setWithObject:uid]];
-}
-
-- (NSIndexPath *)tableView:(UITableView *)tableView targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)sourceIndexPath toProposedIndexPath:(NSIndexPath *)proposedIndexPath {
-    if (proposedIndexPath.section != sourceIndexPath.section || sourceIndexPath.section >= self.trackGroups.count) return sourceIndexPath;
-    NSArray *group = self.trackGroups[(NSUInteger)sourceIndexPath.section];
-    if (proposedIndexPath.row < group.count && [self isEditableTrack:group[(NSUInteger)proposedIndexPath.row]]) return proposedIndexPath;
-    return sourceIndexPath;
-}
-
-- (void)tableView:(UITableView *)tableView moveRowAtIndexPath:(NSIndexPath *)sourceIndexPath toIndexPath:(NSIndexPath *)destinationIndexPath {
-    if (sourceIndexPath.section != destinationIndexPath.section || sourceIndexPath.section >= self.trackGroups.count) return;
-    NSMutableArray *ordered = [self.trackGroups[(NSUInteger)sourceIndexPath.section] mutableCopy];
-    if (sourceIndexPath.row >= ordered.count || destinationIndexPath.row >= ordered.count) return;
-    SPTPlayerTrack *moving = ordered[sourceIndexPath.row];
-    [ordered removeObjectAtIndex:sourceIndexPath.row];
-    [ordered insertObject:moving atIndex:destinationIndexPath.row];
-    NSMutableArray *groups = [self.trackGroups mutableCopy];
-    groups[(NSUInteger)sourceIndexPath.section] = ordered;
-    self.trackGroups = groups;
-
-    SPTPlayerTrack *nextEditable = nil;
-    for (NSUInteger i = destinationIndexPath.row + 1; i < ordered.count; i++) {
-        SPTPlayerTrack *candidate = ordered[i];
-        if ([self isEditableTrack:candidate]) { nextEditable = candidate; break; }
-    }
-    [self persistMoveOfTrack:moving beforeTrack:nextEditable];
 }
 
 - (void)mutateQueueRemovingUIDs:(NSSet<NSString *> *)uids {
