@@ -1,4 +1,5 @@
 #import <UIKit/UIGestureRecognizerSubclass.h>
+#import <objc/message.h>
 #import "Core/SGCore.h"
 #import "Core/SGUIMode.h"
 #import "Redesigned/Kit/SGRKit.h"
@@ -15,6 +16,7 @@ static const NSTimeInterval kTapTrust = 0.6;
 
 static char kPreviousKey, kNextKey, kPlayKey, kGlyphKey, kTakeKey, kRemainingKey, kAddToKey, kShuffleKey, kRepeatKey;
 static char kShuffleGlassKey, kRepeatGlassKey;
+static char kPlayOriginalBackgroundKey, kPlayOriginalRadiusKey, kPlayOriginalCurveKey, kPlayOriginalClipsKey, kPlayOriginalGlyphTintKey;
 static __weak UIView *sg_playView;
 static __weak UIButton *sg_playButton;
 static CFTimeInterval sg_tappedUntil;
@@ -140,6 +142,7 @@ static void syncPlayGlyph(BOOL animated, BOOL honorTapWindow) {
     if (![glyph.symbol isEqualToString:targetSymbol] || !glyph.image) {
         [glyph setSymbol:targetSymbol animated:animated force:YES];
     }
+    if (sg_playButton) sg_playButton.accessibilityLabel = paused ? @"Play" : @"Pause";
     if (sg_playButton && glyph.superview == sg_playButton && sg_playButton.subviews.lastObject != glyph) {
         [sg_playButton bringSubviewToFront:glyph];
     }
@@ -179,6 +182,33 @@ static void playTapped(void) {
             syncPlayGlyph(YES, NO);
         }
     });
+}
+
+static void styleAppleMusicPlayButton(UIButton *button, SGRGlyphView *glyph) {
+    if (!button || !glyph) return;
+    if (!objc_getAssociatedObject(button, &kPlayOriginalBackgroundKey)) {
+        objc_setAssociatedObject(button, &kPlayOriginalBackgroundKey, button.backgroundColor ?: (id)NSNull.null, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(button, &kPlayOriginalRadiusKey, @(button.layer.cornerRadius), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(button, &kPlayOriginalCurveKey, button.layer.cornerCurve ?: kCACornerCurveCircular, OBJC_ASSOCIATION_COPY_NONATOMIC);
+        objc_setAssociatedObject(button, &kPlayOriginalClipsKey, @(button.clipsToBounds), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(button, &kPlayOriginalGlyphTintKey, glyph.tintColor ?: UIColor.whiteColor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+
+    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) {
+        button.backgroundColor = UIColor.whiteColor;
+        button.layer.cornerCurve = kCACornerCurveCircular;
+        button.layer.cornerRadius = MIN(CGRectGetWidth(button.bounds), CGRectGetHeight(button.bounds)) * 0.5;
+        button.clipsToBounds = NO;
+        glyph.tintColor = UIColor.blackColor;
+        button.accessibilityLabel = SGPlayerState().isPaused ? @"Play" : @"Pause";
+    } else {
+        id background = objc_getAssociatedObject(button, &kPlayOriginalBackgroundKey);
+        button.backgroundColor = background == NSNull.null ? nil : background;
+        button.layer.cornerRadius = [objc_getAssociatedObject(button, &kPlayOriginalRadiusKey) doubleValue];
+        button.layer.cornerCurve = objc_getAssociatedObject(button, &kPlayOriginalCurveKey) ?: kCACornerCurveCircular;
+        button.clipsToBounds = [objc_getAssociatedObject(button, &kPlayOriginalClipsKey) boolValue];
+        glyph.tintColor = objc_getAssociatedObject(button, &kPlayOriginalGlyphTintKey) ?: UIColor.whiteColor;
+    }
 }
 
 static void playGlyph(UIView *host) {
@@ -223,11 +253,57 @@ static void playGlyph(UIView *host) {
     SPTPlayerState *state = SGPlayerState();
     SGRGlyphView *glyph = glyphFor(play, symbolFor(resolvedPausedState(state, YES)), playGlyphSize());
     keepOnTop(glyph, button);
+    styleAppleMusicPlayButton(button, glyph);
     sg_playView = play;
     sg_playButton = button;
     sg_playGlyph = glyph;
 
     syncPlayGlyph(NO, YES);
+}
+
+static NSString *appleMusicTrackString(id track, NSString *metadataKey, SEL selector) {
+    if (!track) return nil;
+    NSDictionary *metadata = nil;
+    if ([track respondsToSelector:@selector(metadata)]) {
+        id candidate = ((id (*)(id, SEL))objc_msgSend)(track, @selector(metadata));
+        if ([candidate isKindOfClass:NSDictionary.class]) metadata = candidate;
+    }
+    id value = metadata[metadataKey];
+    if ([value isKindOfClass:NSString.class] && [value length]) return value;
+    if ([track respondsToSelector:selector]) {
+        value = ((id (*)(id, SEL))objc_msgSend)(track, selector);
+        if ([value isKindOfClass:NSString.class] && [value length]) return value;
+    }
+    return nil;
+}
+
+static void appleMusicStyleInformation(UIView *host) {
+    if (SGAppearanceModeStored() != SGAppearanceModeAppleMusic || !host) return;
+    id track = SGPlayerState().track;
+    NSString *title = appleMusicTrackString(track, @"title", @selector(name));
+    if (!title.length) title = appleMusicTrackString(track, @"title", @selector(trackTitle));
+    NSString *artist = appleMusicTrackString(track, @"artist_name", @selector(artistName));
+    if (!title.length && !artist.length) return;
+
+    UIFont *titleFont = [[UIFontMetrics defaultMetrics] scaledFontForFont:[UIFont systemFontOfSize:22 weight:UIFontWeightBold]];
+    UIFont *artistFont = [[UIFontMetrics defaultMetrics] scaledFontForFont:[UIFont systemFontOfSize:15 weight:UIFontWeightRegular]];
+    SGForEachView(host, ^(UIView *view) {
+        if (![view isKindOfClass:UILabel.class]) return;
+        UILabel *label = (UILabel *)view;
+        NSString *value = label.attributedText.string ?: label.text;
+        if (!value.length) return;
+        BOOL isTitle = title.length && [value isEqualToString:title];
+        BOOL isArtist = artist.length && [value isEqualToString:artist];
+        if (!isTitle && !isArtist) return;
+        label.font = isTitle ? titleFont : artistFont;
+        label.textColor = isTitle ? UIColor.whiteColor : [UIColor colorWithWhite:1 alpha:0.72];
+        label.textAlignment = NSTextAlignmentLeft;
+        label.numberOfLines = 1;
+        label.lineBreakMode = NSLineBreakByTruncatingTail;
+        label.adjustsFontForContentSizeCategory = YES;
+        label.adjustsFontSizeToFitWidth = isTitle;
+        label.minimumScaleFactor = 0.82;
+    });
 }
 
 static BOOL appleMusicControlSelected(UIView *view) {
@@ -260,6 +336,7 @@ static void appleMusicFavoriteStar(UIView *host) {
     // Preserve Spotify's Add to Library tap target; show saved state as a filled star.
     BOOL added = appleMusicControlSelected(button);
     SGRReadAddTo(button, &added);
+    button.accessibilityLabel = added ? @"Remove from Favorites" : @"Add to Favorites";
     SGRGlyphView *star = glyphFor(button, added ? @"star.fill" : @"star", 25.0);
     [star setSymbol:added ? @"star.fill" : @"star" animated:NO force:NO];
     star.tintColor = SGRPrimary();
@@ -345,8 +422,14 @@ static void refreshAppleMusicToggleState(UIView *host) {
         [repeatGlyph setSymbol:(repeatMode == 2 ? @"repeat.1" : @"repeat") animated:YES force:NO];
         repeatGlyph.tintColor = appleMusicToggleTint(repeatMode != 0);
     }
-    if (shuffle) shuffle.accessibilityValue = shuffleOn ? @"On" : @"Off";
-    if (repeat) repeat.accessibilityValue = repeatMode == 2 ? @"Repeat one" : (repeatMode == 1 ? @"Repeat all" : @"Off");
+    if (shuffle) {
+        shuffle.accessibilityLabel = @"Shuffle";
+        shuffle.accessibilityValue = shuffleOn ? @"On" : @"Off";
+    }
+    if (repeat) {
+        repeat.accessibilityLabel = @"Repeat";
+        repeat.accessibilityValue = repeatMode == 2 ? @"Repeat one" : (repeatMode == 1 ? @"Repeat all" : @"Off");
+    }
 }
 
 static void scheduleAppleMusicControlLayout(UIView *host) {
@@ -465,6 +548,7 @@ static void appleMusicArrangeControls(UIView *host) {
     if (!host) return;
     sg_informationHost = host;
     [SGRowIn(host) layoutIfNeeded];
+    appleMusicStyleInformation(host);
     appleMusicFavoriteStar(host);
 
     // Spotify can finish laying out the nested information row after this controller's
@@ -494,8 +578,10 @@ static void appleMusicArrangeControls(UIView *host) {
     skipGlyph(host, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.end.fill");
     appleMusicToggleGlyph(host, @"Components.UI.ShuffleButton", &kShuffleKey, @"shuffle");
     appleMusicToggleGlyph(host, @"Nowplaying-RepeatButton", &kRepeatKey, @"repeat");
-    glassTransportControl(host, @"Components.UI.ShuffleButton", &kShuffleKey, &kShuffleGlassKey, 40);
-    glassTransportControl(host, @"Nowplaying-RepeatButton", &kRepeatKey, &kRepeatGlassKey, 40);
+    if (SGAppearanceModeStored() != SGAppearanceModeAppleMusic) {
+        glassTransportControl(host, @"Components.UI.ShuffleButton", &kShuffleKey, &kShuffleGlassKey, 40);
+        glassTransportControl(host, @"Nowplaying-RepeatButton", &kRepeatKey, &kRepeatGlassKey, 40);
+    }
     playGlyph(host);
     appleMusicArrangeControls(host);
     refreshAppleMusicToggleState(host);
@@ -692,6 +778,7 @@ static void watchSlider(UIView *host) {
         objc_setAssociatedObject(host, &kSeekTapKey, tap, OBJC_ASSOCIATION_ASSIGN);
     }
     tap.slider = slider;
+    slider.accessibilityLabel = @"Playback Position";
     slider.minimumTrackTintColor = SGAppearanceModeStored() == SGAppearanceModeAppleMusic ? (SGRAccentColor() ?: [UIColor colorWithRed:0.98 green:0.14 blue:0.24 alpha:1]) : UIColor.whiteColor;
     slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.24];
     slider.thumbTintColor = UIColor.clearColor;
