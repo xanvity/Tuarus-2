@@ -274,24 +274,24 @@ static BOOL SGRQIsRealTrack(id value) {
     self.heading.frame = CGRectMake(22, 24, w - 112, 34);
     self.editButton.frame = CGRectMake(w - 78, 20, 56, 40);
 
-    self.currentSection.frame = CGRectMake(22, 65, w - 44, 18);
-    self.currentArtwork.frame = CGRectMake(22, 91, 54, 54);
-    self.currentTitle.frame = CGRectMake(89, 91, w - 158, 23);
-    self.currentArtist.frame = CGRectMake(89, 116, w - 158, 20);
-    self.currentPlayback.frame = CGRectMake(w - 58, 98, 36, 36);
+    self.currentSection.frame = CGRectZero;
+    self.currentArtwork.frame = CGRectMake(22, 65, 60, 60);
+    self.currentTitle.frame = CGRectMake(96, 69, w - 164, 24);
+    self.currentArtist.frame = CGRectMake(96, 95, w - 164, 21);
+    self.currentPlayback.frame = CGRectMake(w - 58, 78, 36, 36);
 
-    self.separator.frame = CGRectMake(22, 158, w - 44, 0.5);
-    self.upNextHeading.frame = CGRectMake(22, 171, w - 44, 30);
+    self.separator.frame = CGRectMake(22, 136, w - 44, 0.5);
+    self.upNextHeading.frame = CGRectMake(22, 193, w - 44, 26);
 
-    CGFloat bottomHeight = self.editingQueue ? 64 : 76;
-    self.bottomBar.frame = CGRectMake(0, panelHeight - bottomHeight, w, bottomHeight);
-    self.editBar.frame = self.bottomBar.frame;
-    CGFloat optionWidth = w / 3.0;
-    self.shuffleButton.frame = CGRectMake(0, 0, optionWidth, bottomHeight);
-    self.repeatButton.frame = CGRectMake(optionWidth, 0, optionWidth, bottomHeight);
-    self.timerButton.frame = CGRectMake(optionWidth * 2, 0, optionWidth, bottomHeight);
+    CGFloat editHeight = self.editingQueue ? 64 : 0;
+    self.bottomBar.frame = CGRectMake(22, 146, w - 44, 40);
+    self.editBar.frame = CGRectMake(0, panelHeight - 64, w, 64);
+    CGFloat optionWidth = (w - 44) / 3.0;
+    self.shuffleButton.frame = CGRectMake(0, 0, optionWidth - 5, 38);
+    self.repeatButton.frame = CGRectMake(optionWidth, 0, optionWidth - 5, 38);
+    self.timerButton.frame = CGRectMake(optionWidth * 2, 0, optionWidth - 5, 38);
     self.removeButton.frame = CGRectMake(22, 8, w - 44, 48);
-    self.tableView.frame = CGRectMake(0, 207, w, MAX(80, panelHeight - 207 - bottomHeight));
+    self.tableView.frame = CGRectMake(0, 225, w, MAX(80, panelHeight - 225 - editHeight));
 }
 
 - (void)viewDidAppear:(BOOL)animated {
