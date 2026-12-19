@@ -1,4 +1,5 @@
 #import "Core/SGCore.h"
+#import "Core/SGUIMode.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 
@@ -8,6 +9,9 @@ static const CGFloat kCoverMinWidth = 80;
 static char kImageKey, kRetryKey;
 
 BOOL SGRHomeGlassStyle(void) {
+    // Apple Music Home uses a clean editorial canvas; the separate glass treatment remains
+    // available to any other redesigned presentation without leaking into this appearance.
+    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) return NO;
     static BOOL glass;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ glass = SGRedesignedUI() && SGFlag(SGRKeyHomeGlass, YES); });

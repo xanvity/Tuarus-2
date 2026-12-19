@@ -21,6 +21,7 @@
 // The title is Spotify's own name for the tab, read off its tab bar item (id=TabBar.Item.Home, 10.txt:3100),
 // so it follows the app's language.
 #import "Core/SGCore.h"
+#import "Core/SGUIMode.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Navbar/Navbar.h"
 #import "Core/SGHomeKeys.h"
@@ -41,8 +42,12 @@ static const CGFloat kFadeDistance = 48;
 static NSString *sg_tabName;
 static BOOL sg_revealFiltersForNavigation;
 
+static BOOL appleMusicHome(void) {
+    return SGAppearanceModeStored() == SGAppearanceModeAppleMusic;
+}
+
 static BOOL showHomeFilters(void) {
-    return sg_revealFiltersForNavigation || (SGFlag(SGKeyHomeShowFilters, YES) && !SGHidden(SGHideHomePills));
+    return sg_revealFiltersForNavigation || (!appleMusicHome() && SGFlag(SGKeyHomeShowFilters, YES) && !SGHidden(SGHideHomePills));
 }
 
 static void vanish(UIView *view) {
@@ -196,7 +201,7 @@ static void layoutHeader(UIViewController *page) {
     UIView *view = page.viewIfLoaded;
     if (!view) return;
     // Keep Spotify Home on its native canvas. Taurus Themes are limited to Search and Library.
-    view.backgroundColor = [UIColor colorWithWhite:(18.0 / 255.0) alpha:1];
+    view.backgroundColor = appleMusicHome() ? UIColor.blackColor : [UIColor colorWithWhite:(18.0 / 255.0) alpha:1];
     if (!findHeader(view)) return;
     if ([objc_getAssociatedObject(page, &kLayoutKey) boolValue]) return;
     objc_setAssociatedObject(page, &kLayoutKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -215,8 +220,10 @@ static void layoutHeader(UIViewController *page) {
     // The avatar by its side drawer button's id: Spotify renamed the button's class from
     // AdaptiveFaceContainer in 9.1.90, and the id (a11y "Your profile and settings") is Spotify's own.
     UIView *face = SGRFindByIdentifier(stack, @"Components.UI.SideDrawerButton", nil);
+    UIView *facePart = nil;
     // Everything else in the stack goes; a part that holds the avatar stays.
     for (UIView *part in stack.arrangedSubviews) {
+        if (face && [face isDescendantOfView:part]) facePart = part;
         if (face && [face isDescendantOfView:part]) continue;
         {
             __block BOOL holdsPills = NO;
@@ -252,8 +259,17 @@ static void layoutHeader(UIViewController *page) {
     }
     [stack layoutIfNeeded];
 
+    // Apple Music's Listen Now header places its profile control at the trailing edge and its large
+    // editorial title at the leading edge. Spotify still owns the button and its side-drawer action.
+    if (appleMusicHome() && facePart) {
+        CGFloat dx = header.bounds.size.width - SGRSideMargin - CGRectGetMaxX(facePart.frame);
+        facePart.transform = CGAffineTransformMakeTranslation(dx, 0);
+    } else if (facePart) {
+        facePart.transform = CGAffineTransformIdentity;
+    }
+
     UILabel *title = titleIn(header);
-    NSString *text = tabName(header.window);
+    NSString *text = appleMusicHome() ? @"Listen Now" : tabName(header.window);
     if (![title.text isEqualToString:text]) {
         title.text = text;
         title.accessibilityLabel = text;
@@ -264,7 +280,10 @@ static void layoutHeader(UIViewController *page) {
     // The avatar keeps the leading edge, as in the Library header; the title starts after it.
     CGFloat leading = face ? CGRectGetMaxX(SGFrameIn(face, header)) + SGRGrid : SGRSideMargin;
     CGFloat height = ceil(font.lineHeight);
-    CGRect frame = CGRectMake(leading, round(CGRectGetMidY(stack.frame) - height / 2), MAX(0, header.bounds.size.width - leading - SGRSideMargin), height);
+    if (appleMusicHome()) leading = SGRSideMargin;
+    CGFloat trailing = SGRSideMargin;
+    if (appleMusicHome() && face) trailing = MAX(trailing, header.bounds.size.width - CGRectGetMinX(facePart.frame) + SGRGrid);
+    CGRect frame = CGRectMake(leading, round(CGRectGetMidY(stack.frame) - height / 2), MAX(0, header.bounds.size.width - leading - trailing), height);
     if (!CGRectEqualToRect(title.frame, frame)) title.frame = frame;
 
     sg_title = title;
