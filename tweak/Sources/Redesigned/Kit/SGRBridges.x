@@ -18,6 +18,7 @@ static NSUInteger sg_artworkSerial;
 static NSString *sg_wantedURI, *sg_wantedKey;
 static NSMapTable<UIImage *, NSString *> *sg_published;
 static NSURLSessionDataTask *sg_fetch;
+static NSURLSession *artworkSession(void);
 
 // Retries of a fetch that failed, and how long before each.
 static const NSTimeInterval kFetchRetry = 2;
