@@ -151,23 +151,21 @@ static BOOL SGRQIsRealTrack(id value) {
     self.groupTitles = @[];
     self.editableUIDs = [NSMutableSet set];
     self.selectedUIDs = [NSMutableSet set];
-    self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.38];
+    self.view.backgroundColor = SGRNeutralField();
+    self.view.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
 
     self.panel = [UIView new];
     self.panel.backgroundColor = SGRNeutralField();
-    self.panel.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    self.panel.layer.cornerRadius = 24;
-    self.panel.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
-    self.panel.clipsToBounds = YES;
+    self.panel.layer.cornerRadius = 0;
+    self.panel.clipsToBounds = NO;
     [self.view addSubview:self.panel];
 
     self.grabber = [[UIView alloc] initWithFrame:CGRectZero];
     self.grabber.backgroundColor = UIColor.tertiaryLabelColor;
     self.grabber.layer.cornerRadius = 2;
-    self.grabber.userInteractionEnabled = YES;
+    self.grabber.hidden = YES; // The system sheet supplies the native grabber.
+    self.grabber.userInteractionEnabled = NO;
     [self.panel addSubview:self.grabber];
-    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(drag:)];
-    [self.grabber addGestureRecognizer:pan];
 
     self.heading = [UILabel new];
     self.heading.text = @"Queue";
@@ -278,31 +276,34 @@ static BOOL SGRQIsRealTrack(id value) {
     [super viewDidLayoutSubviews];
     CGFloat w = self.view.bounds.size.width;
     CGFloat h = self.view.bounds.size.height;
-    CGFloat panelHeight = MIN(h - 18, MAX(470, h * 0.88));
-    self.panel.frame = CGRectMake(0, h - panelHeight, w, panelHeight);
+    CGFloat panelHeight = h;
+    CGFloat topInset = self.view.safeAreaInsets.top;
+    CGFloat bottomInset = self.view.safeAreaInsets.bottom;
+    self.panel.frame = self.view.bounds;
 
     self.grabber.frame = CGRectMake((w - 36) / 2, 9, 36, 4);
-    self.heading.frame = CGRectMake(22, 24, w - 112, 34);
-    self.editButton.frame = CGRectMake(w - 78, 20, 56, 40);
+    self.heading.frame = CGRectMake(22, topInset + 24, w - 112, 34);
+    self.editButton.frame = CGRectMake(w - 78, topInset + 20, 56, 40);
 
-    self.currentSection.frame = CGRectMake(22, 59, w - 44, 18);
-    self.currentArtwork.frame = CGRectMake(22, 82, 56, 56);
-    self.currentTitle.frame = CGRectMake(90, 84, w - 158, 23);
-    self.currentArtist.frame = CGRectMake(90, 108, w - 158, 20);
-    self.currentPlayback.frame = CGRectMake(w - 58, 92, 36, 36);
+    self.currentSection.frame = CGRectMake(22, topInset + 59, w - 44, 18);
+    self.currentArtwork.frame = CGRectMake(22, topInset + 82, 56, 56);
+    self.currentTitle.frame = CGRectMake(90, topInset + 84, w - 158, 23);
+    self.currentArtist.frame = CGRectMake(90, topInset + 108, w - 158, 20);
+    self.currentPlayback.frame = CGRectMake(w - 58, topInset + 92, 36, 36);
 
-    self.separator.frame = CGRectMake(22, 148, w - 44, 0.5);
-    self.upNextHeading.frame = CGRectMake(22, 205, w - 44, 26);
+    self.separator.frame = CGRectMake(22, topInset + 148, w - 44, 0.5);
+    self.upNextHeading.frame = CGRectMake(22, topInset + 205, w - 44, 26);
 
     CGFloat editHeight = self.editingQueue ? 64 : 0;
-    self.bottomBar.frame = CGRectMake(22, 158, w - 44, 40);
-    self.editBar.frame = CGRectMake(0, panelHeight - 64, w, 64);
+    self.bottomBar.frame = CGRectMake(22, topInset + 158, w - 44, 40);
+    self.editBar.frame = CGRectMake(0, panelHeight - 64 - bottomInset, w, 64);
     CGFloat optionWidth = (w - 44) / 3.0;
     self.shuffleButton.frame = CGRectMake(0, 0, optionWidth - 5, 38);
     self.repeatButton.frame = CGRectMake(optionWidth, 0, optionWidth - 5, 38);
     self.timerButton.frame = CGRectMake(optionWidth * 2, 0, optionWidth - 5, 38);
     self.removeButton.frame = CGRectMake(22, 8, w - 44, 48);
-    self.tableView.frame = CGRectMake(0, 240, w, MAX(80, panelHeight - 240 - editHeight));
+    CGFloat tableTop = topInset + 240;
+    self.tableView.frame = CGRectMake(0, tableTop, w, MAX(80, panelHeight - tableTop - editHeight - bottomInset));
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -770,9 +771,15 @@ static void SGROpenQueue(void) {
     UIViewController *top = SGRQTop(window.rootViewController);
     if (!top || top.presentedViewController) return;
     SGRQueueSheet *sheet = [SGRQueueSheet new];
-    sheet.modalPresentationStyle = UIModalPresentationOverFullScreen;
-    sheet.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
-    [top presentViewController:sheet animated:NO completion:nil];
+    sheet.modalPresentationStyle = UIModalPresentationPageSheet;
+    if (@available(iOS 15.0, *)) {
+        UISheetPresentationController *presentation = sheet.sheetPresentationController;
+        presentation.detents = @[UISheetPresentationControllerDetent.largeDetent];
+        presentation.prefersGrabberVisible = YES;
+        presentation.preferredCornerRadius = 24;
+        presentation.prefersScrollingExpandsWhenScrolledToEdge = YES;
+    }
+    [top presentViewController:sheet animated:YES completion:nil];
 }
 
 void SGRInstallCustomQueue(UIView *button) {
