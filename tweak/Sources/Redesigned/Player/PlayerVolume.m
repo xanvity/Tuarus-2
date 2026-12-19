@@ -299,18 +299,14 @@ static char kVolumeKey, kPlayKey, kProgressSliderKey;
 
 // Read at launch, as the player's other switches are: the footer asks on every layout pass.
 BOOL SGRPlayerVolumeOn(void) {
-    static BOOL on;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-        id shown = [defaults objectForKey:SGRKeyPlayerVolume];
-        id hidden = [defaults objectForKey:SGRKeyHidePlayerVolume];
-        if (!shown && hidden) [defaults setBool:![hidden boolValue] forKey:SGRKeyPlayerVolume];
-        [defaults removeObjectForKey:SGRKeyHidePlayerVolume];
-        shown = [defaults objectForKey:SGRKeyPlayerVolume];
-        on = shown ? [shown boolValue] : hidden ? ![hidden boolValue] : SGFlag(SGRKeyPlayerVolume, SGAppearanceModeStored() == SGAppearanceModeAppleMusic);
-    });
-    return on;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    id shown = [defaults objectForKey:SGRKeyPlayerVolume];
+    id hidden = [defaults objectForKey:SGRKeyHidePlayerVolume];
+    if (!shown && hidden) [defaults setBool:![hidden boolValue] forKey:SGRKeyPlayerVolume];
+    [defaults removeObjectForKey:SGRKeyHidePlayerVolume];
+    shown = [defaults objectForKey:SGRKeyPlayerVolume];
+    return shown ? [shown boolValue] : hidden ? ![hidden boolValue]
+        : SGFlag(SGRKeyPlayerVolume, SGAppearanceModeStored() == SGAppearanceModeAppleMusic);
 }
 
 BOOL SGRPlayerPlaceVolume(UIView *stack, UIView *controls, UIView *row, CGFloat margin) {
