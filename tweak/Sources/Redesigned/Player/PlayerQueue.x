@@ -37,7 +37,11 @@ static NSString *SGRQArtist(SPTPlayerTrack *t) {
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.48];
     self.panel = [UIView new];
-    self.panel.backgroundColor = UIColor.secondarySystemBackgroundColor;
+    self.panel.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return traits.userInterfaceStyle == UIUserInterfaceStyleDark
+            ? [UIColor colorWithRed:0.055 green:0.060 blue:0.070 alpha:1]
+            : [UIColor colorWithRed:0.985 green:0.985 blue:0.990 alpha:1];
+    }];
     self.panel.layer.cornerRadius = 25;
     self.panel.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
     self.panel.clipsToBounds = YES;
@@ -65,7 +69,7 @@ static NSString *SGRQArtist(SPTPlayerTrack *t) {
     [self.panel addSubview:done];
 
     UILabel *playing = [[UILabel alloc] initWithFrame:CGRectMake(22, 63, 150, 18)];
-    playing.text = @"PLAYING";
+    playing.text = @"NOW PLAYING";
     playing.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
     playing.textColor = SGRQAccent();
     [self.panel addSubview:playing];
@@ -79,7 +83,7 @@ static NSString *SGRQArtist(SPTPlayerTrack *t) {
 
     self.trackTitle = [[UILabel alloc] initWithFrame:CGRectMake(89, 91, self.view.bounds.size.width-155, 23)];
     self.trackTitle.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-    self.trackTitle.textColor = SGRQAccent();
+    self.trackTitle.textColor = UIColor.labelColor;
     self.trackTitle.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [self.panel addSubview:self.trackTitle];
 
@@ -100,6 +104,12 @@ static NSString *SGRQArtist(SPTPlayerTrack *t) {
     rule.backgroundColor = UIColor.separatorColor;
     rule.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [self.panel addSubview:rule];
+
+    UILabel *upNext = [[UILabel alloc] initWithFrame:CGRectMake(22, 169, 180, 24)];
+    upNext.text = @"Playing Next";
+    upNext.font = [UIFont systemFontOfSize:19 weight:UIFontWeightBold];
+    upNext.textColor = UIColor.labelColor;
+    [self.panel addSubview:upNext];
 
     self.scroll = [UIScrollView new];
     self.scroll.alwaysBounceVertical = YES;
@@ -144,7 +154,7 @@ static NSString *SGRQArtist(SPTPlayerTrack *t) {
     CGFloat w = self.view.bounds.size.width, h = self.view.bounds.size.height;
     CGFloat ph = MIN(h-20, MAX(420, h*0.72));
     self.panel.frame = CGRectMake(0, h-ph, w, ph);
-    self.scroll.frame = CGRectMake(0, 166, w, ph-166-100);
+    self.scroll.frame = CGRectMake(0, 202, w, ph-202-100);
     CGFloat contentHeight = [self.list systemLayoutSizeFittingSize:CGSizeMake(w, UILayoutFittingCompressedSize.height)].height;
     self.list.frame = CGRectMake(0, 0, w, contentHeight);
     self.scroll.contentSize = CGSizeMake(w, contentHeight);

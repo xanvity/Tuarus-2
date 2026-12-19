@@ -379,6 +379,7 @@ static void lowerRow(UIView *row) {
 
     UIView *queue = SGRFindByIdentifier(host, @"QueueButtonNowPlaying", &kQueueKey);
     appleMusicQueueGlyph(queue);
+    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) SGRInstallCustomQueue(queue);
     CGFloat queueFrom = moveTo(arrangedAround(queue, host), queue, CGPointMake(CGRectGetMidX(queue.bounds), CGRectGetMidY(queue.bounds)), host, round(width * (rtl ? kLeading : kTrailing)));
 
     UIView *anchor = glyph ?: (connect ?: queue);

@@ -786,6 +786,8 @@ static UIViewController *modSettingsPage(void) {
         coloredPageRow(@"Home", @"house", orange, ^UIViewController *{ return SGHomeSettingsPage(); }),
         coloredPageRow(@"Custom Backgrounds", @"rectangle.stack.badge.play", purple, ^UIViewController *{ return SGCustomBackgroundSettingsPage(); }),
         coloredPageRow(@"Player", @"play.circle", red, ^UIViewController *{ return SGPlayerSettingsPage(); }),
+        visualizerStyle,
+        coloredPageRow(@"Lyrics", @"quote.bubble", amber, ^UIViewController *{ return SGLyricsSettingsPage(); }),
     ]];
     if (SGRedesignedUIStored()) {
         [mainPages addObject:coloredPageRow(@"Albums", @"square.stack", green, ^UIViewController *{ return SGRAlbumSettingsPage(); })];
@@ -862,6 +864,8 @@ static UIViewController *modSettingsPage(void) {
         autoMix,
         gameMode,
         titleColor,
+        playlistMotion,
+        playerEffects,
         airPlay,
         carPlay,
         flashlightSync,
@@ -875,27 +879,21 @@ static UIViewController *modSettingsPage(void) {
         coloredPageRow(@"AirPods gestures", @"airpods.pro", teal, ^UIViewController *{ return SGHeadGesturesSettingsPage(); }),
         coloredPageRow(@"Listening stats", @"chart.bar", indigo, ^UIViewController *{ return SGListeningStatsPage(); }),
     ]];
-    if (SGRedesignedUIStored()) {
-        SGModRow *karaoke = coloredPageRow(@"Karaoke", @"music.mic", purple, ^UIViewController *{ return SGRKaraokeSettingsPage(); });
-        karaoke.value = ^NSString *{ return SGRKaraokeSummary(); };
-        karaoke.refreshOn = SGSingModelDidChangeNotification;
+    SGModRow *karaoke = coloredPageRow(@"Karaoke", @"music.mic", purple, ^UIViewController *{ return SGRKaraokeSettingsPage(); });
+    karaoke.value = ^NSString *{ return SGRKaraokeSummary(); };
+    karaoke.refreshOn = SGSingModelDidChangeNotification;
 
-        NSMutableArray<SGModRow *> *chromaRows = [NSMutableArray arrayWithArray:@[
-            coloredPageRow(@"Lyrics", @"quote.bubble", amber, ^UIViewController *{ return SGLyricsSettingsPage(); }),
-            visualizerStyle,
-            playlistMotion,
-            playerEffects,
-            karaoke,
-        ]];
-        [sections addObject:SGSection(@"CHROMA", chromaRows)];
-    } else {
-        [sections addObject:SGSection(@"YOUR SPOTIFY", @[
-            coloredPageRow(@"Lyrics", @"quote.bubble", amber, ^UIViewController *{ return SGLyricsSettingsPage(); }),
-            visualizerStyle,
-            playlistMotion,
-            playerEffects,
-        ])];
-    }
+    // Chroma is an additional feature group. Existing shortcuts above remain in place.
+    SGModRow *chromaIdentity = SGStatRow(@"Chroma", ^NSString *{ return @"Taurus 2"; });
+    chromaIdentity.image = [UIImage imageWithContentsOfFile:@"/Library/MobileSubstrate/DynamicLibraries/chroma.png"];
+    [sections addObject:SGSection(@"CHROMA", @[
+        chromaIdentity,
+        coloredPageRow(@"Lyrics", @"quote.bubble", amber, ^UIViewController *{ return SGLyricsSettingsPage(); }),
+        visualizerStyle,
+        playlistMotion,
+        playerEffects,
+        karaoke,
+    ])];
     [mediaRows addObject:ambient];
     [mediaRows addObject:losslessSoulseek];
     [sections addObject:SGSection(@"PLAYBACK & AUDIO", mediaRows)];
