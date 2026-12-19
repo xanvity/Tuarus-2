@@ -119,7 +119,7 @@ private func dspEffects() -> [DSPEffect] {
         ]),
         DSPEffect(id: DSPKey.spatial, key: DSPKey.spatial, title: "Taurus Spatial", symbol: "waveform.path", controls: [
             DSPControl(title: "Output", kind: .outputRoute),
-            DSPControl(title: "Profile", kind: .choice(key: DSPKey.spatialProfile, options: ["Music", "Cinema", "Vocal", "Gaming"])),
+            DSPControl(title: "Profile", kind: .choice(key: DSPKey.spatialProfile, options: ["Music", "Cinema", "Vocal", "Gaming", "Headphones", "AirPlay"])),
             DSPControl(title: "Width", kind: .slider(key: DSPKey.spatialWidth, unit: "%", multiplier: 1)),
             DSPControl(title: "Depth", kind: .slider(key: DSPKey.spatialDepth, unit: "%", multiplier: 1)),
             DSPControl(title: "Vocal focus", kind: .slider(key: DSPKey.spatialFocus, unit: "%", multiplier: 1))

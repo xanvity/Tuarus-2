@@ -32,7 +32,7 @@ static const SGDSPNumberKey kNumbers[] = {
     {SGKeyDSPSpatialWidth,       {0, 100, 58, 1}},
     {SGKeyDSPSpatialDepth,       {0, 100, 32, 1}},
     {SGKeyDSPSpatialFocus,       {0, 100, 25, 1}},
-    {SGKeyDSPSpatialProfile,     {0, 3, 0, 1}},
+    {SGKeyDSPSpatialProfile,     {0, 5, 0, 1}},
 };
 
 static NSDictionary<NSString *, NSString *> *stringDefaults(void) {
@@ -101,8 +101,13 @@ void SGDSPSetNumber(NSString *key, double value) {
     value = MAX(range.min, MIN(range.max, value));
     [store() setDouble:value forKey:key];
     if ([key isEqualToString:SGKeyDSPSpatialProfile]) {
-        static const double profiles[4][3] = {
-            {58, 32, 25}, {72, 62, 12}, {42, 20, 78}, {64, 42, 35}
+        static const double profiles[6][3] = {
+            {58, 32, 25}, // Music
+            {72, 62, 12}, // Cinema
+            {42, 20, 78}, // Vocal
+            {64, 42, 35}, // Gaming
+            {48, 22, 52}, // Headphones
+            {56, 28, 40}  // AirPlay
         };
         NSUInteger profile = (NSUInteger)lround(value);
         [store() setDouble:profiles[profile][0] forKey:SGKeyDSPSpatialWidth];
