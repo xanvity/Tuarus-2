@@ -26,21 +26,35 @@ static void runConvolver(void *state, float *left, float *right, uint32_t frames
 
 typedef struct {
     float width, depth, focus;
+    float lowPassCoefficient;
+    float sideLow, allpassInput, allpassOutput;
 } SGDSPSpatialState;
 
+// A stereo-only spatial enhancer: keep bass centered, shape the side channel,
+// and add restrained phase decorrelation. This is not object-based Atmos decoding.
 static void runSpatial(void *opaque, float *left, float *right, uint32_t frames) {
     SGDSPSpatialState *state = opaque;
-    const float width = 0.65f + state->width * 0.0085f;
-    const float depth = state->depth * 0.0007f;
-    const float focus = 1.0f + state->focus * 0.0012f;
+    const float width = 0.82f + state->width * 0.0062f;
+    const float depth = state->depth * 0.0015f;
+    const float focus = 1.0f + state->focus * 0.00065f;
+    const float allpassAmount = 0.08f + depth * 0.22f;
     for (uint32_t i = 0; i < frames; i++) {
         const float mid = (left[i] + right[i]) * 0.5f;
         const float side = (left[i] - right[i]) * 0.5f;
+
+        state->sideLow += state->lowPassCoefficient * (side - state->sideLow);
+        const float sideHigh = side - state->sideLow;
+        const float decorrelated = -allpassAmount * sideHigh + state->allpassInput
+                                 + allpassAmount * state->allpassOutput;
+        state->allpassInput = sideHigh;
+        state->allpassOutput = decorrelated;
+
+        const float shapedSide = state->sideLow * 0.82f
+                               + sideHigh * width
+                               + (decorrelated - sideHigh) * depth;
         const float centered = mid * focus;
-        const float widened = side * width;
-        const float ambience = (left[i] + right[i]) * depth;
-        left[i] = centered + widened + ambience;
-        right[i] = centered - widened + ambience;
+        left[i] = centered + shapedSide;
+        right[i] = centered - shapedSide;
     }
 }
 
@@ -599,6 +613,8 @@ void SGDSPEngineSetSpatial(SGDSPEngine *engine, bool on, double width, double de
     state->width = (float)fmax(0, fmin(100, width));
     state->depth = (float)fmax(0, fmin(100, depth));
     state->focus = (float)fmax(0, fmin(100, vocalFocus));
+    // Approximately 520 Hz low-frequency side-channel crossover at the engine rate.
+    state->lowPassCoefficient = (float)(1.0 - exp(-2.0 * M_PI * 520.0 / engine->rate));
     install(engine, SlotSpatial, state);
 }
 

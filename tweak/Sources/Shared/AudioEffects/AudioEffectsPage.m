@@ -258,7 +258,7 @@ static NSArray<SGDSPEffect *> *effects(void) {
         effect(SGKeyDSPCrossfeed, @"Crossfeed", @"Softer stereo on headphones", @"ear", sg_crossfeedTint(), @[
             choice(@"Preset", SGKeyDSPCrossfeedMode, SGDSPCrossfeedModeNames()),
         ]),
-        effect(SGKeyDSPSpatial, @"Spatial Audio", nil, @"waveform.path", sg_spatialTint(), @[
+        effect(SGKeyDSPSpatial, @"Taurus Spatial", @"Stereo spatial enhancement · not Dolby Atmos decoding", @"waveform.path", sg_spatialTint(), @[
             choice(@"Profile", SGKeyDSPSpatialProfile, @[@"Music", @"Cinema", @"Vocal", @"Gaming"]),
             slider(@"Width", SGKeyDSPSpatialWidth, @"%"),
             slider(@"Depth", SGKeyDSPSpatialDepth, @"%"),
