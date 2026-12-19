@@ -9,7 +9,7 @@ include $(THEOS)/makefiles/common.mk
 
 # Chroma's section mark is installed beside the tweak so the settings UI can load it.
 after-stage::
-	@mkdir -p "$(THEOS_STAGING_DIR)/Library/MobileSubstrate/DynamicLibraries"
+	@mkdir -p "$(THEOS_STAGING_DIR)$(THEOS_PACKAGE_INSTALL_PREFIX)/Library/MobileSubstrate/DynamicLibraries"
 	@cp Resources/chroma.png "$(THEOS_STAGING_DIR)/Library/MobileSubstrate/DynamicLibraries/chroma.png"
 
 TWEAK_NAME := spotifyglass
