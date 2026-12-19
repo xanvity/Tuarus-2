@@ -297,9 +297,15 @@ static UIViewController *SGRQTop(UIViewController *c) {
     return c;
 }
 static void SGROpenQueue(void) {
-    UIWindow *w = UIApplication.sharedApplication.keyWindow;
-    if (!w) for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) if ([scene isKindOfClass:UIWindowScene.class])
-        for (UIWindow *candidate in ((UIWindowScene *)scene).windows) if (candidate.isKeyWindow) { w = candidate; break; }
+    UIWindow *w = nil;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class] || scene.activationState != UISceneActivationStateForegroundActive) continue;
+        for (UIWindow *candidate in ((UIWindowScene *)scene).windows) {
+            if (candidate.isKeyWindow) { w = candidate; break; }
+        }
+        if (w) break;
+    }
+    if (!w.rootViewController) return;
     UIViewController *top = SGRQTop(w.rootViewController);
     if (!top || top.presentedViewController) return;
     SGRQueueSheet *sheet = [SGRQueueSheet new];
