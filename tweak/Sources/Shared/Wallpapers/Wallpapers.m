@@ -403,7 +403,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     [task resume];
 }
 - (void)importWallpaper {
-    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTType.video] asCopy:YES];
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"public.movie"] inMode:UIDocumentPickerModeImport];
     picker.delegate = self;
     picker.allowsMultipleSelection = YES;
     [self presentViewController:picker animated:YES completion:nil];
@@ -532,7 +532,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
         [self applyWallpaperAtURL:url];
     }]];
     [actions addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
         actions.popoverPresentationController.sourceView = collectionView;
         actions.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(collectionView.bounds), CGRectGetMidY(collectionView.bounds), 1, 1);
     }
