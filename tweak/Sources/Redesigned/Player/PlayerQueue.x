@@ -1,4 +1,4 @@
-// Taurus 2 custom queue. Spotify remains the source of playback state and supported actions.
+// Taurus 2 queue — native Spotify queue data, native-feeling Apple Music layout.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 #import "Headers/SPTPlayer.h"
@@ -7,316 +7,663 @@
 #import "Redesigned/Kit/SGRBridges.h"
 
 extern id SGLandscapeRegisteredPlayer(void);
+
 static char kSGRQueueGestureKey, kSGRQueueTargetKey;
 static void SGROpenQueue(void);
 
-static UIColor *SGRQAccent(void) { return [UIColor colorWithRed:0.20 green:0.82 blue:0.43 alpha:1]; }
-static NSString *SGRQTitle(SPTPlayerTrack *t) {
-    return [t.trackTitle isKindOfClass:NSString.class] && t.trackTitle.length ? t.trackTitle : @"Unknown track";
-}
-static NSString *SGRQArtist(SPTPlayerTrack *t) {
-    return [t.artistName isKindOfClass:NSString.class] && t.artistName.length ? t.artistName : @"Unknown artist";
+static UIColor *SGRQAccent(void) {
+    return [UIColor colorWithRed:0.20 green:0.82 blue:0.43 alpha:1.0];
 }
 
-@interface SGRQueueSheet : UIViewController <SGPlayerStateObserver>
-@property(nonatomic,strong) UIView *panel;
-@property(nonatomic,strong) UIScrollView *scroll;
-@property(nonatomic,strong) UIStackView *list;
-@property(nonatomic,strong) UILabel *trackTitle;
-@property(nonatomic,strong) UILabel *artist;
-@property(nonatomic,strong) UIImageView *artwork;
-@property(nonatomic,strong) UIButton *play;
-@property(nonatomic,strong) UIButton *shuffle;
-@property(nonatomic,strong) UIButton *repeat;
-@property(nonatomic,strong) UIButton *timer;
-@property(nonatomic,assign) BOOL closing;
+static NSString *SGRQTitle(SPTPlayerTrack *track) {
+    NSString *value = track.trackTitle;
+    return [value isKindOfClass:NSString.class] && value.length ? value : @"Unknown Track";
+}
+
+static NSString *SGRQArtist(SPTPlayerTrack *track) {
+    NSString *value = track.artistName;
+    return [value isKindOfClass:NSString.class] && value.length ? value : @"Unknown Artist";
+}
+
+static NSString *SGRQUID(SPTPlayerTrack *track) {
+    @try {
+        id value = [track valueForKey:@"UID"];
+        return [value isKindOfClass:NSString.class] && [value length] ? value : nil;
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
+static BOOL SGRQIsRealTrack(id value) {
+    if (![value isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) return NO;
+    NSString *uri = SGURIString([value valueForKey:@"URI"]);
+    if (!uri.length) return NO;
+    return ![uri hasPrefix:@"spotify:delimiter"] && ![uri hasPrefix:@"spotify:meta:"];
+}
+
+@interface SPTPlayerQueue : NSObject
+@property (nonatomic, copy) NSArray<SPTPlayerTrack *> *nextTracks;
+@property (nonatomic, copy) NSString *revision;
+@end
+
+@interface NSObject (SGRQueuePrivateAPI)
+- (void)fetchQueue:(void (^)(SPTPlayerQueue *queue))completion on:(dispatch_queue_t)queue;
+- (id)setQueue:(SPTPlayerQueue *)queue;
+@end
+
+@interface SGRQueueCell : UITableViewCell
+@property (nonatomic, strong) UIImageView *cover;
+@property (nonatomic, strong) UILabel *trackTitle;
+@property (nonatomic, strong) UILabel *artist;
+@property (nonatomic, copy) NSString *representedURI;
+@end
+
+@implementation SGRQueueCell
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
+    self = [super initWithStyle:UITableViewCellStyleDefault reuseIdentifier:reuseIdentifier];
+    if (!self) return nil;
+    self.backgroundColor = UIColor.clearColor;
+    self.contentView.backgroundColor = UIColor.clearColor;
+    self.selectionStyle = UITableViewCellSelectionStyleDefault;
+
+    _cover = [UIImageView new];
+    _cover.contentMode = UIViewContentModeScaleAspectFill;
+    _cover.clipsToBounds = YES;
+    _cover.layer.cornerRadius = 4;
+    _cover.backgroundColor = UIColor.tertiarySystemFillColor;
+    [self.contentView addSubview:_cover];
+
+    _trackTitle = [UILabel new];
+    _trackTitle.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+    _trackTitle.textColor = UIColor.labelColor;
+    _trackTitle.lineBreakMode = NSLineBreakByTruncatingTail;
+    [self.contentView addSubview:_trackTitle];
+
+    _artist = [UILabel new];
+    _artist.font = [UIFont systemFontOfSize:13];
+    _artist.textColor = UIColor.secondaryLabelColor;
+    _artist.lineBreakMode = NSLineBreakByTruncatingTail;
+    [self.contentView addSubview:_artist];
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat h = self.contentView.bounds.size.height;
+    CGFloat left = self.isEditing ? 48 : 20;
+    self.cover.frame = CGRectMake(left, (h - 48) / 2, 48, 48);
+    CGFloat textX = left + 60;
+    CGFloat right = self.showsReorderControl ? 42 : 18;
+    self.trackTitle.frame = CGRectMake(textX, 12, MAX(40, self.contentView.bounds.size.width - textX - right), 22);
+    self.artist.frame = CGRectMake(textX, 35, MAX(40, self.contentView.bounds.size.width - textX - right), 19);
+}
+- (void)prepareForReuse {
+    [super prepareForReuse];
+    self.representedURI = nil;
+    self.cover.image = [UIImage systemImageNamed:@"music.note"];
+}
+@end
+
+@interface SGRQueueSheet : UIViewController <SGPlayerStateObserver, UITableViewDataSource, UITableViewDelegate>
+@property (nonatomic, strong) UIView *panel;
+@property (nonatomic, strong) UIView *grabber;
+@property (nonatomic, strong) UILabel *heading;
+@property (nonatomic, strong) UIButton *editButton;
+@property (nonatomic, strong) UILabel *currentSection;
+@property (nonatomic, strong) UIImageView *currentArtwork;
+@property (nonatomic, strong) UILabel *currentTitle;
+@property (nonatomic, strong) UILabel *currentArtist;
+@property (nonatomic, strong) UIButton *currentPlayback;
+@property (nonatomic, strong) UIView *separator;
+@property (nonatomic, strong) UILabel *upNextHeading;
+@property (nonatomic, strong) UITableView *tableView;
+@property (nonatomic, strong) UIView *bottomBar;
+@property (nonatomic, strong) UIButton *shuffleButton;
+@property (nonatomic, strong) UIButton *repeatButton;
+@property (nonatomic, strong) UIButton *timerButton;
+@property (nonatomic, strong) UIView *editBar;
+@property (nonatomic, strong) UIButton *removeButton;
+@property (nonatomic, copy) NSArray<SPTPlayerTrack *> *tracks;
+@property (nonatomic, strong) NSMutableSet<NSString *> *editableUIDs;
+@property (nonatomic, strong) NSMutableSet<NSString *> *selectedUIDs;
+@property (nonatomic, assign) BOOL editingQueue;
+@property (nonatomic, assign) BOOL closing;
+@property (nonatomic, assign) BOOL queueWriteInFlight;
 @end
 
 @implementation SGRQueueSheet
+
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.48];
+    self.tracks = @[];
+    self.editableUIDs = [NSMutableSet set];
+    self.selectedUIDs = [NSMutableSet set];
+    self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.42];
+
     self.panel = [UIView new];
     self.panel.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
         return traits.userInterfaceStyle == UIUserInterfaceStyleDark
-            ? [UIColor colorWithRed:0.055 green:0.060 blue:0.070 alpha:1]
-            : [UIColor colorWithRed:0.985 green:0.985 blue:0.990 alpha:1];
+            ? [UIColor colorWithRed:0.055 green:0.058 blue:0.064 alpha:1]
+            : [UIColor colorWithRed:0.985 green:0.985 blue:0.985 alpha:1];
     }];
-    self.panel.layer.cornerRadius = 25;
+    self.panel.layer.cornerRadius = 22;
     self.panel.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
     self.panel.clipsToBounds = YES;
     [self.view addSubview:self.panel];
 
-    UIView *handle = [[UIView alloc] initWithFrame:CGRectMake(0, 9, 36, 5)];
-    handle.backgroundColor = UIColor.tertiaryLabelColor;
-    handle.layer.cornerRadius = 2.5;
-    handle.center = CGPointMake(self.view.bounds.size.width/2, 12);
-    handle.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
-    [self.panel addSubview:handle];
-
-    UILabel *heading = [[UILabel alloc] initWithFrame:CGRectMake(22, 23, 180, 36)];
-    heading.text = @"Queue";
-    heading.font = [UIFont systemFontOfSize:25 weight:UIFontWeightBold];
-    heading.textColor = UIColor.labelColor;
-    [self.panel addSubview:heading];
-
-    UIButton *done = [UIButton buttonWithType:UIButtonTypeSystem];
-    done.frame = CGRectMake(self.view.bounds.size.width-76, 22, 56, 38);
-    done.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-    [done setTitle:@"Done" forState:UIControlStateNormal];
-    done.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
-    [done addTarget:self action:@selector(close) forControlEvents:UIControlEventTouchUpInside];
-    [self.panel addSubview:done];
-
-    UILabel *playing = [[UILabel alloc] initWithFrame:CGRectMake(22, 63, 150, 18)];
-    playing.text = @"NOW PLAYING";
-    playing.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
-    playing.textColor = SGRQAccent();
-    [self.panel addSubview:playing];
-
-    self.artwork = [[UIImageView alloc] initWithFrame:CGRectMake(22, 88, 54, 54)];
-    self.artwork.backgroundColor = UIColor.tertiarySystemFillColor;
-    self.artwork.layer.cornerRadius = 5;
-    self.artwork.clipsToBounds = YES;
-    self.artwork.contentMode = UIViewContentModeScaleAspectFill;
-    [self.panel addSubview:self.artwork];
-
-    self.trackTitle = [[UILabel alloc] initWithFrame:CGRectMake(89, 91, self.view.bounds.size.width-155, 23)];
-    self.trackTitle.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-    self.trackTitle.textColor = UIColor.labelColor;
-    self.trackTitle.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    [self.panel addSubview:self.trackTitle];
-
-    self.artist = [[UILabel alloc] initWithFrame:CGRectMake(89, 116, self.view.bounds.size.width-155, 20)];
-    self.artist.font = [UIFont systemFontOfSize:13];
-    self.artist.textColor = UIColor.secondaryLabelColor;
-    self.artist.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    [self.panel addSubview:self.artist];
-
-    self.play = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.play.frame = CGRectMake(self.view.bounds.size.width-58, 94, 36, 40);
-    self.play.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-    self.play.tintColor = UIColor.labelColor;
-    [self.play addTarget:self action:@selector(togglePlayback) forControlEvents:UIControlEventTouchUpInside];
-    [self.panel addSubview:self.play];
-
-    UIView *rule = [[UIView alloc] initWithFrame:CGRectMake(22, 155, self.view.bounds.size.width-44, 0.5)];
-    rule.backgroundColor = UIColor.separatorColor;
-    rule.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    [self.panel addSubview:rule];
-
-    UILabel *upNext = [[UILabel alloc] initWithFrame:CGRectMake(22, 169, 180, 24)];
-    upNext.text = @"Playing Next";
-    upNext.font = [UIFont systemFontOfSize:19 weight:UIFontWeightBold];
-    upNext.textColor = UIColor.labelColor;
-    [self.panel addSubview:upNext];
-
-    self.scroll = [UIScrollView new];
-    self.scroll.alwaysBounceVertical = YES;
-    [self.panel addSubview:self.scroll];
-    self.list = [UIStackView new];
-    self.list.axis = UILayoutConstraintAxisVertical;
-    self.list.spacing = 0;
-    [self.scroll addSubview:self.list];
-
-    UIStackView *actions = [UIStackView new];
-    actions.axis = UILayoutConstraintAxisHorizontal;
-    actions.distribution = UIStackViewDistributionFillEqually;
-    actions.spacing = 8;
-    actions.frame = CGRectMake(16, self.view.bounds.size.height-88, self.view.bounds.size.width-32, 60);
-    actions.autoresizingMask = UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleWidth;
-    self.shuffle = [self makeAction:@"Shuffle" icon:@"shuffle" selector:@selector(toggleShuffle)];
-    self.repeat = [self makeAction:@"Repeat" icon:@"repeat" selector:@selector(toggleRepeat)];
-    self.timer = [self makeAction:@"Timer" icon:@"timer" selector:@selector(showTimer)];
-    [actions addArrangedSubview:self.shuffle];
-    [actions addArrangedSubview:self.repeat];
-    [actions addArrangedSubview:self.timer];
-    [self.panel addSubview:actions];
-
+    self.grabber = [[UIView alloc] initWithFrame:CGRectZero];
+    self.grabber.backgroundColor = UIColor.tertiaryLabelColor;
+    self.grabber.layer.cornerRadius = 2;
+    self.grabber.userInteractionEnabled = YES;
+    [self.panel addSubview:self.grabber];
     UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(drag:)];
-    [self.panel addGestureRecognizer:pan];
+    [self.grabber addGestureRecognizer:pan];
+
+    self.heading = [UILabel new];
+    self.heading.text = @"Queue";
+    self.heading.font = [UIFont systemFontOfSize:23 weight:UIFontWeightBold];
+    self.heading.textColor = UIColor.labelColor;
+    [self.panel addSubview:self.heading];
+
+    self.editButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.editButton setTitle:@"Edit" forState:UIControlStateNormal];
+    self.editButton.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+    [self.editButton addTarget:self action:@selector(toggleEditing) forControlEvents:UIControlEventTouchUpInside];
+    [self.panel addSubview:self.editButton];
+
+    self.currentSection = [UILabel new];
+    self.currentSection.text = @"Currently Playing";
+    self.currentSection.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    self.currentSection.textColor = UIColor.secondaryLabelColor;
+    [self.panel addSubview:self.currentSection];
+
+    self.currentArtwork = [UIImageView new];
+    self.currentArtwork.contentMode = UIViewContentModeScaleAspectFill;
+    self.currentArtwork.clipsToBounds = YES;
+    self.currentArtwork.layer.cornerRadius = 5;
+    self.currentArtwork.backgroundColor = UIColor.tertiarySystemFillColor;
+    [self.panel addSubview:self.currentArtwork];
+
+    self.currentTitle = [UILabel new];
+    self.currentTitle.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    self.currentTitle.textColor = UIColor.labelColor;
+    self.currentTitle.lineBreakMode = NSLineBreakByTruncatingTail;
+    [self.panel addSubview:self.currentTitle];
+
+    self.currentArtist = [UILabel new];
+    self.currentArtist.font = [UIFont systemFontOfSize:13];
+    self.currentArtist.textColor = UIColor.secondaryLabelColor;
+    self.currentArtist.lineBreakMode = NSLineBreakByTruncatingTail;
+    [self.panel addSubview:self.currentArtist];
+
+    self.currentPlayback = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.currentPlayback.tintColor = UIColor.labelColor;
+    [self.currentPlayback addTarget:self action:@selector(togglePlayback) forControlEvents:UIControlEventTouchUpInside];
+    [self.panel addSubview:self.currentPlayback];
+
+    self.separator = [UIView new];
+    self.separator.backgroundColor = UIColor.separatorColor;
+    [self.panel addSubview:self.separator];
+
+    self.upNextHeading = [UILabel new];
+    self.upNextHeading.text = @"Up Next";
+    self.upNextHeading.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold];
+    self.upNextHeading.textColor = UIColor.labelColor;
+    [self.panel addSubview:self.upNextHeading];
+
+    self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
+    self.tableView.backgroundColor = UIColor.clearColor;
+    self.tableView.separatorColor = UIColor.separatorColor;
+    self.tableView.separatorInset = UIEdgeInsetsMake(0, 80, 0, 20);
+    self.tableView.rowHeight = 68;
+    self.tableView.estimatedRowHeight = 68;
+    self.tableView.dataSource = self;
+    self.tableView.delegate = self;
+    self.tableView.alwaysBounceVertical = YES;
+    self.tableView.showsVerticalScrollIndicator = NO;
+    self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    [self.tableView registerClass:SGRQueueCell.class forCellReuseIdentifier:@"QueueTrack"];
+    [self.panel addSubview:self.tableView];
+
+    self.bottomBar = [UIView new];
+    self.bottomBar.backgroundColor = self.panel.backgroundColor;
+    [self.panel addSubview:self.bottomBar];
+
+    self.shuffleButton = [self optionButton:@"Shuffle" symbol:@"shuffle" action:@selector(toggleShuffle)];
+    self.repeatButton = [self optionButton:@"Repeat" symbol:@"repeat" action:@selector(toggleRepeat)];
+    self.timerButton = [self optionButton:@"Sleep Timer" symbol:@"timer" action:@selector(showTimer)];
+    [self.bottomBar addSubview:self.shuffleButton];
+    [self.bottomBar addSubview:self.repeatButton];
+    [self.bottomBar addSubview:self.timerButton];
+
+    self.editBar = [UIView new];
+    self.editBar.backgroundColor = self.panel.backgroundColor;
+    self.editBar.hidden = YES;
+    [self.panel addSubview:self.editBar];
+
+    self.removeButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.removeButton setTitle:@"Remove" forState:UIControlStateNormal];
+    self.removeButton.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+    [self.removeButton setTitleColor:UIColor.systemRedColor forState:UIControlStateNormal];
+    [self.removeButton addTarget:self action:@selector(removeSelectedTracks) forControlEvents:UIControlEventTouchUpInside];
+    [self.editBar addSubview:self.removeButton];
+
     [self rebuild];
+    [self refreshEditableUIDs];
     SGAddPlayerStateObserver(self);
 }
-- (UIButton *)makeAction:(NSString *)title icon:(NSString *)icon selector:(SEL)selector {
-    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-    [b setImage:[UIImage systemImageNamed:icon] forState:UIControlStateNormal];
-    [b setTitle:[@"  " stringByAppendingString:title] forState:UIControlStateNormal];
-    b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    b.backgroundColor = UIColor.tertiarySystemBackgroundColor;
-    b.layer.cornerRadius = 12;
-    b.tintColor = UIColor.labelColor;
-    [b addTarget:self action:selector forControlEvents:UIControlEventTouchUpInside];
-    return b;
+
+- (UIButton *)optionButton:(NSString *)title symbol:(NSString *)symbol action:(SEL)action {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    [button setImage:[UIImage systemImageNamed:symbol] forState:UIControlStateNormal];
+    [button setTitle:[@"  " stringByAppendingString:title] forState:UIControlStateNormal];
+    button.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    button.tintColor = UIColor.labelColor;
+    button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentCenter;
+    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    return button;
 }
+
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    CGFloat w = self.view.bounds.size.width, h = self.view.bounds.size.height;
-    CGFloat ph = MIN(h-20, MAX(420, h*0.72));
-    self.panel.frame = CGRectMake(0, h-ph, w, ph);
-    self.scroll.frame = CGRectMake(0, 202, w, ph-202-100);
-    CGFloat contentHeight = [self.list systemLayoutSizeFittingSize:CGSizeMake(w, UILayoutFittingCompressedSize.height)].height;
-    self.list.frame = CGRectMake(0, 0, w, contentHeight);
-    self.scroll.contentSize = CGSizeMake(w, contentHeight);
+    CGFloat w = self.view.bounds.size.width;
+    CGFloat h = self.view.bounds.size.height;
+    CGFloat panelHeight = MIN(h - 18, MAX(470, h * 0.88));
+    self.panel.frame = CGRectMake(0, h - panelHeight, w, panelHeight);
+
+    self.grabber.frame = CGRectMake((w - 36) / 2, 9, 36, 4);
+    self.heading.frame = CGRectMake(22, 24, w - 112, 34);
+    self.editButton.frame = CGRectMake(w - 78, 20, 56, 40);
+
+    self.currentSection.frame = CGRectMake(22, 65, w - 44, 18);
+    self.currentArtwork.frame = CGRectMake(22, 91, 54, 54);
+    self.currentTitle.frame = CGRectMake(89, 91, w - 158, 23);
+    self.currentArtist.frame = CGRectMake(89, 116, w - 158, 20);
+    self.currentPlayback.frame = CGRectMake(w - 58, 98, 36, 36);
+
+    self.separator.frame = CGRectMake(22, 158, w - 44, 0.5);
+    self.upNextHeading.frame = CGRectMake(22, 171, w - 44, 30);
+
+    CGFloat bottomHeight = self.editingQueue ? 64 : 76;
+    self.bottomBar.frame = CGRectMake(0, panelHeight - bottomHeight, w, bottomHeight);
+    self.editBar.frame = self.bottomBar.frame;
+    CGFloat optionWidth = w / 3.0;
+    self.shuffleButton.frame = CGRectMake(0, 0, optionWidth, bottomHeight);
+    self.repeatButton.frame = CGRectMake(optionWidth, 0, optionWidth, bottomHeight);
+    self.timerButton.frame = CGRectMake(optionWidth * 2, 0, optionWidth, bottomHeight);
+    self.removeButton.frame = CGRectMake(22, 8, w - 44, 48);
+    self.tableView.frame = CGRectMake(0, 207, w, MAX(80, panelHeight - 207 - bottomHeight));
 }
+
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
     self.view.alpha = 0;
-    [UIView animateWithDuration:0.2 animations:^{ self.view.alpha = 1; }];
+    [UIView animateWithDuration:0.18 animations:^{ self.view.alpha = 1; }];
 }
-- (void)playerStateDidChange:(SPTPlayerState *)state {
-    dispatch_async(dispatch_get_main_queue(), ^{ if (self.isViewLoaded && !self.closing) [self rebuild]; });
-}
-- (void)rebuild {
-    SPTPlayerState *s = SGPlayerState();
-    if (!s || !s.track) return;
-    self.trackTitle.text = SGRQTitle(s.track);
-    self.artist.text = SGRQArtist(s.track);
-    [self.play setImage:[UIImage systemImageNamed:s.isPaused ? @"play.fill" : @"pause.fill"] forState:UIControlStateNormal];
-    NSString *uri = SGURIString(s.track.URI), *artURI = nil;
-    UIImage *art = SGRNowPlayingArtwork(&artURI, NULL);
-    self.artwork.image = [artURI isEqualToString:uri] ? art : [UIImage systemImageNamed:@"music.note"];
-    self.artwork.tintColor = UIColor.secondaryLabelColor;
 
-    for (UIView *v in self.list.arrangedSubviews) [self.list removeArrangedSubview:v], [v removeFromSuperview];
-    NSUInteger index = 0;
-    for (id item in ([s.future isKindOfClass:NSArray.class] ? s.future : @[])) {
-        if (![item isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) continue;
-        SPTPlayerTrack *t = item;
-        UIButton *row = [UIButton buttonWithType:UIButtonTypeCustom];
-        row.tag = index++;
-        row.frame = CGRectMake(0, 0, self.view.bounds.size.width, 66);
-        UIImageView *cover = [[UIImageView alloc] initWithFrame:CGRectMake(22, 8, 49, 49)];
-        cover.image = [UIImage systemImageNamed:@"music.note"];
-        cover.tintColor = UIColor.secondaryLabelColor;
-        __weak UIImageView *weakCover = cover;
-        SGRLoadTrackArtwork(t, ^(UIImage *image) {
-            if (image && weakCover) weakCover.image = image;
-        });
-        cover.backgroundColor = UIColor.tertiarySystemFillColor;
-        cover.layer.cornerRadius = 4;
-        cover.clipsToBounds = YES;
-        [row addSubview:cover];
-        UILabel *name = [[UILabel alloc] initWithFrame:CGRectMake(84, 8, self.view.bounds.size.width-128, 24)];
-        name.text = SGRQTitle(t);
-        name.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-        name.textColor = UIColor.labelColor;
-        name.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-        [row addSubview:name];
-        UILabel *by = [[UILabel alloc] initWithFrame:CGRectMake(84, 32, self.view.bounds.size.width-128, 20)];
-        by.text = SGRQArtist(t);
-        by.font = [UIFont systemFontOfSize:12];
-        by.textColor = UIColor.secondaryLabelColor;
-        by.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-        [row addSubview:by];
-        UIImageView *grip = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"line.3.horizontal"]];
-        grip.tintColor = UIColor.tertiaryLabelColor;
-        grip.frame = CGRectMake(self.view.bounds.size.width-34, 22, 18, 20);
-        grip.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-        [row addSubview:grip];
-        UIView *divider = [[UIView alloc] initWithFrame:CGRectMake(84, 65, self.view.bounds.size.width-106, 0.5)];
-        divider.backgroundColor = UIColor.separatorColor;
-        divider.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-        [row addSubview:divider];
-        [row addTarget:self action:@selector(selectTrack:) forControlEvents:UIControlEventTouchUpInside];
-        [self.list addArrangedSubview:row];
-        [row.heightAnchor constraintEqualToConstant:66].active = YES;
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.isViewLoaded && !self.closing && !self.editingQueue) [self rebuild];
+    });
+}
+
+- (void)rebuild {
+    SPTPlayerState *state = SGPlayerState();
+    if (!state) return;
+
+    self.currentTitle.text = SGRQTitle(state.track);
+    self.currentArtist.text = SGRQArtist(state.track);
+    [self.currentPlayback setImage:[UIImage systemImageNamed:state.isPaused ? @"play.fill" : @"pause.fill"] forState:UIControlStateNormal];
+
+    NSString *currentURI = SGURIString(state.track.URI);
+    NSString *artURI = nil;
+    UIImage *art = SGRNowPlayingArtwork(&artURI, NULL);
+    self.currentArtwork.image = [artURI isEqualToString:currentURI] ? art : [UIImage systemImageNamed:@"music.note"];
+    self.currentArtwork.tintColor = UIColor.secondaryLabelColor;
+
+    NSMutableArray *future = [NSMutableArray array];
+    for (id item in ([state.future isKindOfClass:NSArray.class] ? state.future : @[])) {
+        if (SGRQIsRealTrack(item)) [future addObject:item];
     }
-    if (!index) {
-        UILabel *empty = [UILabel new];
-        empty.text = @"No upcoming tracks";
-        empty.textAlignment = NSTextAlignmentCenter;
-        empty.textColor = UIColor.secondaryLabelColor;
-        [self.list addArrangedSubview:empty];
-        [empty.heightAnchor constraintEqualToConstant:72].active = YES;
+    self.tracks = future;
+    [self.tableView reloadData];
+
+    self.shuffleButton.tintColor = state.options.shufflingContext ? SGRQAccent() : UIColor.labelColor;
+    BOOL repeating = state.options.repeatingContext || state.options.repeatingTrack;
+    self.repeatButton.tintColor = repeating ? SGRQAccent() : UIColor.labelColor;
+    [self.repeatButton setImage:[UIImage systemImageNamed:state.options.repeatingTrack ? @"repeat.1" : @"repeat"] forState:UIControlStateNormal];
+    self.timerButton.tintColor = (SGSleepTimerCurrentMode() != SGSleepTimerOff || state.sleepTimer) ? SGRQAccent() : UIColor.labelColor;
+}
+
+- (void)refreshEditableUIDs {
+    id player = SGLandscapeRegisteredPlayer();
+    if (!player || ![player respondsToSelector:@selector(fetchQueue:on:)]) return;
+    __weak typeof(self) weakSelf = self;
+    @try {
+        [player fetchQueue:^(SPTPlayerQueue *queue) {
+            typeof(self) self = weakSelf;
+            if (!self || !queue) return;
+            NSMutableSet *uids = [NSMutableSet set];
+            for (id track in queue.nextTracks) {
+                NSString *uid = SGRQUID(track);
+                if (uid) [uids addObject:uid];
+            }
+            self.editableUIDs = uids;
+            if (!self.editingQueue) [self.tableView reloadData];
+        } on:dispatch_get_main_queue()];
+    } @catch (__unused NSException *exception) {}
+}
+
+- (BOOL)isEditableTrack:(SPTPlayerTrack *)track {
+    NSString *uid = SGRQUID(track);
+    return uid.length && [self.editableUIDs containsObject:uid];
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return self.tracks.count ? self.tracks.count : 1;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (!self.tracks.count) {
+        UITableViewCell *empty = [tableView dequeueReusableCellWithIdentifier:@"QueueEmpty"];
+        if (!empty) empty = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"QueueEmpty"];
+        empty.backgroundColor = UIColor.clearColor;
+        empty.textLabel.text = @"Nothing Up Next";
+        empty.textLabel.textColor = UIColor.secondaryLabelColor;
+        empty.textLabel.font = [UIFont systemFontOfSize:14];
+        empty.selectionStyle = UITableViewCellSelectionStyleNone;
+        return empty;
     }
-    [self.list layoutIfNeeded];
-    CGFloat contentHeight = [self.list systemLayoutSizeFittingSize:CGSizeMake(self.view.bounds.size.width, UILayoutFittingCompressedSize.height)].height;
-    self.list.frame = CGRectMake(0, 0, self.view.bounds.size.width, contentHeight);
-    self.scroll.contentSize = CGSizeMake(self.view.bounds.size.width, contentHeight);
+
+    SGRQueueCell *cell = [tableView dequeueReusableCellWithIdentifier:@"QueueTrack" forIndexPath:indexPath];
+    SPTPlayerTrack *track = self.tracks[indexPath.row];
+    NSString *uri = SGURIString(track.URI);
+    cell.representedURI = uri;
+    cell.trackTitle.text = SGRQTitle(track);
+    cell.artist.text = SGRQArtist(track);
+    cell.cover.image = [UIImage systemImageNamed:@"music.note"];
+    cell.cover.tintColor = UIColor.secondaryLabelColor;
+    cell.showsReorderControl = self.editingQueue && [self isEditableTrack:track];
+
+    if (self.editingQueue) {
+        NSString *uid = SGRQUID(track);
+        cell.accessoryType = uid && [self.selectedUIDs containsObject:uid] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+        cell.selectionStyle = [self isEditableTrack:track] ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
+    } else {
+        cell.accessoryType = UITableViewCellAccessoryNone;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    }
+
+    __weak SGRQueueCell *weakCell = cell;
+    SGRLoadTrackArtwork(track, ^(UIImage *image) {
+        if (image && [weakCell.representedURI isEqualToString:uri]) weakCell.cover.image = image;
+    });
+    return cell;
+}
+
+- (BOOL)tableView:(UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.row >= self.tracks.count) return NO;
+    return [self isEditableTrack:self.tracks[indexPath.row]];
+}
+
+- (BOOL)tableView:(UITableView *)tableView canMoveRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.row >= self.tracks.count) return NO;
+    return [self isEditableTrack:self.tracks[indexPath.row]];
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.row >= self.tracks.count) return;
+    SPTPlayerTrack *track = self.tracks[indexPath.row];
+    if (self.editingQueue) {
+        if (![self isEditableTrack:track]) {
+            [tableView deselectRowAtIndexPath:indexPath animated:YES];
+            return;
+        }
+        NSString *uid = SGRQUID(track);
+        if ([self.selectedUIDs containsObject:uid]) [self.selectedUIDs removeObject:uid];
+        else [self.selectedUIDs addObject:uid];
+        [tableView reloadRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationNone];
+        [self updateRemoveTitle];
+        return;
+    }
+    id player = SGLandscapeRegisteredPlayer();
+    if ([player respondsToSelector:@selector(skipToNextTrackWithOptions:track:)]) {
+        [player skipToNextTrackWithOptions:nil track:track];
+    }
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+}
+
+- (void)tableView:(UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (style != UITableViewCellEditingStyleDelete || indexPath.row >= self.tracks.count) return;
+    NSString *uid = SGRQUID(self.tracks[indexPath.row]);
+    if (uid) [self mutateQueueRemovingUIDs:[NSSet setWithObject:uid]];
+}
+
+- (void)tableView:(UITableView *)tableView moveRowAtIndexPath:(NSIndexPath *)sourceIndexPath toIndexPath:(NSIndexPath *)destinationIndexPath {
+    if (sourceIndexPath.row >= self.tracks.count || destinationIndexPath.row >= self.tracks.count) return;
+    NSMutableArray *ordered = [self.tracks mutableCopy];
+    SPTPlayerTrack *moving = ordered[sourceIndexPath.row];
+    [ordered removeObjectAtIndex:sourceIndexPath.row];
+    [ordered insertObject:moving atIndex:destinationIndexPath.row];
+    self.tracks = ordered;
+    [self persistMoveOfTrack:moving beforeTrack:(destinationIndexPath.row + 1 < ordered.count ? ordered[destinationIndexPath.row + 1] : nil)];
+}
+
+- (void)toggleEditing {
+    self.editingQueue = !self.editingQueue;
+    [self.selectedUIDs removeAllObjects];
+    [self.editButton setTitle:self.editingQueue ? @"Done" : @"Edit" forState:UIControlStateNormal];
+    self.bottomBar.hidden = self.editingQueue;
+    self.editBar.hidden = !self.editingQueue;
+    self.tableView.allowsMultipleSelectionDuringEditing = self.editingQueue;
+    [self.tableView setEditing:self.editingQueue animated:YES];
+    [self updateRemoveTitle];
     [self.view setNeedsLayout];
     [self.view layoutIfNeeded];
-    self.shuffle.tintColor = s.options.shufflingContext ? SGRQAccent() : UIColor.labelColor;
-    self.repeat.tintColor = (s.options.repeatingContext || s.options.repeatingTrack) ? SGRQAccent() : UIColor.labelColor;
-    [self.repeat setImage:[UIImage systemImageNamed:s.options.repeatingTrack ? @"repeat.1" : @"repeat"] forState:UIControlStateNormal];
-    self.timer.tintColor = (SGSleepTimerCurrentMode() != SGSleepTimerOff || s.sleepTimer) ? SGRQAccent() : UIColor.labelColor;
+    [self.tableView reloadData];
 }
-- (void)togglePlayback {
-    id p = SGLandscapeRegisteredPlayer(); SPTPlayerState *s = SGPlayerState();
-    if (s.isPaused && [p respondsToSelector:@selector(resume:)]) [p resume:nil];
-    else if ([p respondsToSelector:@selector(pause:)]) [p pause:nil];
+
+- (void)updateRemoveTitle {
+    NSUInteger count = self.selectedUIDs.count;
+    NSString *title = count ? [NSString stringWithFormat:@"Remove (%lu)", (unsigned long)count] : @"Remove";
+    [self.removeButton setTitle:title forState:UIControlStateNormal];
+    self.removeButton.enabled = count > 0 && !self.queueWriteInFlight;
+    self.removeButton.alpha = self.removeButton.enabled ? 1 : 0.45;
 }
-- (void)toggleShuffle {
-    id p = SGLandscapeRegisteredPlayer(); SPTPlayerState *s = SGPlayerState();
-    if ([p respondsToSelector:@selector(setShufflingContext:)]) [p setShufflingContext:!s.options.shufflingContext];
+
+- (void)removeSelectedTracks {
+    if (!self.selectedUIDs.count || self.queueWriteInFlight) return;
+    [self mutateQueueRemovingUIDs:[self.selectedUIDs copy]];
 }
-- (void)toggleRepeat {
-    id p = SGLandscapeRegisteredPlayer(); SPTPlayerState *s = SGPlayerState();
-    if (![p respondsToSelector:@selector(setRepeatingContext:)] || ![p respondsToSelector:@selector(setRepeatingTrack:)]) return;
-    if (s.options.repeatingTrack) [p setRepeatingTrack:NO];
-    else if (s.options.repeatingContext) { [p setRepeatingContext:NO]; [p setRepeatingTrack:YES]; }
-    else [p setRepeatingContext:YES];
+
+- (void)mutateQueueRemovingUIDs:(NSSet<NSString *> *)uids {
+    [self mutateQueue:@"remove" mutation:^BOOL(NSMutableArray *nextTracks) {
+        NSUInteger before = nextTracks.count;
+        NSIndexSet *indexes = [nextTracks indexesOfObjectsPassingTest:^BOOL(id obj, NSUInteger idx, BOOL *stop) {
+            return [uids containsObject:SGRQUID(obj) ?: @""];
+        }];
+        [nextTracks removeObjectsAtIndexes:indexes];
+        return nextTracks.count != before;
+    }];
 }
-- (void)selectTrack:(UIButton *)sender {
-    SPTPlayerState *s = SGPlayerState(); NSUInteger n = 0;
-    for (id item in s.future) if ([item isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) {
-        if (n++ == sender.tag) {
-            id p = SGLandscapeRegisteredPlayer();
-            if ([p respondsToSelector:@selector(skipToNextTrackWithOptions:track:)]) [p skipToNextTrackWithOptions:nil track:item];
-            break;
+
+- (void)persistMoveOfTrack:(SPTPlayerTrack *)moving beforeTrack:(SPTPlayerTrack *)beforeTrack {
+    NSString *movingUID = SGRQUID(moving);
+    NSString *beforeUID = SGRQUID(beforeTrack);
+    if (!movingUID.length) {
+        [self refreshEditableUIDs];
+        [self.tableView reloadData];
+        return;
+    }
+    [self mutateQueue:@"reorder" mutation:^BOOL(NSMutableArray *nextTracks) {
+        NSUInteger source = [nextTracks indexOfObjectPassingTest:^BOOL(id obj, NSUInteger idx, BOOL *stop) {
+            return [movingUID isEqualToString:SGRQUID(obj)];
+        }];
+        if (source == NSNotFound) return NO;
+        id item = nextTracks[source];
+        [nextTracks removeObjectAtIndex:source];
+        NSUInteger destination = NSNotFound;
+        if (beforeUID.length) {
+            destination = [nextTracks indexOfObjectPassingTest:^BOOL(id obj, NSUInteger idx, BOOL *stop) {
+                return [beforeUID isEqualToString:SGRQUID(obj)];
+            }];
         }
+        if (destination == NSNotFound) destination = nextTracks.count;
+        [nextTracks insertObject:item atIndex:destination];
+        return YES;
+    }];
+}
+
+- (void)mutateQueue:(NSString *)operation mutation:(BOOL (^)(NSMutableArray *nextTracks))mutation {
+    if (self.queueWriteInFlight) return;
+    id player = SGLandscapeRegisteredPlayer();
+    if (!player || ![player respondsToSelector:@selector(fetchQueue:on:)] || ![player respondsToSelector:@selector(setQueue:)]) {
+        [self showQueueError:@"Spotify queue editing is unavailable in this player session."];
+        return;
+    }
+    self.queueWriteInFlight = YES;
+    [self updateRemoveTitle];
+    __weak typeof(self) weakSelf = self;
+    @try {
+        [player fetchQueue:^(SPTPlayerQueue *queue) {
+            typeof(self) self = weakSelf;
+            if (!self) return;
+            if (!queue) {
+                self.queueWriteInFlight = NO;
+                [self updateRemoveTitle];
+                [self showQueueError:@"Spotify did not return a queue. Try again."];
+                return;
+            }
+            @try {
+                NSMutableArray *nextTracks = [queue.nextTracks mutableCopy] ?: [NSMutableArray array];
+                if (!mutation(nextTracks)) {
+                    self.queueWriteInFlight = NO;
+                    [self updateRemoveTitle];
+                    [self refreshEditableUIDs];
+                    [self.tableView reloadData];
+                    [self showQueueError:@"That track is no longer in the editable queue. The queue was not changed."];
+                    return;
+                }
+                queue.nextTracks = nextTracks;
+                [player setQueue:queue];
+                self.queueWriteInFlight = NO;
+                [self.selectedUIDs removeAllObjects];
+                [self updateRemoveTitle];
+                [self refreshEditableUIDs];
+                [self rebuild];
+                if (self.editingQueue) [self.tableView setEditing:YES animated:NO];
+            } @catch (NSException *exception) {
+                self.queueWriteInFlight = NO;
+                [self updateRemoveTitle];
+                [self showQueueError:@"Spotify rejected the queue change. Nothing else was changed."];
+            }
+        } on:dispatch_get_main_queue()];
+    } @catch (__unused NSException *exception) {
+        self.queueWriteInFlight = NO;
+        [self updateRemoveTitle];
+        [self showQueueError:@"Spotify could not read the queue. Try again."];
     }
 }
-- (void)showTimer {
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Sleep Timer" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-    [a addAction:[UIAlertAction actionWithTitle:@"15 minutes" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x){ SGSetSleepTimer(SGSleepTimerAtTime,900); [self rebuild]; }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"30 minutes" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x){ SGSetSleepTimer(SGSleepTimerAtTime,1800); [self rebuild]; }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"60 minutes" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x){ SGSetSleepTimer(SGSleepTimerAtTime,3600); [self rebuild]; }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"End of track" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x){ SGSetSleepTimer(SGSleepTimerEndOfTrack,0); [self rebuild]; }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Turn off timer" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *x){ SGSetSleepTimer(SGSleepTimerOff,0); [self rebuild]; }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    a.popoverPresentationController.sourceView = self.timer;
-    a.popoverPresentationController.sourceRect = self.timer.bounds;
-    [self presentViewController:a animated:YES completion:nil];
+
+- (void)showQueueError:(NSString *)message {
+    if (!self.view.window || self.closing) return;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Queue" message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
-- (void)drag:(UIPanGestureRecognizer *)g {
-    CGFloat y = [g translationInView:self.view].y;
-    if (g.state == UIGestureRecognizerStateChanged && y > 0) self.panel.transform = CGAffineTransformMakeTranslation(0,y);
-    if (g.state == UIGestureRecognizerStateEnded) {
-        if (y > 100) [self close];
+
+- (void)togglePlayback {
+    id player = SGLandscapeRegisteredPlayer();
+    SPTPlayerState *state = SGPlayerState();
+    if (state.isPaused && [player respondsToSelector:@selector(resume:)]) [player resume:nil];
+    else if ([player respondsToSelector:@selector(pause:)]) [player pause:nil];
+}
+
+- (void)toggleShuffle {
+    id player = SGLandscapeRegisteredPlayer();
+    SPTPlayerState *state = SGPlayerState();
+    if ([player respondsToSelector:@selector(setShufflingContext:)]) {
+        [player setShufflingContext:!state.options.shufflingContext];
+    }
+}
+
+- (void)toggleRepeat {
+    id player = SGLandscapeRegisteredPlayer();
+    SPTPlayerState *state = SGPlayerState();
+    if (![player respondsToSelector:@selector(setRepeatingContext:)] || ![player respondsToSelector:@selector(setRepeatingTrack:)]) return;
+    if (state.options.repeatingTrack) [player setRepeatingTrack:NO];
+    else if (state.options.repeatingContext) {
+        [player setRepeatingContext:NO];
+        [player setRepeatingTrack:YES];
+    } else {
+        [player setRepeatingContext:YES];
+    }
+}
+
+- (void)showTimer {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Sleep Timer" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [alert addAction:[UIAlertAction actionWithTitle:@"15 minutes" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) { SGSetSleepTimer(SGSleepTimerAtTime, 900); [self rebuild]; }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"30 minutes" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) { SGSetSleepTimer(SGSleepTimerAtTime, 1800); [self rebuild]; }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"45 minutes" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) { SGSetSleepTimer(SGSleepTimerAtTime, 2700); [self rebuild]; }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"60 minutes" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) { SGSetSleepTimer(SGSleepTimerAtTime, 3600); [self rebuild]; }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"End of track" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) { SGSetSleepTimer(SGSleepTimerEndOfTrack, 0); [self rebuild]; }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Turn Off" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) { SGSetSleepTimer(SGSleepTimerOff, 0); [self rebuild]; }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    alert.popoverPresentationController.sourceView = self.timerButton;
+    alert.popoverPresentationController.sourceRect = self.timerButton.bounds;
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)drag:(UIPanGestureRecognizer *)gesture {
+    CGFloat y = [gesture translationInView:self.view].y;
+    if (gesture.state == UIGestureRecognizerStateChanged && y > 0) {
+        self.panel.transform = CGAffineTransformMakeTranslation(0, y);
+    } else if (gesture.state == UIGestureRecognizerStateEnded) {
+        if (y > 110) [self close];
         else [UIView animateWithDuration:0.18 animations:^{ self.panel.transform = CGAffineTransformIdentity; }];
     }
 }
+
 - (void)close {
-    if (self.closing) return; self.closing = YES;
-    [UIView animateWithDuration:0.18 animations:^{ self.view.alpha = 0; } completion:^(__unused BOOL done){ [self dismissViewControllerAnimated:NO completion:nil]; }];
+    if (self.closing) return;
+    self.closing = YES;
+    [UIView animateWithDuration:0.16 animations:^{ self.view.alpha = 0; } completion:^(__unused BOOL finished) {
+        [self dismissViewControllerAnimated:NO completion:nil];
+    }];
 }
 @end
 
 @interface SGRQueueTapTarget : NSObject
 - (void)open:(UITapGestureRecognizer *)gesture;
 @end
+
 @implementation SGRQueueTapTarget
 - (void)open:(__unused UITapGestureRecognizer *)gesture { SGROpenQueue(); }
 @end
 
-static UIViewController *SGRQTop(UIViewController *c) {
-    while (c.presentedViewController && !c.presentedViewController.isBeingDismissed) c = c.presentedViewController;
-    if ([c isKindOfClass:UINavigationController.class]) return SGRQTop(((UINavigationController *)c).visibleViewController);
-    if ([c isKindOfClass:UITabBarController.class]) return SGRQTop(((UITabBarController *)c).selectedViewController);
-    return c;
+static UIViewController *SGRQTop(UIViewController *controller) {
+    while (controller.presentedViewController && !controller.presentedViewController.isBeingDismissed) {
+        controller = controller.presentedViewController;
+    }
+    if ([controller isKindOfClass:UINavigationController.class]) {
+        return SGRQTop(((UINavigationController *)controller).visibleViewController);
+    }
+    if ([controller isKindOfClass:UITabBarController.class]) {
+        return SGRQTop(((UITabBarController *)controller).selectedViewController);
+    }
+    return controller;
 }
+
 static void SGROpenQueue(void) {
-    UIWindow *w = nil;
+    UIWindow *window = nil;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class] || scene.activationState != UISceneActivationStateForegroundActive) continue;
         for (UIWindow *candidate in ((UIWindowScene *)scene).windows) {
-            if (candidate.isKeyWindow) { w = candidate; break; }
+            if (candidate.isKeyWindow) { window = candidate; break; }
         }
-        if (w) break;
+        if (window) break;
     }
-    if (!w.rootViewController) return;
-    UIViewController *top = SGRQTop(w.rootViewController);
+    if (!window.rootViewController) return;
+    UIViewController *top = SGRQTop(window.rootViewController);
     if (!top || top.presentedViewController) return;
     SGRQueueSheet *sheet = [SGRQueueSheet new];
     sheet.modalPresentationStyle = UIModalPresentationOverFullScreen;
