@@ -177,14 +177,43 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
 }
 
+static UIImage *SGChromaSectionIcon(void) {
+    static UIImage *icon;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSArray<NSString *> *paths = @[
+            @"/var/jb/Library/MobileSubstrate/DynamicLibraries/chroma.png",
+            @"/Library/MobileSubstrate/DynamicLibraries/chroma.png",
+        ];
+        for (NSString *path in paths) {
+            icon = [UIImage imageWithContentsOfFile:path];
+            if (icon) break;
+        }
+    });
+    return icon;
+}
+
 UIView *SGSectionHeader(UITableView *table, NSString *title) {
     UILabel *label = [UILabel new];
     label.text = title;
     label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
     label.textColor = SGGrey();
-    label.frame = CGRectMake(16, 14, table.bounds.size.width - 32, 18);
-    label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    CGFloat leading = 16;
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, table.bounds.size.width, SGSectionHeaderHeight)];
+    if ([title isEqualToString:@"CHROMA"]) {
+        UIImage *icon = SGChromaSectionIcon();
+        if (icon) {
+            UIImageView *mark = [[UIImageView alloc] initWithImage:icon];
+            mark.contentMode = UIViewContentModeScaleAspectFill;
+            mark.clipsToBounds = YES;
+            mark.layer.cornerRadius = 5;
+            mark.frame = CGRectMake(16, 9, 20, 20);
+            [header addSubview:mark];
+            leading = 44;
+        }
+    }
+    label.frame = CGRectMake(leading, 14, table.bounds.size.width - leading - 16, 18);
+    label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [header addSubview:label];
     return header;
 }
