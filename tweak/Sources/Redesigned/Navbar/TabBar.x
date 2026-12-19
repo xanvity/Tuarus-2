@@ -551,10 +551,12 @@ static const NSUInteger kFadeStops = 7;
 
 @interface SGRTabBarHost : UIView
 - (void)setFadeVisible:(BOOL)visible;
+- (void)setMotionVisible:(BOOL)visible;
 @end
 
 @implementation SGRTabBarHost {
     CAGradientLayer *_fade;
+    CAGradientLayer *_motion;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -574,13 +576,42 @@ static const NSUInteger kFadeStops = 7;
     _fade.colors = colors;
     _fade.locations = locations;
     _fade.hidden = !SGFlag(SGRKeyNavbarBottomGradient, YES);
-    [self.layer insertSublayer:_fade atIndex:0];
+
+    _motion = [CAGradientLayer layer];
+    _motion.colors = @[(id)[UIColor colorWithRed:0.05 green:0.28 blue:0.20 alpha:1].CGColor,
+                       (id)[UIColor colorWithRed:0.12 green:0.16 blue:0.34 alpha:1].CGColor,
+                       (id)[UIColor colorWithRed:0.22 green:0.08 blue:0.28 alpha:1].CGColor];
+    _motion.locations = @[@0, @0.52, @1];
+    _motion.startPoint = CGPointMake(0, 0.5);
+    _motion.endPoint = CGPointMake(1, 0.5);
+    _motion.opacity = 0.24;
+    _motion.hidden = !SGFlag(SGRKeyNavbarMotionBackground, NO);
+    [self.layer insertSublayer:_motion atIndex:0];
+    [self.layer insertSublayer:_fade above:_motion];
+    [self setMotionVisible:SGFlag(SGRKeyNavbarMotionBackground, NO)];
     return self;
 }
 
 - (void)setFadeVisible:(BOOL)visible {
     _fade.hidden = !visible;
     _fade.opacity = visible ? 1 : 0;
+}
+
+- (void)setMotionVisible:(BOOL)visible {
+    _motion.hidden = !visible;
+    if (!visible) {
+        [_motion removeAnimationForKey:@"taurus.tabbar.motion"];
+        return;
+    }
+    if ([_motion animationForKey:@"taurus.tabbar.motion"]) return;
+    CABasicAnimation *drift = [CABasicAnimation animationWithKeyPath:@"startPoint"];
+    drift.fromValue = [NSValue valueWithCGPoint:CGPointMake(0, 0.35)];
+    drift.toValue = [NSValue valueWithCGPoint:CGPointMake(1, 0.65)];
+    drift.duration = 13.0;
+    drift.autoreverses = YES;
+    drift.repeatCount = HUGE_VALF;
+    drift.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    [_motion addAnimation:drift forKey:@"taurus.tabbar.motion"];
 }
 
 - (void)layoutSubviews {
@@ -593,6 +624,8 @@ static const NSUInteger kFadeStops = 7;
     CGRect bounds = self.bounds;
     CGRect fade = CGRectMake(0, -kFadeRise, bounds.size.width, bounds.size.height + kFadeRise);
     if (!CGRectEqualToRect(_fade.frame, fade)) _fade.frame = fade;
+    if (!CGRectEqualToRect(_motion.frame, bounds)) _motion.frame = bounds;
+    [self setMotionVisible:SGFlag(SGRKeyNavbarMotionBackground, NO)];
 }
 
 - (UIEdgeInsets)safeAreaInsets {
@@ -771,6 +804,7 @@ static void syncBar(UIView *stockBar) {
     place(bar, host.bounds);
     if (host.superview != stockBar) [stockBar addSubview:host];
     else if (stockBar.subviews.lastObject != host) [stockBar bringSubviewToFront:host];
+    [(SGRTabBarHost *)host setMotionVisible:SGFlag(SGRKeyNavbarMotionBackground, NO)];
     if (host.window) {
         CGRect row = layoutDock(stockBar, host, bar, NULL, NULL);
         SGRDockNowPlayingCard(sg_minimized, row, host, NO);
