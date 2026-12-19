@@ -438,6 +438,20 @@ static BOOL SGRQIsRealTrack(id value) {
     if (uid) [self mutateQueueRemovingUIDs:[NSSet setWithObject:uid]];
 }
 
+- (NSIndexPath *)tableView:(UITableView *)tableView targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)sourceIndexPath toProposedIndexPath:(NSIndexPath *)proposedIndexPath {
+    if (proposedIndexPath.row < self.tracks.count &&
+        [self isEditableTrack:self.tracks[proposedIndexPath.row]]) return proposedIndexPath;
+    NSInteger direction = proposedIndexPath.row >= sourceIndexPath.row ? 1 : -1;
+    NSInteger cursor = MIN(MAX(proposedIndexPath.row, 0), (NSInteger)self.tracks.count - 1);
+    while (cursor >= 0 && cursor < (NSInteger)self.tracks.count) {
+        if ([self isEditableTrack:self.tracks[(NSUInteger)cursor]]) {
+            return [NSIndexPath indexPathForRow:cursor inSection:0];
+        }
+        cursor += direction;
+    }
+    return sourceIndexPath;
+}
+
 - (void)tableView:(UITableView *)tableView moveRowAtIndexPath:(NSIndexPath *)sourceIndexPath toIndexPath:(NSIndexPath *)destinationIndexPath {
     if (sourceIndexPath.row >= self.tracks.count || destinationIndexPath.row >= self.tracks.count) return;
     NSMutableArray *ordered = [self.tracks mutableCopy];
@@ -445,7 +459,13 @@ static BOOL SGRQIsRealTrack(id value) {
     [ordered removeObjectAtIndex:sourceIndexPath.row];
     [ordered insertObject:moving atIndex:destinationIndexPath.row];
     self.tracks = ordered;
-    [self persistMoveOfTrack:moving beforeTrack:(destinationIndexPath.row + 1 < ordered.count ? ordered[destinationIndexPath.row + 1] : nil)];
+
+    SPTPlayerTrack *nextEditable = nil;
+    for (NSUInteger i = destinationIndexPath.row + 1; i < ordered.count; i++) {
+        SPTPlayerTrack *candidate = ordered[i];
+        if ([self isEditableTrack:candidate]) { nextEditable = candidate; break; }
+    }
+    [self persistMoveOfTrack:moving beforeTrack:nextEditable];
 }
 
 - (void)toggleEditing {
