@@ -8,6 +8,7 @@
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/Player/SGLastTrack.h"
+#import "Redesigned/Playlist/PlaylistMotion.h"
 #import "Player.h"
 
 static const CGFloat kCardAspect = 0.5, kCardMinHeight = 168, kCardMaxHeight = 220;
@@ -563,6 +564,13 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
   lowData.visible = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundAnimated; };
   SGModRow *sources = SGMotionSourcesRow();
   sources.visible = lowData.visible;
+  SGModRow *playlistMotion = SGSwitchRow(@"Animated playlist covers",
+      @"Show the playing track's Canvas or supported animated artwork in playlist headers",
+      SGKeyPlaylistAnimatedCover);
+  playlistMotion.changed = ^(BOOL enabled) {
+    (void)enabled;
+    [[NSNotificationCenter defaultCenter] postNotificationName:SGPlaylistMotionDidChangeNotification object:nil];
+  };
 
   __block __weak UITableViewController *weakPage;
   __weak SGRPlayerShowcase *weakShowcase = showcase;
@@ -734,6 +742,8 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     SGNotedSection(@"This song", @[lyricsBlur, lyricsSource],
         @"Lyrics blur and source are remembered separately for each song."),
     SGSection(nil, @[animatedFallback, sources, lowData]),
+    SGNotedSection(@"Playlist artwork", @[playlistMotion],
+        @"Uses the playing track's looping Canvas first, then supported animated album artwork. Tracks without a motion source keep their normal cover."),
     SGNotedSection(@"Live Visuals", @[liveVisuals, laserStyle],
         @"Flashing Lights, Laser Show and AI Concert use a black stage, hide the album cover, and remain independent of the selected Background. AI Concert changes its visual scene and movement from live bass, kick, snare, tempo and intensity analysis. Lyrics and controls stay visible."),
     SGNotedSection(@"AI Concert Fireworks", @[fireworksEnabled, fireworksFrequency, fireworksIntensity, fireworksFinale, fireworksAudio],

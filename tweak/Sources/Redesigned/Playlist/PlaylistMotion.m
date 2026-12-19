@@ -6,7 +6,8 @@
 NSNotificationName const SGPlaylistMotionDidChangeNotification = @"spotifyglass.playlist.animatedCover.didChange";
 
 BOOL SGPlaylistMotionEnabled(void) {
-    return SGFlag(SGKeyPlaylistAnimatedCover, NO);
+    [NSUserDefaults.standardUserDefaults registerDefaults:@{SGKeyPlaylistAnimatedCover: @YES}];
+    return SGFlag(SGKeyPlaylistAnimatedCover, YES);
 }
 
 UIViewController *SGPlaylistMotionSettingsPage(void) {
