@@ -177,7 +177,7 @@ static BOOL SGRQIsRealTrack(id value) {
     [self.view addSubview:self.clearButton];
 
     self.currentSection = [UILabel new];
-    self.currentSection.text = @"Now Playing";
+    self.currentSection.text = @"Playing Now";
     self.currentSection.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
     self.currentSection.textColor = SGRSecondary();
     [self.view addSubview:self.currentSection];
@@ -417,7 +417,7 @@ static BOOL SGRQIsRealTrack(id value) {
         [header.contentView addSubview:label];
     }
     label.frame = CGRectMake(22, 8, tableView.bounds.size.width - 44, 26);
-    label.text = [self isHistorySection:section] ? @"Recently Played" : self.groupTitles[(NSUInteger)section];
+    label.text = [self isHistorySection:section] ? @"History" : self.groupTitles[(NSUInteger)section];
     return header;
 }
 
