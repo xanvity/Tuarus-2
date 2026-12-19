@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Combine
+import AVFAudio
 
 private enum DSPKey {
     static let master = "spotifyglass.dsp"
@@ -32,6 +33,11 @@ private enum DSPKey {
     static let crossfeedMode = "spotifyglass.dsp.crossfeed.mode"
     static let tube = "spotifyglass.dsp.tube"
     static let tubeDrive = "spotifyglass.dsp.tube.drive"
+    static let spatial = "spotifyglass.dsp.spatial"
+    static let spatialWidth = "spotifyglass.dsp.spatial.width"
+    static let spatialDepth = "spotifyglass.dsp.spatial.depth"
+    static let spatialFocus = "spotifyglass.dsp.spatial.focus"
+    static let spatialProfile = "spotifyglass.dsp.spatial.profile"
 }
 
 private struct DSPControl: Identifiable {
@@ -40,6 +46,7 @@ private struct DSPControl: Identifiable {
         case choice(key: String, options: [String])
         case curve(key: String, limit: Double)
         case page(DSPDestination)
+        case outputRoute
     }
     // Stable identity keeps sliders alive while parent state refreshes during a drag.
     var id: String { title }
@@ -109,6 +116,13 @@ private func dspEffects() -> [DSPEffect] {
         ]),
         DSPEffect(id: DSPKey.crossfeed, key: DSPKey.crossfeed, title: "Crossfeed", symbol: "ear", controls: [
             DSPControl(title: "Preset", kind: .choice(key: DSPKey.crossfeedMode, options: crossfeedModes))
+        ]),
+        DSPEffect(id: DSPKey.spatial, key: DSPKey.spatial, title: "Taurus Spatial", symbol: "waveform.path", controls: [
+            DSPControl(title: "Output", kind: .outputRoute),
+            DSPControl(title: "Profile", kind: .choice(key: DSPKey.spatialProfile, options: ["Music", "Cinema", "Vocal", "Gaming"])),
+            DSPControl(title: "Width", kind: .slider(key: DSPKey.spatialWidth, unit: "%", multiplier: 1)),
+            DSPControl(title: "Depth", kind: .slider(key: DSPKey.spatialDepth, unit: "%", multiplier: 1)),
+            DSPControl(title: "Vocal focus", kind: .slider(key: DSPKey.spatialFocus, unit: "%", multiplier: 1))
         ]),
         DSPEffect(id: DSPKey.tube, key: DSPKey.tube, title: "Tube saturation", symbol: "flame", controls: [
             DSPControl(title: "Drive", kind: .slider(key: DSPKey.tubeDrive, unit: " dB", multiplier: 1))
@@ -436,6 +450,16 @@ private struct DSPControlView: View {
                     .frame(height: 124)
             }
             .padding(.vertical, 10)
+        case .outputRoute:
+            HStack(spacing: 10) {
+                Text("Output").font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Text(currentOutputRoute())
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .padding(.vertical, 9)
         case let .page(destination):
             Button { onOpenPage(destination) } label: {
                 HStack(spacing: 10) {
@@ -462,6 +486,28 @@ private struct DSPControlView: View {
     }
 }
 
+
+
+private func currentOutputRoute() -> String {
+    let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+    guard !outputs.isEmpty else { return "Not available" }
+    return outputs.map { output in
+        switch output.portType.rawValue {
+        case "Headphones": return "Wired headphones"
+        case "BluetoothA2DPOutput": return "Bluetooth headphones"
+        case "BluetoothHFP": return "Bluetooth headset"
+        case "BluetoothLE": return "Bluetooth LE"
+        case "AirPlay": return "AirPlay"
+        case "BuiltInSpeaker": return "iPhone speaker"
+        case "BuiltInReceiver": return "iPhone receiver"
+        case "USBAudio": return "USB audio"
+        case "HDMI": return "HDMI"
+        case "CarAudio": return "Car audio"
+        case "LineOut": return "Line out"
+        default: return output.portName
+        }
+    }.joined(separator: ", ")
+}
 
 private func pageDetail(_ destination: DSPDestination) -> String? {
     switch destination {
