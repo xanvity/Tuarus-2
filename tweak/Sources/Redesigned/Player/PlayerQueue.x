@@ -6,6 +6,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SleepTimer.h"
 #import "Redesigned/Kit/SGRBridges.h"
+#import "Redesigned/Kit/SGRTokens.h"
 
 extern id SGLandscapeRegisteredPlayer(void);
 
@@ -78,19 +79,19 @@ static BOOL SGRQIsRealTrack(id value) {
     _cover = [UIImageView new];
     _cover.contentMode = UIViewContentModeScaleAspectFill;
     _cover.clipsToBounds = YES;
-    _cover.layer.cornerRadius = 4;
+    _cover.layer.cornerRadius = SGRRadiusThumb;
     _cover.backgroundColor = UIColor.tertiarySystemFillColor;
     [self.contentView addSubview:_cover];
 
     _trackTitle = [UILabel new];
     _trackTitle.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
-    _trackTitle.textColor = UIColor.labelColor;
+    _trackTitle.textColor = SGRPrimary();
     _trackTitle.lineBreakMode = NSLineBreakByTruncatingTail;
     [self.contentView addSubview:_trackTitle];
 
     _artist = [UILabel new];
     _artist.font = [UIFont systemFontOfSize:13];
-    _artist.textColor = UIColor.secondaryLabelColor;
+    _artist.textColor = SGRSecondary();
     _artist.lineBreakMode = NSLineBreakByTruncatingTail;
     [self.contentView addSubview:_artist];
     return self;
@@ -150,15 +151,12 @@ static BOOL SGRQIsRealTrack(id value) {
     self.groupTitles = @[];
     self.editableUIDs = [NSMutableSet set];
     self.selectedUIDs = [NSMutableSet set];
-    self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.42];
+    self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.38];
 
     self.panel = [UIView new];
-    self.panel.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
-        return traits.userInterfaceStyle == UIUserInterfaceStyleDark
-            ? [UIColor colorWithRed:0.055 green:0.058 blue:0.064 alpha:1]
-            : [UIColor colorWithRed:0.985 green:0.985 blue:0.985 alpha:1];
-    }];
-    self.panel.layer.cornerRadius = 22;
+    self.panel.backgroundColor = SGRNeutralField();
+    self.panel.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    self.panel.layer.cornerRadius = 24;
     self.panel.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
     self.panel.clipsToBounds = YES;
     [self.view addSubview:self.panel];
@@ -173,8 +171,8 @@ static BOOL SGRQIsRealTrack(id value) {
 
     self.heading = [UILabel new];
     self.heading.text = @"Queue";
-    self.heading.font = [UIFont systemFontOfSize:23 weight:UIFontWeightBold];
-    self.heading.textColor = UIColor.labelColor;
+    self.heading.font = [UIFont systemFontOfSize:22 weight:UIFontWeightSemibold];
+    self.heading.textColor = SGRPrimary();
     [self.panel addSubview:self.heading];
 
     self.editButton = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -186,47 +184,47 @@ static BOOL SGRQIsRealTrack(id value) {
     self.currentSection = [UILabel new];
     self.currentSection.text = @"Currently Playing";
     self.currentSection.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    self.currentSection.textColor = UIColor.secondaryLabelColor;
+    self.currentSection.textColor = SGRSecondary();
     [self.panel addSubview:self.currentSection];
 
     self.currentArtwork = [UIImageView new];
     self.currentArtwork.contentMode = UIViewContentModeScaleAspectFill;
     self.currentArtwork.clipsToBounds = YES;
-    self.currentArtwork.layer.cornerRadius = 5;
+    self.currentArtwork.layer.cornerRadius = SGRRadiusThumb;
     self.currentArtwork.backgroundColor = UIColor.tertiarySystemFillColor;
     [self.panel addSubview:self.currentArtwork];
 
     self.currentTitle = [UILabel new];
     self.currentTitle.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-    self.currentTitle.textColor = UIColor.labelColor;
+    self.currentTitle.textColor = SGRPrimary();
     self.currentTitle.lineBreakMode = NSLineBreakByTruncatingTail;
     [self.panel addSubview:self.currentTitle];
 
     self.currentArtist = [UILabel new];
     self.currentArtist.font = [UIFont systemFontOfSize:13];
-    self.currentArtist.textColor = UIColor.secondaryLabelColor;
+    self.currentArtist.textColor = SGRSecondary();
     self.currentArtist.lineBreakMode = NSLineBreakByTruncatingTail;
     [self.panel addSubview:self.currentArtist];
 
     self.currentPlayback = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.currentPlayback.tintColor = UIColor.labelColor;
+    self.currentPlayback.tintColor = SGRPrimary();
     [self.currentPlayback addTarget:self action:@selector(togglePlayback) forControlEvents:UIControlEventTouchUpInside];
     [self.panel addSubview:self.currentPlayback];
 
     self.separator = [UIView new];
-    self.separator.backgroundColor = UIColor.separatorColor;
+    self.separator.backgroundColor = SGRHairline();
     [self.panel addSubview:self.separator];
 
     self.upNextHeading = [UILabel new];
     self.upNextHeading.text = @"Up Next";
-    self.upNextHeading.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold];
-    self.upNextHeading.textColor = UIColor.labelColor;
+    self.upNextHeading.font = [UIFont systemFontOfSize:18 weight:UIFontWeightSemibold];
+    self.upNextHeading.textColor = SGRPrimary();
     [self.panel addSubview:self.upNextHeading];
 
     self.tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     self.tableView.backgroundColor = UIColor.clearColor;
-    self.tableView.separatorColor = UIColor.separatorColor;
-    self.tableView.separatorInset = UIEdgeInsetsMake(0, 80, 0, 20);
+    self.tableView.separatorColor = SGRHairline();
+    self.tableView.separatorInset = UIEdgeInsetsMake(0, 80, 0, 22);
     self.tableView.rowHeight = 68;
     self.tableView.estimatedRowHeight = 68;
     self.tableView.dataSource = self;
@@ -270,7 +268,7 @@ static BOOL SGRQIsRealTrack(id value) {
     [button setImage:[UIImage systemImageNamed:symbol] forState:UIControlStateNormal];
     [button setTitle:[@"  " stringByAppendingString:title] forState:UIControlStateNormal];
     button.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-    button.tintColor = UIColor.labelColor;
+    button.tintColor = SGRPrimary();
     button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentCenter;
     [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     return button;
@@ -287,24 +285,24 @@ static BOOL SGRQIsRealTrack(id value) {
     self.heading.frame = CGRectMake(22, 24, w - 112, 34);
     self.editButton.frame = CGRectMake(w - 78, 20, 56, 40);
 
-    self.currentSection.frame = CGRectZero;
-    self.currentArtwork.frame = CGRectMake(22, 65, 60, 60);
-    self.currentTitle.frame = CGRectMake(96, 69, w - 164, 24);
-    self.currentArtist.frame = CGRectMake(96, 95, w - 164, 21);
-    self.currentPlayback.frame = CGRectMake(w - 58, 78, 36, 36);
+    self.currentSection.frame = CGRectMake(22, 59, w - 44, 18);
+    self.currentArtwork.frame = CGRectMake(22, 82, 56, 56);
+    self.currentTitle.frame = CGRectMake(90, 84, w - 158, 23);
+    self.currentArtist.frame = CGRectMake(90, 108, w - 158, 20);
+    self.currentPlayback.frame = CGRectMake(w - 58, 92, 36, 36);
 
-    self.separator.frame = CGRectMake(22, 136, w - 44, 0.5);
-    self.upNextHeading.frame = CGRectZero;
+    self.separator.frame = CGRectMake(22, 148, w - 44, 0.5);
+    self.upNextHeading.frame = CGRectMake(22, 205, w - 44, 26);
 
     CGFloat editHeight = self.editingQueue ? 64 : 0;
-    self.bottomBar.frame = CGRectMake(22, 146, w - 44, 40);
+    self.bottomBar.frame = CGRectMake(22, 158, w - 44, 40);
     self.editBar.frame = CGRectMake(0, panelHeight - 64, w, 64);
     CGFloat optionWidth = (w - 44) / 3.0;
     self.shuffleButton.frame = CGRectMake(0, 0, optionWidth - 5, 38);
     self.repeatButton.frame = CGRectMake(optionWidth, 0, optionWidth - 5, 38);
     self.timerButton.frame = CGRectMake(optionWidth * 2, 0, optionWidth - 5, 38);
     self.removeButton.frame = CGRectMake(22, 8, w - 44, 48);
-    self.tableView.frame = CGRectMake(0, 225, w, MAX(80, panelHeight - 225 - editHeight));
+    self.tableView.frame = CGRectMake(0, 240, w, MAX(80, panelHeight - 240 - editHeight));
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -409,8 +407,8 @@ static BOOL SGRQIsRealTrack(id value) {
     if (!label) {
         label = [UILabel new];
         label.tag = 7001;
-        label.font = [UIFont systemFontOfSize:18 weight:UIFontWeightSemibold];
-        label.textColor = UIColor.labelColor;
+        label.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+        label.textColor = SGRPrimary();
         [header.contentView addSubview:label];
     }
     label.frame = CGRectMake(22, 9, tableView.bounds.size.width - 44, 27);
@@ -434,7 +432,7 @@ static BOOL SGRQIsRealTrack(id value) {
         if (!empty) empty = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"QueueEmpty"];
         empty.backgroundColor = UIColor.clearColor;
         empty.textLabel.text = @"Nothing Up Next";
-        empty.textLabel.textColor = UIColor.secondaryLabelColor;
+        empty.textLabel.textColor = SGRSecondary();
         empty.textLabel.font = [UIFont systemFontOfSize:14];
         empty.selectionStyle = UITableViewCellSelectionStyleNone;
         return empty;
@@ -448,7 +446,7 @@ static BOOL SGRQIsRealTrack(id value) {
     cell.trackTitle.text = SGRQTitle(track);
     cell.artist.text = SGRQArtist(track);
     cell.cover.image = [UIImage systemImageNamed:@"music.note"];
-    cell.cover.tintColor = UIColor.secondaryLabelColor;
+    cell.cover.tintColor = SGRSecondary();
     cell.showsReorderControl = self.editingQueue && [self isEditableTrack:track];
 
     if (self.editingQueue) {
