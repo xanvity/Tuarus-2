@@ -563,8 +563,31 @@ static BOOL SGRQIsRealTrack(id value) {
                     [self showQueueError:@"That track is no longer in the editable queue. The queue was not changed."];
                     return;
                 }
-                queue.nextTracks = nextTracks;
-                [player setQueue:queue];
+                id queueCopy = [(id<NSCopying>)queue copyWithZone:nil];
+                if (![queueCopy respondsToSelector:NSSelectorFromString(@"setNextTracks:")]) {
+                    self.queueWriteInFlight = NO;
+                    [self updateRemoveTitle];
+                    [self showQueueError:@"Spotify returned a queue that cannot be edited in this version."];
+                    return;
+                }
+                ((void (*)(id, SEL, id))objc_msgSend)(queueCopy, NSSelectorFromString(@"setNextTracks:"), nextTracks);
+                SEL setWithOptions = NSSelectorFromString(@"setQueue:options:");
+                Class optionsClass = NSClassFromString(@"SPTCommandOptions");
+                id options = optionsClass ? [optionsClass new] : nil;
+                SEL overrideSelector = NSSelectorFromString(@"setOverrideRestrictions:");
+                if ([options respondsToSelector:overrideSelector]) {
+                    ((void (*)(id, SEL, BOOL))objc_msgSend)(options, overrideSelector, YES);
+                }
+                if ([player respondsToSelector:setWithOptions] && options) {
+                    ((id (*)(id, SEL, id, id))objc_msgSend)(player, setWithOptions, queueCopy, options);
+                } else if ([player respondsToSelector:@selector(setQueue:)]) {
+                    [player setQueue:queueCopy];
+                } else {
+                    self.queueWriteInFlight = NO;
+                    [self updateRemoveTitle];
+                    [self showQueueError:@"Spotify does not expose queue editing in this version."];
+                    return;
+                }
                 self.queueWriteInFlight = NO;
                 [self.selectedUIDs removeAllObjects];
                 [self updateRemoveTitle];
