@@ -7,7 +7,7 @@
 #import "Redesigned/Kit/SGRBridges.h"
 
 extern id SGLandscapeRegisteredPlayer(void);
-static char kSGRQueueGestureKey;
+static char kSGRQueueGestureKey, kSGRQueueTargetKey;
 static void SGROpenQueue(void);
 
 static UIColor *SGRQAccent(void) { return [UIColor colorWithRed:0.20 green:0.82 blue:0.43 alpha:1]; }
@@ -302,8 +302,10 @@ static void SGROpenQueue(void) {
 
 void SGRInstallCustomQueue(UIView *button) {
     if (!button || objc_getAssociatedObject(button, &kSGRQueueGestureKey)) return;
-    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:[SGRQueueTapTarget new] action:@selector(open:)];
+    SGRQueueTapTarget *target = [SGRQueueTapTarget new];
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:target action:@selector(open:)];
     tap.cancelsTouchesInView = YES;
+    objc_setAssociatedObject(button, &kSGRQueueTargetKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(button, &kSGRQueueGestureKey, tap, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     [button addGestureRecognizer:tap];
 }
