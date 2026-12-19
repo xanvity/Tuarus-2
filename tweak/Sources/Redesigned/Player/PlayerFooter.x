@@ -20,7 +20,6 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Player/PlayerState.h"
 #import "Player.h"
-void SGRInstallCustomQueue(UIView *button);
 
 static const CGFloat kLyricsGlyphSize = 20;
 // Filled and at full strength while the lyrics are up, the way the Music app marks the control that is on.
@@ -420,7 +419,6 @@ static void lowerRow(UIView *row) {
     UIView *queue = SGRFindByIdentifier(host, @"QueueButtonNowPlaying", &kQueueKey);
     appleMusicQueueGlyph(queue);
     if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) queue.accessibilityLabel = @"Play Queue";
-    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) SGRInstallCustomQueue(queue);
     CGFloat queueFrom = moveTo(arrangedAround(queue, host), queue, CGPointMake(CGRectGetMidX(queue.bounds), CGRectGetMidY(queue.bounds)), host, round(width * (rtl ? kLeading : kTrailing)));
 
     UIView *anchor = glyph ?: (connect ?: queue);
