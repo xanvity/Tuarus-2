@@ -87,6 +87,7 @@ static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, N
     static Class icon;
     if (!icon) icon = NSClassFromString(@"SPTEncoreIconView");
     SGRGlyphView *glyph = glyphFor(button, symbol, kSkipGlyphSize);
+    button.accessibilityLabel = [identifier isEqualToString:@"SPTNowPlayingPreviousTrackButton"] ? @"Previous Track" : @"Next Track";
     SGForEachView(content, ^(UIView *view) {
         if (view != glyph && [view isKindOfClass:icon]) SGRPlayerVanish(view);
     });
@@ -779,7 +780,7 @@ static void watchSlider(UIView *host) {
     }
     tap.slider = slider;
     slider.accessibilityLabel = @"Playback Position";
-    slider.minimumTrackTintColor = SGAppearanceModeStored() == SGAppearanceModeAppleMusic ? (SGRAccentColor() ?: [UIColor colorWithRed:0.98 green:0.14 blue:0.24 alpha:1]) : UIColor.whiteColor;
+    slider.minimumTrackTintColor = UIColor.whiteColor;
     slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.24];
     slider.thumbTintColor = UIColor.clearColor;
 }
@@ -799,7 +800,7 @@ static const CGFloat kSeekTrackRest = 7, kSeekTrackHeld = 18;
 - (void)didMoveToWindow {
     %orig;
     UISlider *slider = (UISlider *)self;
-    slider.minimumTrackTintColor = SGAppearanceModeStored() == SGAppearanceModeAppleMusic ? (SGRAccentColor() ?: [UIColor colorWithRed:0.98 green:0.14 blue:0.24 alpha:1]) : UIColor.whiteColor;
+    slider.minimumTrackTintColor = UIColor.whiteColor;
     slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.24];
     slider.thumbTintColor = slider.isTracking ? UIColor.whiteColor : UIColor.clearColor;
 }
@@ -807,7 +808,7 @@ static const CGFloat kSeekTrackRest = 7, kSeekTrackHeld = 18;
     BOOL began = %orig;
     if (began) {
         UISlider *slider = (UISlider *)self;
-        slider.minimumTrackTintColor = SGAppearanceModeStored() == SGAppearanceModeAppleMusic ? (SGRAccentColor() ?: [UIColor colorWithRed:0.98 green:0.14 blue:0.24 alpha:1]) : UIColor.whiteColor;
+        slider.minimumTrackTintColor = UIColor.whiteColor;
         slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.24];
         slider.thumbTintColor = UIColor.whiteColor;
         [slider setNeedsLayout];
