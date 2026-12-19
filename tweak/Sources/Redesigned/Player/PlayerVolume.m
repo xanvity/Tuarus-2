@@ -11,6 +11,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Core/SGUIMode.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Player.h"
 
@@ -307,7 +308,7 @@ BOOL SGRPlayerVolumeOn(void) {
         if (!shown && hidden) [defaults setBool:![hidden boolValue] forKey:SGRKeyPlayerVolume];
         [defaults removeObjectForKey:SGRKeyHidePlayerVolume];
         shown = [defaults objectForKey:SGRKeyPlayerVolume];
-        on = shown ? [shown boolValue] : hidden ? ![hidden boolValue] : SGFlag(SGRKeyPlayerVolume, NO);
+        on = shown ? [shown boolValue] : hidden ? ![hidden boolValue] : SGFlag(SGRKeyPlayerVolume, SGAppearanceModeStored() == SGAppearanceModeAppleMusic);
     });
     return on;
 }
