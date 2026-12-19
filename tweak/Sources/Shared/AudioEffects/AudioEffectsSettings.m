@@ -263,7 +263,7 @@ NSArray<NSNumber *> *SGDSPEqualizerPreset(NSInteger index) {
         {5, 5, 4, 2, 0, -1, -2, -1, 0, 1, 1, 2, 3, 4, 4},
         {2, 2, 2, 1, 1, 0, 0, 1, 1, 2, 2, 2, 2, 1, 1},
         {3, 3, 2, 1, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 3},
-        {-6, -6, -4, -2, -1, 0, 1, 2, 2, 2, 2, 1, 0, -1, -2, -3},
+        {-6, -6, -4, -2, -1, 0, 1, 2, 2, 2, 1, 0, -1, -2, -3},
     };
     if (index < 0 || index >= (NSInteger)(sizeof presets / sizeof *presets)) return nil;
     NSMutableArray<NSNumber *> *gains = [NSMutableArray arrayWithCapacity:15];
