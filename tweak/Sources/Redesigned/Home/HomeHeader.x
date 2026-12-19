@@ -282,7 +282,7 @@ static void layoutHeader(UIViewController *page) {
     CGFloat height = ceil(font.lineHeight);
     if (appleMusicHome()) leading = SGRSideMargin;
     CGFloat trailing = SGRSideMargin;
-    if (appleMusicHome() && face) trailing = MAX(trailing, header.bounds.size.width - CGRectGetMinX(facePart.frame) + SGRGrid);
+    if (appleMusicHome() && facePart) trailing = MAX(trailing, header.bounds.size.width - CGRectGetMinX(SGFrameIn(facePart, header)) + SGRGrid);
     CGRect frame = CGRectMake(leading, round(CGRectGetMidY(stack.frame) - height / 2), MAX(0, header.bounds.size.width - leading - trailing), height);
     if (!CGRectEqualToRect(title.frame, frame)) title.frame = frame;
 
