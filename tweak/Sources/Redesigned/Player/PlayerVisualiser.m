@@ -1361,7 +1361,6 @@ static CAGradientLayer *fill(CAShapeLayer *shape) {
         // Ask for the display's highest native refresh rate. On 60 Hz iPhones this
         // resolves to 60; ProMotion devices can run at 120. Keep Laser Show out of
         // the idle/Reduce Motion throttles so its movement never intentionally slows.
-        float displayMax = (float)MAX(60, UIScreen.mainScreen.maximumFramesPerSecond);
         if (laserShow) {
             // Keep the full concert rate on a cool device; cap it when iOS reports thermal pressure.
             float concertFPS = (NSProcessInfo.processInfo.thermalState == NSProcessInfoThermalStateFair) ? 30.0f : 60.0f;
