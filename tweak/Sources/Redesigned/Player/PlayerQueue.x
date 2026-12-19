@@ -1,6 +1,7 @@
 // Taurus 2 queue — native Spotify queue data, native-feeling Apple Music layout.
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import "Headers/SPTPlayer.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SleepTimer.h"
