@@ -366,7 +366,7 @@ static BOOL SGRQIsRealTrack(id value) {
     }
 }
 
-- (void)refreshEditableUIDs- (void)refreshEditableUIDs {
+- (void)refreshEditableUIDs {
     id player = SGLandscapeRegisteredPlayer();
     if (!player || ![player respondsToSelector:@selector(fetchQueue:on:)]) return;
     __weak typeof(self) weakSelf = self;
@@ -604,7 +604,7 @@ static BOOL SGRQIsRealTrack(id value) {
             if (!self) return;
             if (!queue) {
                 self.queueWriteInFlight = NO;
-                [self updateRemoveTitle];
+                [self updateClearButton];
                 [self showQueueError:@"Spotify did not return a queue. Try again."];
                 return;
             }
@@ -612,7 +612,7 @@ static BOOL SGRQIsRealTrack(id value) {
                 NSMutableArray *nextTracks = [queue.nextTracks mutableCopy] ?: [NSMutableArray array];
                 if (!mutation(nextTracks)) {
                     self.queueWriteInFlight = NO;
-                    [self updateRemoveTitle];
+                    [self updateClearButton];
                     [self refreshEditableUIDs];
                     [self.tableView reloadData];
                     [self showQueueError:@"That track is no longer in the editable queue. The queue was not changed."];
@@ -621,7 +621,7 @@ static BOOL SGRQIsRealTrack(id value) {
                 id queueCopy = [(id<NSCopying>)queue copyWithZone:nil];
                 if (![queueCopy respondsToSelector:NSSelectorFromString(@"setNextTracks:")]) {
                     self.queueWriteInFlight = NO;
-                    [self updateRemoveTitle];
+                    [self updateClearButton];
                     [self showQueueError:@"Spotify returned a queue that cannot be edited in this version."];
                     return;
                 }
@@ -639,25 +639,23 @@ static BOOL SGRQIsRealTrack(id value) {
                     [player setQueue:queueCopy];
                 } else {
                     self.queueWriteInFlight = NO;
-                    [self updateRemoveTitle];
+                    [self updateClearButton];
                     [self showQueueError:@"Spotify does not expose queue editing in this version."];
                     return;
                 }
                 self.queueWriteInFlight = NO;
-                [self.selectedUIDs removeAllObjects];
-                [self updateRemoveTitle];
+                [self updateClearButton];
                 [self refreshEditableUIDs];
                 [self rebuild];
-                if (self.editingQueue) [self.tableView setEditing:YES animated:NO];
             } @catch (NSException *exception) {
                 self.queueWriteInFlight = NO;
-                [self updateRemoveTitle];
+                [self updateClearButton];
                 [self showQueueError:@"Spotify rejected the queue change. Nothing else was changed."];
             }
         } on:dispatch_get_main_queue()];
     } @catch (__unused NSException *exception) {
         self.queueWriteInFlight = NO;
-        [self updateRemoveTitle];
+        [self updateClearButton];
         [self showQueueError:@"Spotify could not read the queue. Try again."];
     }
 }
