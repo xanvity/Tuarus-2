@@ -247,7 +247,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    if (section == SGRNavbarSectionSwitch) return 3;
+    if (section == SGRNavbarSectionSwitch) return 4;
     return section == SGRNavbarSectionTabs ? (NSInteger)_entries.count : 1;
 }
 
@@ -273,14 +273,15 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     UITableViewCell *cell = SGDequeueCell(table, @"navbar");
     switch (path.section) {
         case SGRNavbarSectionSwitch: {
-            BOOL labels = path.row == 1, appleIcons = path.row == 2;
-            NSString *title = appleIcons ? @"Apple Music tab icons" : labels ? @"Hide labels" : @"Custom navbar";
-            NSString *detail = appleIcons ? @"Use Apple's style for built-in tabs" : labels ? @"Icons only" : nil;
+            BOOL labels = path.row == 1, appleIcons = path.row == 2, motion = path.row == 3;
+            NSString *title = motion ? @"Moving tab background" : appleIcons ? @"Apple Music tab icons" : labels ? @"Hide labels" : @"Custom navbar";
+            NSString *detail = motion ? @"A slow color wash behind the glass bar" : appleIcons ? @"Use Apple's style for built-in tabs" : labels ? @"Icons only" : nil;
             SGFillCell(cell, title, detail, nil, nil);
             UISwitch *toggle = [UISwitch new];
             toggle.onTintColor = SGGreen();
             toggle.tag = path.row;
-            toggle.on = appleIcons ? SGFlag(SGRKeyNavbarAppleIcons, NO)
+            toggle.on = motion ? SGFlag(SGRKeyNavbarMotionBackground, NO)
+                : appleIcons ? SGFlag(SGRKeyNavbarAppleIcons, NO)
                 : labels ? SGFlag(SGRKeyNavbarHideLabels, YES) : SGEnabled(SGRKeyNavbar);
             [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = toggle;
@@ -445,7 +446,9 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
 }
 
 - (void)toggled:(UISwitch *)toggle {
-    if (toggle.tag == 2) {
+    if (toggle.tag == 3) {
+        SGSetEnabled(SGRKeyNavbarMotionBackground, toggle.on);
+    } else if (toggle.tag == 2) {
         SGSetEnabled(SGRKeyNavbarAppleIcons, toggle.on);
     } else {
         SGSetEnabled(toggle.tag == 1 ? SGRKeyNavbarHideLabels : SGRKeyNavbar, toggle.on);

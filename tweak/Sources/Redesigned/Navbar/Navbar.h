@@ -6,6 +6,7 @@
 #define SGRKeyNavbarAppleIcons @"spotifyglass.redesign.navbar.appleIcons"
 #define SGRKeyNavbarProfilePhoto @"spotifyglass.redesign.navbar.profilePhoto"
 #define SGRKeyNavbarBottomGradient @"spotifyglass.redesign.navbar.bottomGradient"
+#define SGRKeyNavbarMotionBackground @"spotifyglass.redesign.navbar.motionBackground"
 // Whether a page's scroll minimizes the glass bar: its first and last tab stay as two round buttons and the now
 // playing card moves between them. On unless set; read once at launch.
 #define SGRKeyNavbarMinimize @"spotifyglass.redesign.navbar.minimize"
