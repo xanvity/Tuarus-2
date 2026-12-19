@@ -5,6 +5,7 @@
 #import "Player.h"
 
 static char kGlassKey, kCloseKey, kMoreKey, kPillKey, kPillViewKey;
+static char kAppleMusicCloseGlyphKey, kAppleMusicMoreGlyphKey;
 
 static BOOL isStrayPlayingSongText(NSString *text) {
     return [text isEqualToString:@"Playing Song"];
@@ -37,6 +38,43 @@ static void hideStrayPlayingSongLabels(UIView *host) {
     });
 }
 
+static void appleMusicHeaderGlyph(UIView *button, NSString *symbol, const void *key, NSString *label) {
+    if (SGAppearanceModeStored() != SGAppearanceModeAppleMusic || !button) return;
+    static Class encoreIcon, lottie;
+    if (!encoreIcon) encoreIcon = NSClassFromString(@"SPTEncoreIconView");
+    if (!lottie) lottie = NSClassFromString(@"Lottie.LottieAnimationView");
+    SGForEachView(button, ^(UIView *view) {
+        if (view == button || [view isKindOfClass:SGRGlyphView.class]) return;
+        BOOL icon = [view isKindOfClass:UIImageView.class] || (encoreIcon && [view isKindOfClass:encoreIcon]);
+        BOOL animation = (lottie && [view isKindOfClass:lottie]) || [NSStringFromClass(view.class) containsString:@"LottieAnimationView"];
+        if (icon || animation) {
+            view.alpha = 0;
+            view.hidden = YES;
+            view.userInteractionEnabled = NO;
+            view.accessibilityElementsHidden = YES;
+        }
+    });
+    SGRGlyphView *glyph = objc_getAssociatedObject(button, key);
+    if (!glyph) {
+        glyph = [[SGRGlyphView alloc] initWithSymbol:symbol pointSize:20 weight:UIImageSymbolWeightRegular];
+        objc_setAssociatedObject(button, key, glyph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [glyph setSymbol:symbol animated:NO force:NO];
+    glyph.tintColor = UIColor.whiteColor;
+    glyph.bounds = CGRectMake(0, 0, 28, 28);
+    glyph.contentMode = UIViewContentModeScaleAspectFit;
+    glyph.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin |
+                             UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
+    if (glyph.superview != button) [button addSubview:glyph];
+    glyph.center = CGPointMake(CGRectGetMidX(button.bounds), CGRectGetMidY(button.bounds));
+    glyph.hidden = NO;
+    glyph.alpha = 1;
+    glyph.userInteractionEnabled = NO;
+    glyph.accessibilityElementsHidden = YES;
+    button.accessibilityLabel = label;
+    if (button.subviews.lastObject != glyph) [button bringSubviewToFront:glyph];
+}
+
 static void glassInside(UIViewController *unit, NSArray<NSString *> *identifiers, const void **findKeys) {
     UIView *host = unit.viewIfLoaded;
     if (!host) return;
@@ -53,7 +91,10 @@ static void glassInside(UIViewController *unit, NSArray<NSString *> *identifiers
             continue;
         }
         SGRGlassInside(button, &kGlassKey, SGRGlassCircleSize);
-        if ([identifiers[i] isEqualToString:@"Context menu"]) {
+        if ([identifiers[i] isEqualToString:@"now-playing-minimize-button"]) {
+            appleMusicHeaderGlyph(button, @"chevron.down", &kAppleMusicCloseGlyphKey, @"Minimize Player");
+        } else if ([identifiers[i] isEqualToString:@"Context menu"]) {
+            appleMusicHeaderGlyph(button, @"ellipsis", &kAppleMusicMoreGlyphKey, @"More Options");
             SGPlayerMenuWatchMoreButton(button);
             SGRPlayerMenuWatchMoreButton(button);
         }
