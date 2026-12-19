@@ -171,6 +171,7 @@ static BOOL SGThemeAtmosphereOn(void) {
 @interface SGTaurusThemesViewController : SGPage
 - (void)refreshSelection;
 - (void)buildWallpapersEntry;
+- (void)buildAtmosphereControl;
 - (void)openWallpapers;
 @end
 
@@ -486,7 +487,7 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
     UIViewController *page = SGWallpapersPage();
     if (page) [self.navigationController pushViewController:page animated:YES];
 }
-\n- (void)buildAtmosphereControl {
+- (void)buildAtmosphereControl {
     UIView *panel = [UIView new];
     panel.backgroundColor = [UIColor colorWithWhite:1 alpha:0.055];
     panel.layer.cornerRadius = 17;
