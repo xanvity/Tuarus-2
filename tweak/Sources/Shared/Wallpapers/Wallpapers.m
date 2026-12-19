@@ -146,7 +146,9 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     _importButton.tintColor = UIColor.blackColor;
     _importButton.backgroundColor = SGGreen();
     _importButton.layer.cornerRadius = 12;
-    _importButton.contentEdgeInsets = UIEdgeInsetsMake(12, 15, 12, 15);
+    UIButtonConfiguration *importConfiguration = [UIButtonConfiguration plainButtonConfiguration];
+    importConfiguration.contentInsets = NSDirectionalEdgeInsetsMake(12, 15, 12, 15);
+    _importButton.configuration = importConfiguration;
     [_importButton addTarget:self action:@selector(importWallpaper) forControlEvents:UIControlEventTouchUpInside];
 
     UICollectionViewFlowLayout *layout = [UICollectionViewFlowLayout new];
@@ -401,7 +403,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     [task resume];
 }
 - (void)importWallpaper {
-    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTType.movie, UTType.video] asCopy:YES];
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTType.video] asCopy:YES];
     picker.delegate = self;
     picker.allowsMultipleSelection = YES;
     [self presentViewController:picker animated:YES completion:nil];
@@ -511,7 +513,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
             [actions addAction:download];
         }
         [actions addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-        if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
+        if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
             actions.popoverPresentationController.sourceView = collectionView;
             actions.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(collectionView.bounds), CGRectGetMidY(collectionView.bounds), 1, 1);
         }
@@ -573,7 +575,7 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     NSString *filename = url.lastPathComponent;
     __weak typeof(self) weakSelf = self;
     return [UIContextMenuConfiguration configurationWithIdentifier:filename previewProvider:nil actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions) {
-        UIAction *deleteAction = [UIAction actionWithTitle:@"Delete from Device" image:[UIImage systemImageNamed:@"trash"] identifier:nil attributes:UIMenuElementAttributesDestructive handler:^(__kindof UIAction *action) {
+        UIAction *deleteAction = [UIAction actionWithTitle:@"Delete from Device" image:[UIImage systemImageNamed:@"trash"] identifier:nil handler:^(__kindof UIAction *action) {
             SGWallpapersViewController *strongSelf = weakSelf;
             if (!strongSelf) return;
             NSString *activePath = [NSUserDefaults.standardUserDefaults stringForKey:SGCustomBackgroundVideoKey];
