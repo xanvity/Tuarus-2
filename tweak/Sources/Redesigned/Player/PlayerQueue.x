@@ -179,6 +179,10 @@ static NSString *SGRQArtist(SPTPlayerTrack *t) {
         UIImageView *cover = [[UIImageView alloc] initWithFrame:CGRectMake(22, 8, 49, 49)];
         cover.image = [UIImage systemImageNamed:@"music.note"];
         cover.tintColor = UIColor.secondaryLabelColor;
+        __weak UIImageView *weakCover = cover;
+        SGRLoadTrackArtwork(t, ^(UIImage *image) {
+            if (image && weakCover) weakCover.image = image;
+        });
         cover.backgroundColor = UIColor.tertiarySystemFillColor;
         cover.layer.cornerRadius = 4;
         cover.clipsToBounds = YES;

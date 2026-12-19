@@ -57,6 +57,52 @@ static NSString *pictureOf(SPTPlayerTrack *track, NSURL **url) {
     return nil;
 }
 
+// Queue rows need artwork for tracks other than the one currently playing. Keep this
+// path separate from the singleton now-playing publisher so late queue downloads
+// can never replace the player's current cover.
+void SGRLoadTrackArtwork(SPTPlayerTrack *track, void (^completion)(UIImage *image)) {
+    if (!completion) return;
+
+    NSDictionary *metadata = [track respondsToSelector:@selector(metadata)] ? track.metadata : nil;
+    NSString *albumURI = [metadata[@"album_uri"] isKindOfClass:NSString.class] ? metadata[@"album_uri"] : nil;
+    NSString *trackURI = SGURIString(track.URI);
+    NSString *coverPath = trackURI.length ? SGTrackArtworkCoverPath(SGTrackEditFor(trackURI, albumURI)) : nil;
+    if (coverPath.length) {
+        UIImage *local = [UIImage imageWithContentsOfFile:coverPath];
+        if (local) {
+            dispatch_async(dispatch_get_main_queue(), ^{ completion(local); });
+            return;
+        }
+    }
+
+    NSURL *url = nil;
+    NSString *key = pictureOf(track, &url);
+    if (!key.length || !url) {
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
+        return;
+    }
+
+    static NSCache<NSString *, UIImage *> *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSCache new]; cache.countLimit = 160; });
+    UIImage *cached = [cache objectForKey:key];
+    if (cached) {
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(cached); });
+        return;
+    }
+
+    [[artworkSession() dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+        UIImage *image = nil;
+        if (!error && status == 200 && data.length) {
+            image = [UIImage imageWithData:data];
+            image = image.imageByPreparingForDisplay ?: image;
+            if (image) [cache setObject:image forKey:key];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(image); });
+    }] resume];
+}
+
 static void publish(UIImage *image, NSString *key, SGRArtworkQuality quality) {
     sg_artwork = image;
     sg_artworkURI = sg_wantedURI;

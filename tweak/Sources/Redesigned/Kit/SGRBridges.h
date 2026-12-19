@@ -13,6 +13,8 @@ typedef NS_ENUM(NSInteger, SGRArtworkQuality) {
 extern NSNotificationName const SGRNowPlayingArtworkDidChangeNotification;
 void SGRSetNowPlayingArtwork(UIImage *image, NSString *trackURI, SGRArtworkQuality quality);
 UIImage *SGRNowPlayingArtwork(NSString **trackURI, NSString **identity);
+// Resolve the cover named by an individual player track, including queued tracks.
+void SGRLoadTrackArtwork(SPTPlayerTrack *track, void (^completion)(UIImage *image));
 
 #pragma mark - the player's open and close
 
