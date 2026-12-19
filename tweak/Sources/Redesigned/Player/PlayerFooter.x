@@ -24,7 +24,7 @@ void SGRInstallCustomQueue(UIView *button);
 
 static const CGFloat kLyricsGlyphSize = 20;
 // Filled and at full strength while the lyrics are up, the way the Music app marks the control that is on.
-static NSString *const kLyricsSymbol = @"music.mic", *const kLyricsSymbolOpen = @"music.mic.circle.fill";
+static NSString *const kLyricsSymbol = @"quote.bubble", *const kLyricsSymbolOpen = @"quote.bubble.fill";
 // Where the three glyphs sit, as parts of the footer's width.
 static const CGFloat kLeading = 0.18, kMiddle = 0.5, kTrailing = 0.82;
 static const CGFloat kGlyphMaxWidth = 30;
@@ -40,7 +40,7 @@ static const CGFloat kVolumeMargin = 24;
 static const CGFloat kVolumeLift = 10;
 
 static char kConnectKey, kShareKey, kTrimmerKey, kSharedByKey, kQueueKey, kLyricsGlyphKey, kReachKey;
-static char kAppleMusicQueueGlyphKey;
+static char kAppleMusicQueueGlyphKey, kAppleMusicConnectGlyphKey;
 static __weak SGRGlyphButton *sg_lyricsGlyph;
 static __weak UIView *sg_footerHost;
 static BOOL sg_playerIsVisible;
@@ -142,7 +142,7 @@ void SGRPlayerLyricsChanged(void) {
 static SGRGlyphButton *lyricsGlyphIn(UIView *host) {
     SGRGlyphButton *glyph = objc_getAssociatedObject(host, &kLyricsGlyphKey);
     if (!glyph) {
-        glyph = [SGRGlyphButton buttonWithSymbol:kLyricsSymbol pointSize:kLyricsGlyphSize title:@"Karaoke"];
+        glyph = [SGRGlyphButton buttonWithSymbol:kLyricsSymbol pointSize:kLyricsGlyphSize title:@"Lyrics"];
         glyph.glyph.tintColor = SGRSecondary();
         glyph.onTap = ^{ SGRPlayerToggleLyrics(); };
         objc_setAssociatedObject(host, &kLyricsGlyphKey, glyph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -154,7 +154,7 @@ static SGRGlyphButton *lyricsGlyphIn(UIView *host) {
 
 #pragma mark - the row
 
-// Apple Music uses a plain queue-list glyph. Keep Spotify's queue button and its action intact;
+// Apple Music uses native system symbols for Lyrics, audio output and queue. Keep Spotify's actions intact;
  // only replace the artwork inside it while Apple Music appearance is active.
 static void appleMusicQueueGlyph(UIView *button) {
     if (SGAppearanceModeStored() != SGAppearanceModeAppleMusic || !button) return;
@@ -191,11 +191,51 @@ static void appleMusicQueueGlyph(UIView *button) {
 }
 
 static UIView *connectGlyphIn(UIView *holder) {
+    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) {
+        SGRGlyphView *custom = objc_getAssociatedObject(holder, &kAppleMusicConnectGlyphKey);
+        if (custom) return custom;
+    }
     __block UIView *glyph = nil;
     SGForEachView(holder, ^(UIView *view) {
         if (!glyph && [view isKindOfClass:UIImageView.class] && view.bounds.size.width > 0 && view.bounds.size.width <= kGlyphMaxWidth) glyph = view;
     });
     return glyph;
+}
+
+static void appleMusicConnectGlyph(UIView *button) {
+    if (SGAppearanceModeStored() != SGAppearanceModeAppleMusic || !button) return;
+    static Class encoreIcon, lottie;
+    if (!encoreIcon) encoreIcon = NSClassFromString(@"SPTEncoreIconView");
+    if (!lottie) lottie = NSClassFromString(@"Lottie.LottieAnimationView");
+    SGForEachView(button, ^(UIView *view) {
+        if (view == button || [view isKindOfClass:SGRGlyphView.class]) return;
+        BOOL nativeGlyph = [view isKindOfClass:UIImageView.class] || (encoreIcon && [view isKindOfClass:encoreIcon]);
+        BOOL nativeAnimation = (lottie && [view isKindOfClass:lottie]) || [NSStringFromClass(view.class) containsString:@"LottieAnimationView"];
+        if (nativeGlyph || nativeAnimation) {
+            view.alpha = 0;
+            view.hidden = YES;
+            view.userInteractionEnabled = NO;
+            view.accessibilityElementsHidden = YES;
+        }
+    });
+    SGRGlyphView *glyph = objc_getAssociatedObject(button, &kAppleMusicConnectGlyphKey);
+    if (!glyph) {
+        glyph = [[SGRGlyphView alloc] initWithSymbol:@"airplayaudio" pointSize:22 weight:UIImageSymbolWeightRegular];
+        objc_setAssociatedObject(button, &kAppleMusicConnectGlyphKey, glyph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    glyph.tintColor = SGRSecondary();
+    glyph.bounds = CGRectMake(0, 0, 28, 28);
+    glyph.contentMode = UIViewContentModeScaleAspectFit;
+    glyph.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin |
+                             UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
+    if (glyph.superview != button) [button addSubview:glyph];
+    glyph.center = CGPointMake(CGRectGetMidX(button.bounds), CGRectGetMidY(button.bounds));
+    glyph.hidden = NO;
+    glyph.alpha = 1;
+    glyph.userInteractionEnabled = NO;
+    glyph.accessibilityElementsHidden = YES;
+    button.accessibilityLabel = @"Audio Output";
+    if (button.subviews.lastObject != glyph) [button bringSubviewToFront:glyph];
 }
 
 // Connect is Spotify's control as wide as the device's name, with the glyph near its leading edge. With the
@@ -358,10 +398,8 @@ static void lowerRow(UIView *row) {
     SGRPlayerVanish(arrangedAround(sharedBy, host));
 
     UIView *connect = SGRFindByIdentifier(host, @"Components.ConnectButtonOutputSwitcher", &kConnectKey);
-    // The unit lays out before Connect has sized its glyph, the first time the player opens: Connect is laid
-    // out first so the glyph is there to move to the middle. Should it still be missing, Connect stays where
-    // Spotify put it, since centering the whole control would leave the glyph well off the middle, and the unit
-    // looks again on the next turn of the run loop.
+    // The unit lays out before Connect has sized its glyph, the first time the player opens.
+    appleMusicConnectGlyph(connect);
     [connect layoutIfNeeded];
     UIView *glyph = connectGlyphIn(connect);
     static NSUInteger lookedAgain;   // a Connect with no glyph at all is left alone after this many
@@ -379,6 +417,7 @@ static void lowerRow(UIView *row) {
 
     UIView *queue = SGRFindByIdentifier(host, @"QueueButtonNowPlaying", &kQueueKey);
     appleMusicQueueGlyph(queue);
+    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) queue.accessibilityLabel = @"Play Queue";
     if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) SGRInstallCustomQueue(queue);
     CGFloat queueFrom = moveTo(arrangedAround(queue, host), queue, CGPointMake(CGRectGetMidX(queue.bounds), CGRectGetMidY(queue.bounds)), host, round(width * (rtl ? kLeading : kTrailing)));
 
@@ -386,6 +425,7 @@ static void lowerRow(UIView *row) {
     CGFloat rowY = anchor && anchor.superview ? round([anchor.superview convertPoint:anchor.center toView:host].y) : round(middleY);
 
     SGRGlyphButton *lyrics = lyricsGlyphIn(host);
+    lyrics.accessibilityLabel = @"Lyrics";
     lyrics.bounds = CGRectMake(0, 0, 48, 48);
     lyrics.center = CGPointMake(round(width * (rtl ? kTrailing : kLeading)), rowY);
     SGRPlayerLyricsChanged();

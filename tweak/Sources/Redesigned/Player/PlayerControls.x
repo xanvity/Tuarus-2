@@ -360,8 +360,8 @@ static void scheduleAppleMusicControlLayout(UIView *host) {
             [SGRowIn(current) layoutIfNeeded];
             appleMusicArrangeControls(current);
             refreshAppleMusicToggleState(current);
-            skipGlyph(current, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, @"backward.fill");
-            skipGlyph(current, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.fill");
+            skipGlyph(current, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, @"backward.end.fill");
+            skipGlyph(current, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.end.fill");
             playGlyph(current);
         });
     }
@@ -490,8 +490,8 @@ static void appleMusicArrangeControls(UIView *host) {
     if (!host) return;
     [SGRowIn(host) layoutIfNeeded];
     sg_controlsHost = host;
-    skipGlyph(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, @"backward.fill");
-    skipGlyph(host, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.fill");
+    skipGlyph(host, @"SPTNowPlayingPreviousTrackButton", &kPreviousKey, @"backward.end.fill");
+    skipGlyph(host, @"SPTNowPlayingNextTrackButton", &kNextKey, @"forward.end.fill");
     appleMusicToggleGlyph(host, @"Components.UI.ShuffleButton", &kShuffleKey, @"shuffle");
     appleMusicToggleGlyph(host, @"Nowplaying-RepeatButton", &kRepeatKey, @"repeat");
     glassTransportControl(host, @"Components.UI.ShuffleButton", &kShuffleKey, &kShuffleGlassKey, 40);
