@@ -293,7 +293,7 @@ static BOOL SGRQIsRealTrack(id value) {
     self.currentPlayback.frame = CGRectMake(w - 58, 78, 36, 36);
 
     self.separator.frame = CGRectMake(22, 136, w - 44, 0.5);
-    self.upNextHeading.frame = CGRectMake(22, 193, w - 44, 26);
+    self.upNextHeading.frame = CGRectZero;
 
     CGFloat editHeight = self.editingQueue ? 64 : 0;
     self.bottomBar.frame = CGRectMake(22, 146, w - 44, 40);
