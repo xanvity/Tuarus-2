@@ -306,12 +306,6 @@ static BOOL SGRQIsRealTrack(id value) {
     self.tableView.frame = CGRectMake(0, tableTop, w, MAX(80, panelHeight - tableTop - editHeight - bottomInset));
 }
 
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
-    self.view.alpha = 0;
-    [UIView animateWithDuration:0.18 animations:^{ self.view.alpha = 1; }];
-}
-
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (self.isViewLoaded && !self.closing && !self.editingQueue) [self rebuild];
