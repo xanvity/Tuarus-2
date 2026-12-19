@@ -171,7 +171,7 @@ static NSString *SGRQArtist(SPTPlayerTrack *t) {
     for (UIView *v in self.list.arrangedSubviews) [self.list removeArrangedSubview:v], [v removeFromSuperview];
     NSUInteger index = 0;
     for (id item in ([s.future isKindOfClass:NSArray.class] ? s.future : @[])) {
-        if (![item isKindOfClass:SPTPlayerTrack.class]) continue;
+        if (![item isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) continue;
         SPTPlayerTrack *t = item;
         UIButton *row = [UIButton buttonWithType:UIButtonTypeCustom];
         row.tag = index++;
@@ -249,7 +249,7 @@ static NSString *SGRQArtist(SPTPlayerTrack *t) {
 }
 - (void)selectTrack:(UIButton *)sender {
     SPTPlayerState *s = SGPlayerState(); NSUInteger n = 0;
-    for (id item in s.future) if ([item isKindOfClass:SPTPlayerTrack.class]) {
+    for (id item in s.future) if ([item isKindOfClass:NSClassFromString(@"SPTPlayerTrack")]) {
         if (n++ == sender.tag) {
             id p = SGLandscapeRegisteredPlayer();
             if ([p respondsToSelector:@selector(skipToNextTrackWithOptions:track:)]) [p skipToNextTrackWithOptions:nil track:item];
