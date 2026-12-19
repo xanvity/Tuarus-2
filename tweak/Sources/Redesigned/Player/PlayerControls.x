@@ -48,6 +48,8 @@ static SGRGlyphView *glyphFor(UIView *owner, NSString *symbol, CGFloat size) {
         objc_setAssociatedObject(owner, &kGlyphKey, glyph, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     glyph.userInteractionEnabled = NO;
+    glyph.isAccessibilityElement = NO;
+    glyph.accessibilityElementsHidden = YES;
     return glyph;
 }
 
