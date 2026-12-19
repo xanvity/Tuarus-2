@@ -29,6 +29,8 @@ void SGDSPEngineCollect(SGDSPEngine *engine);
 #pragma mark - effects, the config side
 
 void SGDSPEngineSetOutput(SGDSPEngine *engine, double postGainDB, double limiterThresholdDB, double limiterReleaseMS);
+// Balance: -1 full left, 0 centered, +1 full right. Changes ramp across an audio block.
+void SGDSPEngineSetBalance(SGDSPEngine *engine, float balance);
 // pan: -1.0 (full left) to +1.0 (full right), 0.0 center. Safe to call frequently from main/UI thread.
 void SGDSPEngineSet8DPan(SGDSPEngine *engine, bool enabled, float pan);
 // speedHz: rotation/sweep rate in Hz; depth: 0.0 ... 1.0; pattern: SGDSP8DPattern. Safe from any thread.

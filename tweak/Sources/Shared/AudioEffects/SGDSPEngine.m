@@ -99,6 +99,7 @@ struct SGDSPEngine {
     atomic_uint_fast32_t pan8DTargetBits;
     atomic_uint_fast32_t pan8DSpeedBits;
     atomic_uint_fast32_t pan8DDepthBits;
+    atomic_uint_fast32_t balanceTargetBits;
     atomic_int pan8DPattern;
     double rate, releaseMS;           // the config side's
     // Under the lock.
@@ -107,6 +108,7 @@ struct SGDSPEngine {
     float gain, limiter;              // the gain reached and the limiter's own, as the last block left them
     // The render thread's alone.
     float pan8DCurrent;
+    float balanceCurrent;
     double pan8DPhase;
     uint32_t fill;                    // frames in the block being gathered
     uint64_t written, read;           // frames into and out of the ring, the written ones a block ahead
@@ -214,7 +216,9 @@ SGDSPEngine *SGDSPEngineCreate(double sampleRate) {
     storeFloat(&engine->pan8DSpeedBits, 0.25f);
     storeFloat(&engine->pan8DDepthBits, 0.75f);
     atomic_store_explicit(&engine->pan8DPattern, SGDSP8DPatternCircularOrbit, memory_order_relaxed);
+    storeFloat(&engine->balanceTargetBits, 0.0f);
     engine->pan8DCurrent = 0.0f;
+    engine->balanceCurrent = 0.0f;
     engine->pan8DPhase = 0.0;
     engine->gain = engine->gainTarget = engine->limiter = 1;
     SGDSPEngineSetOutput(engine, 0, -0.1, 60);
@@ -375,11 +379,17 @@ static void output(SGDSPEngine *engine, float *left, float *right, bool panActiv
     if (panActive) {
         apply8DPanBlock(engine, left, right);
     }
+    float balanceFrom = engine->balanceCurrent;
+    float balanceTo = loadFloat(&engine->balanceTargetBits);
+    float balanceStep = (balanceTo - balanceFrom) / kSGDSPEngineBlock;
     float from = engine->gain, to = engine->gainTarget, step = (to - from) / kSGDSPEngineBlock;
     float threshold = engine->threshold, release = engine->release, limiter = engine->limiter;
     for (uint32_t i = 0; i < kSGDSPEngineBlock; i++) {
+        float balance = balanceFrom + balanceStep * (i + 1);
+        float leftBalance = balance > 0.0f ? 1.0f - balance : 1.0f;
+        float rightBalance = balance < 0.0f ? 1.0f + balance : 1.0f;
         float gain = from == to ? to : from + step * (i + 1);
-        float l = left[i] * gain, r = right[i] * gain;
+        float l = left[i] * leftBalance * gain, r = right[i] * rightBalance * gain;
         float peak = fmaxf(fabsf(l), fabsf(r));
         float target = peak > threshold ? threshold / peak : 1;
         limiter = target < limiter ? target : target + (limiter - target) * release;
@@ -387,6 +397,7 @@ static void output(SGDSPEngine *engine, float *left, float *right, bool panActiv
         right[i] = r * limiter;
     }
     engine->gain = to;
+    engine->balanceCurrent = balanceTo;
     engine->limiter = limiter;
 }
 
@@ -402,7 +413,9 @@ static bool process(SGDSPEngine *engine, float *left, float *right) {
     }
     bool panOn = atomic_load_explicit(&engine->pan8DEnabled, memory_order_relaxed);
     bool panActive = panOn || fabsf(engine->pan8DCurrent) >= 0.0005f;
-    active = active || panActive || engine->gain != 1 || engine->gainTarget != 1 || engine->limiter != 1;
+    float balanceTarget = loadFloat(&engine->balanceTargetBits);
+    bool balanceActive = fabsf(balanceTarget) >= 0.0005f || fabsf(engine->balanceCurrent) >= 0.0005f;
+    active = active || panActive || balanceActive || engine->gain != 1 || engine->gainTarget != 1 || engine->limiter != 1;
     if (active) output(engine, left, right, panActive);
     return active;
 }
@@ -538,6 +551,13 @@ void SGDSPEngineSetOutput(SGDSPEngine *engine, double postGainDB, double limiter
     engine->threshold = (float)pow(10, fmin(limiterThresholdDB, 0) / 20);
     engine->release = (float)exp(-1000 / (engine->releaseMS * engine->rate));
     pthread_mutex_unlock(&engine->lock);
+}
+
+void SGDSPEngineSetBalance(SGDSPEngine *engine, float balance) {
+    if (!engine || !isfinite(balance)) return;
+    if (balance < -1.0f) balance = -1.0f;
+    if (balance > 1.0f) balance = 1.0f;
+    storeFloat(&engine->balanceTargetBits, balance);
 }
 
 void SGDSPEngineSetCompander(SGDSPEngine *engine, bool on, double timeConstant, const double frequencies[7], const double gains[7]) {

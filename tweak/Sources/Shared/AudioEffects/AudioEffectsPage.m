@@ -215,8 +215,9 @@ static NSArray<SGDSPEffect *> *effects(void) {
     eightDDepth.scale = 100;
 
     return @[
-        effect(nil, @"Output control", @"Gain and limiter, always on", @"speaker.wave.2", sg_outputTint(), @[
+        effect(nil, @"Output control", @"Gain, per-output balance and limiter", @"speaker.wave.2", sg_outputTint(), @[
             slider(@"Post gain", SGKeyDSPPostGain, @" dB"),
+            slider(@"Output balance", SGKeyDSPBalance, @"%"),
             slider(@"Limiter threshold", SGKeyDSPLimiterThreshold, @" dB"),
             slider(@"Limiter release", SGKeyDSPLimiterRelease, @" ms"),
         ]),

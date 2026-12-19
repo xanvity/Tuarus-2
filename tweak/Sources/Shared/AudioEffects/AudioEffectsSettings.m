@@ -9,6 +9,18 @@ const double SGDSPCompanderFrequencies[7] = {95, 200, 400, 800, 1600, 3400, 7500
 const double SGDSPCompanderGainLimit = 1;
 
 static NSUserDefaults *store(void);
+static NSString *const kDSPOutputBalancesKey = @"spotifyglass.dsp.outputBalances";
+
+static NSString *currentOutputRouteIdentifier(void) {
+    NSArray<AVAudioSessionPortDescription *> *outputs = AVAudioSession.sharedInstance.currentRoute.outputs;
+    NSMutableArray<NSString *> *identifiers = [NSMutableArray arrayWithCapacity:outputs.count];
+    for (AVAudioSessionPortDescription *output in outputs) {
+        NSString *identifier = output.portUID.length ? output.portUID : output.portType;
+        if (identifier.length) [identifiers addObject:identifier];
+    }
+    [identifiers sortUsingSelector:@selector(compare:)];
+    return identifiers.count ? [identifiers componentsJoinedByString:@"|"] : @"no-output";
+}
 
 #pragma mark - the keys
 
@@ -20,6 +32,7 @@ typedef struct {
 static const SGDSPNumberKey kNumbers[] = {
     {SGKeyDSPPostGain,          {-12, 12, 0, 0.5}},
     {SGKeyDSPLimiterThreshold,  {-24, 0, -0.3, 0.1}},
+    {SGKeyDSPBalance,            {-100, 100, 0, 1}},
     {SGKeyDSPLimiterRelease,    {10, 500, 100, 5}},
     {SGKeyDSPCompanderTime,     {0.05, 0.5, 0.2, 0.01}},
     {SGKeyDSPBassGain,          {1, 15, 6, 0.5}},
@@ -145,6 +158,12 @@ void SGDSPSetSwitch(NSString *key, BOOL on) {
 
 double SGDSPNumber(NSString *key) {
     SGDSPRange range = SGDSPRangeFor(key);
+    if ([key isEqualToString:SGKeyDSPBalance]) {
+        NSDictionary<NSString *, NSNumber *> *balances = [store() dictionaryForKey:kDSPOutputBalancesKey];
+        id value = balances[currentOutputRouteIdentifier()];
+        if (![value isKindOfClass:NSNumber.class]) return range.fallback;
+        return MAX(range.min, MIN(range.max, [value doubleValue]));
+    }
     id value = [store() objectForKey:key];
     if (![value isKindOfClass:NSNumber.class]) return range.fallback;
     return MAX(range.min, MIN(range.max, [value doubleValue]));
@@ -153,7 +172,14 @@ double SGDSPNumber(NSString *key) {
 void SGDSPSetNumber(NSString *key, double value) {
     SGDSPRange range = SGDSPRangeFor(key);
     value = MAX(range.min, MIN(range.max, value));
-    [store() setDouble:value forKey:key];
+    if ([key isEqualToString:SGKeyDSPBalance]) {
+        NSMutableDictionary<NSString *, NSNumber *> *balances =
+            [[store() dictionaryForKey:kDSPOutputBalancesKey] mutableCopy] ?: [NSMutableDictionary dictionary];
+        balances[currentOutputRouteIdentifier()] = @(value);
+        [store() setObject:[balances copy] forKey:kDSPOutputBalancesKey];
+    } else {
+        [store() setDouble:value forKey:key];
+    }
     if ([key isEqualToString:SGKeyDSPSpatialProfile]) {
         static const double profiles[7][3] = {
             {58, 32, 25},
@@ -226,6 +252,7 @@ void SGDSPSetGains(NSString *key, NSArray<NSNumber *> *gains) {
 void SGDSPResetAll(void) {
     for (size_t i = 0; i < sizeof kNumbers / sizeof *kNumbers; i++) [store() removeObjectForKey:kNumbers[i].key];
     for (NSString *key in stringDefaults()) [store() removeObjectForKey:key];
+    [store() removeObjectForKey:kDSPOutputBalancesKey];
     for (NSString *effect in effectSwitches()) [store() removeObjectForKey:effect];
     SGDSPApply(SGKeyDSP);
     for (NSString *effect in effectSwitches()) SGDSPApply(effect);

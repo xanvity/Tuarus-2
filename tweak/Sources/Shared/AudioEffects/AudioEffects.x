@@ -273,10 +273,12 @@ static NSData *textFile(NSString *path) {
 
 static void applyOutput(SGDSPEngine *engine) {
     double gain = SGDSPNumber(SGKeyDSPPostGain), threshold = SGDSPNumber(SGKeyDSPLimiterThreshold), release = SGDSPNumber(SGKeyDSPLimiterRelease);
+    double balance = SGDSPNumber(SGKeyDSPBalance);
     SGDSPEngineSetOutput(engine, gain, threshold, release);
+    SGDSPEngineSetBalance(engine, (float)(balance / 100.0));
     // Set again on every start of Spotify's output; logged when it changed.
     static NSString *logged;
-    NSString *text = [NSString stringWithFormat:@"dsp: output gain %+.1f dB, limiter at %.1f dB releasing in %.1f ms", gain, threshold, release];
+    NSString *text = [NSString stringWithFormat:@"dsp: output gain %+.1f dB, balance %+.0f%%, limiter at %.1f dB releasing in %.1f ms", gain, balance, threshold, release];
     if (![text isEqualToString:logged]) SGLog(@"%@", text);
     logged = text;
 }
@@ -544,9 +546,11 @@ void SGDSPCompanderResponse(NSArray<NSNumber *> *gains, NSInteger count, double 
                                                       queue:NSOperationQueue.mainQueue
                                                  usingBlock:^(NSNotification *note) {
         SGDSPRefreshSpatialRouteProfile();
+         SGDSPApply(SGKeyDSP);
     }];
     dispatch_async(dispatch_get_main_queue(), ^{
         SGDSPRefreshSpatialRouteProfile();
+         SGDSPApply(SGKeyDSP);
     });
     SGLog(@"dsp: listening for Spotify's output unit (%@)", SGDSPSwitch(SGKeyDSP) ? @"on" : @"off");
 }

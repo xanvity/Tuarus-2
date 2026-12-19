@@ -9,6 +9,7 @@
 #define SGKeyDSPPostGain                @"spotifyglass.dsp.postGain"            // dB
 #define SGKeyDSPLimiterThreshold        @"spotifyglass.dsp.limiterThreshold"    // dB
 #define SGKeyDSPLimiterRelease          @"spotifyglass.dsp.limiterRelease"      // ms
+#define SGKeyDSPBalance                 @"spotifyglass.dsp.outputBalance"       // -100 full left, 0 center, +100 full right
 
 #define SGKeyDSPCompander               @"spotifyglass.dsp.compander"
 #define SGKeyDSPCompanderTime           @"spotifyglass.dsp.compander.time"      // s, the release
