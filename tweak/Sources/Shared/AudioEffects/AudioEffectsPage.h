@@ -4,6 +4,7 @@
 UIViewController *SGDSPSettingsPage(void);
 // What the Mod Settings row reads out: Off, On, or how many effects are on.
 NSString *SGDSPSummary(void);
+NSString *SGDSPOutputRouteSummary(void);
 
 // The pages the effects' rows push (AudioEffectsLibraryPage.m & AudioEffectsPresetsPage.m).
 UIViewController *SGDSPLibraryPage(SGDSPFileKind kind);

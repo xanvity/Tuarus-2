@@ -1,3 +1,4 @@
+#import <AVFAudio/AVFAudio.h>
 #import "Core/SGCore.h"
 #import "AudioEffects.h"
 #import "AudioEffectsApply.h"
@@ -62,6 +63,32 @@ NSString *SGDSPEffectOf(NSString *key) {
         if ([key isEqualToString:effect] || [key hasPrefix:[effect stringByAppendingString:@"."]]) return effect;
     }
     return SGKeyDSP;
+}
+
+
+NSString *SGDSPOutputRouteSummary(void) {
+    AVAudioSessionRouteDescription *route = AVAudioSession.sharedInstance.currentRoute;
+    NSArray<AVAudioSessionPortDescription *> *outputs = route.outputs;
+    if (!outputs.count) return @"No active output";
+
+    NSMutableArray<NSString *> *parts = [NSMutableArray arrayWithCapacity:outputs.count];
+    for (AVAudioSessionPortDescription *output in outputs) {
+        NSString *kind = @"Audio output";
+        NSString *type = output.portType;
+        if ([type isEqualToString:AVAudioSessionPortBluetoothA2DP] ||
+            [type isEqualToString:AVAudioSessionPortBluetoothHFP] ||
+            [type isEqualToString:AVAudioSessionPortBluetoothLE]) kind = @"Bluetooth";
+        else if ([type isEqualToString:AVAudioSessionPortAirPlay]) kind = @"AirPlay";
+        else if ([type isEqualToString:AVAudioSessionPortHeadphones]) kind = @"Wired headphones";
+        else if ([type isEqualToString:AVAudioSessionPortBuiltInSpeaker] ||
+                 [type isEqualToString:AVAudioSessionPortBuiltInReceiver]) kind = @"iPhone";
+        else if ([type isEqualToString:AVAudioSessionPortHDMI] ||
+                 [type isEqualToString:AVAudioSessionPortUSBAudio]) kind = @"External audio";
+        NSString *name = output.portName.length ? output.portName : kind;
+        NSString *label = [name caseInsensitiveCompare:kind] == NSOrderedSame ? kind : [NSString stringWithFormat:@"%@ · %@", kind, name];
+        if (![parts containsObject:label]) [parts addObject:label];
+    }
+    return [parts componentsJoinedByString:@", "];
 }
 
 SGDSPRange SGDSPRangeFor(NSString *key) {

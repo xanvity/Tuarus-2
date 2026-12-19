@@ -258,7 +258,7 @@ static NSArray<SGDSPEffect *> *effects(void) {
         effect(SGKeyDSPCrossfeed, @"Crossfeed", @"Softer stereo on headphones", @"ear", sg_crossfeedTint(), @[
             choice(@"Preset", SGKeyDSPCrossfeedMode, SGDSPCrossfeedModeNames()),
         ]),
-        effect(SGKeyDSPSpatial, @"Taurus Spatial", @"Stereo spatial enhancement · not Dolby Atmos decoding", @"waveform.path", sg_spatialTint(), @[
+        effect(SGKeyDSPSpatial, @"Taurus Spatial", [NSString stringWithFormat:@"Stereo processing · Output: %@", SGDSPOutputRouteSummary()], @"waveform.path", sg_spatialTint(), @[
             choice(@"Profile", SGKeyDSPSpatialProfile, @[@"Music", @"Cinema", @"Vocal", @"Gaming", @"Headphones", @"AirPlay"]),
             slider(@"Width", SGKeyDSPSpatialWidth, @"%"),
             slider(@"Depth", SGKeyDSPSpatialDepth, @"%"),
@@ -534,6 +534,7 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
     UIView *_credits;
     UITextView *_creditsText;
     NSTimer *_ticker;
+    NSString *_lastOutputRoute;
 }
 
 - (instancetype)init {
@@ -600,6 +601,8 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     // A choice, a file or the GraphicEQ text may have changed on the page this one opened.
+    _effects = effects();
+    _lastOutputRoute = SGDSPOutputRouteSummary();
     [self readState];
     [self.tableView reloadData];
     // A cancelled back swipe appears the page again without it ever disappearing, so the old timer goes first.
@@ -879,6 +882,18 @@ static void SGDSPAnimateSwitchFeedback(UIControl *control) {
 // Once a second while the page shows: what the engine is doing, and whether an effect's change failed.
 - (void)tick {
     [self showStatus];
+    NSString *route = SGDSPOutputRouteSummary();
+    if (![_lastOutputRoute isEqualToString:route]) {
+        _lastOutputRoute = route;
+        _effects = effects();
+        NSUInteger spatialIndex = [_effects indexOfObjectPassingTest:^BOOL(SGDSPEffect *effect, NSUInteger idx, BOOL *stop) {
+            return [effect.key isEqualToString:SGKeyDSPSpatial];
+        }];
+        if (spatialIndex != NSNotFound) {
+            NSIndexPath *path = [NSIndexPath indexPathForRow:0 inSection:(NSInteger)spatialIndex + 1];
+            if ([self.tableView cellForRowAtIndexPath:path]) [self.tableView reloadRowsAtIndexPaths:@[path] withRowAnimation:UITableViewRowAnimationNone];
+        }
+    }
     UITableView *table = self.tableView;
     [_effects enumerateObjectsUsingBlock:^(SGDSPEffect *e, NSUInteger i, BOOL *stop) {
         if (![reportingEffects() containsObject:e.key] || ![self isOpen:e]) return;

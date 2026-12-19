@@ -361,7 +361,7 @@ static void applyEffect(SGDSPEngine *engine, NSString *effect) {
         double width = SGDSPNumber(SGKeyDSPSpatialWidth);
         double depth = SGDSPNumber(SGKeyDSPSpatialDepth);
         double focus = SGDSPNumber(SGKeyDSPSpatialFocus);
-        NSArray<NSString *> *profiles = @[@"Music", @"Cinema", @"Vocal", @"Gaming"];
+        NSArray<NSString *> *profiles = @[@"Music", @"Cinema", @"Vocal", @"Gaming", @"Headphones", @"AirPlay"];
         NSString *profile = choice(profiles, SGKeyDSPSpatialProfile);
         SGDSPEngineSetSpatial(engine, on, width, depth, focus);
         what = [NSString stringWithFormat:@"spatial audio %@, %@, width %.0f, depth %.0f, vocal focus %.0f",
