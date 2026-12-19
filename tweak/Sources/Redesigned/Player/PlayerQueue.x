@@ -127,6 +127,13 @@ static BOOL SGRQIsRealTrack(id value) {
 @property (nonatomic, strong) UILabel *upNextHeading;
 @property (nonatomic, strong) UITableView *tableView;
 @property (nonatomic, strong) UIView *bottomBar;
+@property (nonatomic, strong) UISlider *progressSlider;
+@property (nonatomic, strong) UILabel *elapsedLabel;
+@property (nonatomic, strong) UILabel *remainingLabel;
+@property (nonatomic, strong) UIButton *previousButton;
+@property (nonatomic, strong) UIButton *playPauseButton;
+@property (nonatomic, strong) UIButton *nextButton;
+@property (nonatomic, strong) UIView *transportBar;
 @property (nonatomic, strong) UIButton *shuffleButton;
 @property (nonatomic, strong) UIButton *repeatButton;
 @property (nonatomic, strong) UIButton *timerButton;
@@ -244,6 +251,45 @@ static BOOL SGRQIsRealTrack(id value) {
     [self.bottomBar addSubview:self.repeatButton];
     [self.bottomBar addSubview:self.timerButton];
 
+    self.transportBar = [UIView new];
+    self.transportBar.backgroundColor = self.panel.backgroundColor;
+    [self.panel addSubview:self.transportBar];
+
+    self.progressSlider = [UISlider new];
+    self.progressSlider.minimumValue = 0;
+    self.progressSlider.maximumValue = 1;
+    self.progressSlider.minimumTrackTintColor = SGRPrimary();
+    self.progressSlider.maximumTrackTintColor = [SGRPrimary() colorWithAlphaComponent:0.22];
+    [self.progressSlider addTarget:self action:@selector(updateSeekPreview:) forControlEvents:UIControlEventValueChanged];
+    [self.progressSlider addTarget:self action:@selector(commitSeek:) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+    [self.transportBar addSubview:self.progressSlider];
+
+    self.elapsedLabel = [UILabel new];
+    self.elapsedLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium];
+    self.elapsedLabel.textColor = SGRSecondary();
+    [self.transportBar addSubview:self.elapsedLabel];
+
+    self.remainingLabel = [UILabel new];
+    self.remainingLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium];
+    self.remainingLabel.textColor = SGRSecondary();
+    self.remainingLabel.textAlignment = NSTextAlignmentRight;
+    [self.transportBar addSubview:self.remainingLabel];
+
+    self.previousButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.previousButton setImage:[UIImage systemImageNamed:@"backward.end.fill"] forState:UIControlStateNormal];
+    [self.previousButton addTarget:self action:@selector(skipPrevious) forControlEvents:UIControlEventTouchUpInside];
+    [self.transportBar addSubview:self.previousButton];
+
+    self.playPauseButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.playPauseButton.tintColor = SGRPrimary();
+    [self.playPauseButton addTarget:self action:@selector(togglePlayback) forControlEvents:UIControlEventTouchUpInside];
+    [self.transportBar addSubview:self.playPauseButton];
+
+    self.nextButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.nextButton setImage:[UIImage systemImageNamed:@"forward.end.fill"] forState:UIControlStateNormal];
+    [self.nextButton addTarget:self action:@selector(skipNext) forControlEvents:UIControlEventTouchUpInside];
+    [self.transportBar addSubview:self.nextButton];
+
     self.editBar = [UIView new];
     self.editBar.backgroundColor = self.panel.backgroundColor;
     self.editBar.hidden = YES;
@@ -295,15 +341,27 @@ static BOOL SGRQIsRealTrack(id value) {
     self.upNextHeading.frame = CGRectMake(22, topInset + 205, w - 44, 26);
 
     CGFloat editHeight = self.editingQueue ? 64 : 0;
-    self.bottomBar.frame = CGRectMake(22, topInset + 158, w - 44, 40);
-    self.editBar.frame = CGRectMake(0, panelHeight - 64 - bottomInset, w, 64);
+    self.bottomBar.frame = CGRectMake(22, topInset + 154, w - 44, 42);
     CGFloat optionWidth = (w - 44) / 3.0;
-    self.shuffleButton.frame = CGRectMake(0, 0, optionWidth - 5, 38);
-    self.repeatButton.frame = CGRectMake(optionWidth, 0, optionWidth - 5, 38);
-    self.timerButton.frame = CGRectMake(optionWidth * 2, 0, optionWidth - 5, 38);
+    self.shuffleButton.frame = CGRectMake(0, 0, optionWidth - 5, 40);
+    self.repeatButton.frame = CGRectMake(optionWidth, 0, optionWidth - 5, 40);
+    self.timerButton.frame = CGRectMake(optionWidth * 2, 0, optionWidth - 5, 40);
+
+    CGFloat transportHeight = 126;
+    self.transportBar.frame = CGRectMake(22, panelHeight - transportHeight - bottomInset, w - 44, transportHeight);
+    self.progressSlider.frame = CGRectMake(0, 0, w - 44, 24);
+    self.elapsedLabel.frame = CGRectMake(0, 23, 80, 18);
+    self.remainingLabel.frame = CGRectMake(w - 124, 23, 80, 18);
+    CGFloat center = (w - 44) / 2;
+    self.previousButton.frame = CGRectMake(center - 94, 58, 48, 48);
+    self.playPauseButton.frame = CGRectMake(center - 28, 54, 56, 56);
+    self.nextButton.frame = CGRectMake(center + 46, 58, 48, 48);
+
+    self.editBar.frame = CGRectMake(0, panelHeight - transportHeight - 64 - bottomInset, w, 64);
     self.removeButton.frame = CGRectMake(22, 8, w - 44, 48);
-    CGFloat tableTop = topInset + 240;
-    self.tableView.frame = CGRectMake(0, tableTop, w, MAX(80, panelHeight - tableTop - editHeight - bottomInset));
+    CGFloat tableTop = topInset + 204;
+    CGFloat tableBottom = panelHeight - transportHeight - bottomInset - editHeight;
+    self.tableView.frame = CGRectMake(0, tableTop, w, MAX(80, tableBottom - tableTop));
 }
 
 - (void)playerStateDidChange:(SPTPlayerState *)state {
@@ -319,6 +377,13 @@ static BOOL SGRQIsRealTrack(id value) {
     self.currentTitle.text = SGRQTitle(state.track);
     self.currentArtist.text = SGRQArtist(state.track);
     [self.currentPlayback setImage:[UIImage systemImageNamed:state.isPaused ? @"play.fill" : @"pause.fill"] forState:UIControlStateNormal];
+    [self.playPauseButton setImage:[UIImage systemImageNamed:state.isPaused ? @"play.fill" : @"pause.fill"] forState:UIControlStateNormal];
+    self.playPauseButton.accessibilityLabel = state.isPaused ? @"Play" : @"Pause";
+    double duration = MAX(0, state.duration);
+    double position = MIN(duration, MAX(0, state.position));
+    self.progressSlider.value = duration > 0 ? (float)(position / duration) : 0;
+    self.elapsedLabel.text = [self timeString:position];
+    self.remainingLabel.text = duration > 0 ? [NSString stringWithFormat:@"-%@", [self timeString:duration - position]] : @"--:--";
 
     NSString *currentURI = SGURIString(state.track.URI);
     NSString *artURI = nil;
@@ -670,6 +735,40 @@ static BOOL SGRQIsRealTrack(id value) {
     [self presentViewController:alert animated:YES completion:nil];
 }
 
+- (NSString *)timeString:(double)seconds {
+    NSInteger total = MAX(0, (NSInteger)seconds);
+    return [NSString stringWithFormat:@"%ld:%02ld", (long)(total / 60), (long)(total % 60)];
+}
+
+- (void)updateSeekPreview:(UISlider *)slider {
+    SPTPlayerState *state = SGPlayerState();
+    double duration = state ? MAX(0, state.duration) : 0;
+    double position = duration * slider.value;
+    self.elapsedLabel.text = [self timeString:position];
+    self.remainingLabel.text = duration > 0 ? [NSString stringWithFormat:@"-%@", [self timeString:duration - position]] : @"--:--";
+}
+
+- (void)commitSeek:(UISlider *)slider {
+    SPTPlayerState *state = SGPlayerState();
+    id player = SGLandscapeRegisteredPlayer();
+    if (!state || ![player respondsToSelector:@selector(seekTo:)]) return;
+    ((void (*)(id, SEL, double))objc_msgSend)(player, @selector(seekTo:), state.duration * slider.value);
+}
+
+- (void)skipPrevious {
+    id player = SGLandscapeRegisteredPlayer();
+    if ([player respondsToSelector:@selector(skipToPreviousTrackWithOptions:)]) {
+        ((id (*)(id, SEL, id))objc_msgSend)(player, @selector(skipToPreviousTrackWithOptions:), nil);
+    }
+}
+
+- (void)skipNext {
+    id player = SGLandscapeRegisteredPlayer();
+    if ([player respondsToSelector:@selector(skipToNextTrack)]) {
+        ((void (*)(id, SEL))objc_msgSend)(player, @selector(skipToNextTrack));
+    }
+}
+
 - (void)togglePlayback {
     id player = SGLandscapeRegisteredPlayer();
     SPTPlayerState *state = SGPlayerState();
@@ -765,14 +864,8 @@ static void SGROpenQueue(void) {
     UIViewController *top = SGRQTop(window.rootViewController);
     if (!top || top.presentedViewController) return;
     SGRQueueSheet *sheet = [SGRQueueSheet new];
-    sheet.modalPresentationStyle = UIModalPresentationPageSheet;
-    if (@available(iOS 15.0, *)) {
-        UISheetPresentationController *presentation = sheet.sheetPresentationController;
-        presentation.detents = @[UISheetPresentationControllerDetent.largeDetent];
-        presentation.prefersGrabberVisible = YES;
-        presentation.preferredCornerRadius = 24;
-        presentation.prefersScrollingExpandsWhenScrolledToEdge = YES;
-    }
+    sheet.modalPresentationStyle = UIModalPresentationFullScreen;
+    sheet.modalTransitionStyle = UIModalTransitionStyleCoverVertical;
     [top presentViewController:sheet animated:YES completion:nil];
 }
 
