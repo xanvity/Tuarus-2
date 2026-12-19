@@ -220,6 +220,18 @@ static void layoutHeader(UIViewController *page) {
     // The avatar by its side drawer button's id: Spotify renamed the button's class from
     // AdaptiveFaceContainer in 9.1.90, and the id (a11y "Your profile and settings") is Spotify's own.
     UIView *face = SGRFindByIdentifier(stack, @"Components.UI.SideDrawerButton", nil);
+    // Spotify has changed this control's class and, on some builds, its identifier. Fall back to
+    // the stable accessibility label instead of silently losing the profile entry on Home.
+    if (!face) {
+        SGForEachView(stack, ^(UIView *candidate) {
+            if (face || ![candidate isKindOfClass:UIControl.class]) return;
+            NSString *label = candidate.accessibilityLabel ?: @"";
+            NSString *identifier = candidate.accessibilityIdentifier ?: @"";
+            if ([label localizedCaseInsensitiveContainsString:@"profile"] ||
+                [identifier localizedCaseInsensitiveContainsString:@"profile"] ||
+                [identifier localizedCaseInsensitiveContainsString:@"sidedrawer"]) face = candidate;
+        });
+    }
     UIView *facePart = nil;
     // Everything else in the stack goes; a part that holds the avatar stays.
     for (UIView *part in stack.arrangedSubviews) {
@@ -245,6 +257,13 @@ static void layoutHeader(UIViewController *page) {
         vanish(part);
     }
     SGRNavbarSetProfilePhotoVisible(face);
+    if (face) {
+        BOOL profileVisible = SGFlag(SGRKeyNavbarProfilePhoto, YES);
+        face.hidden = !profileVisible;
+        face.alpha = profileVisible ? 1 : 0;
+        face.userInteractionEnabled = profileVisible;
+        face.accessibilityElementsHidden = !profileVisible;
+    }
     NSNumber *savedSpacing = objc_getAssociatedObject(stack, &kHomeStackSpacingKey);
     if (!savedSpacing) {
         savedSpacing = @(stack.spacing);
