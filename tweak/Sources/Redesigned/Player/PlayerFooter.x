@@ -20,7 +20,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Shared/Player/PlayerState.h"
 #import "Player.h"
-#import "Redesigned/Player/PlayerQueue.x"
+void SGRInstallCustomQueue(UIView *button);
 
 static const CGFloat kLyricsGlyphSize = 20;
 // Filled and at full strength while the lyrics are up, the way the Music app marks the control that is on.
