@@ -259,7 +259,7 @@ static NSArray<SGDSPEffect *> *effects(void) {
             choice(@"Preset", SGKeyDSPCrossfeedMode, SGDSPCrossfeedModeNames()),
         ]),
         effect(SGKeyDSPSpatial, @"Taurus Spatial", [NSString stringWithFormat:@"Stereo processing · Output: %@", SGDSPOutputRouteSummary()], @"waveform.path", sg_spatialTint(), @[
-            choice(@"Profile", SGKeyDSPSpatialProfile, @[@"Music", @"Cinema", @"Vocal", @"Gaming", @"Headphones", @"AirPlay"]),
+            choice(@"Profile", SGKeyDSPSpatialProfile, @[@"Automatic", @"Music", @"Cinema", @"Vocal", @"Gaming", @"Headphones", @"AirPlay"]),
             slider(@"Width", SGKeyDSPSpatialWidth, @"%"),
             slider(@"Depth", SGKeyDSPSpatialDepth, @"%"),
             slider(@"Vocal focus", SGKeyDSPSpatialFocus, @"%"),

@@ -1,5 +1,6 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <os/lock.h>
+#import <AVFAudio/AVFAudio.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
 #import "Shared/Audio/SGAudioPipeline.h"
@@ -361,7 +362,7 @@ static void applyEffect(SGDSPEngine *engine, NSString *effect) {
         double width = SGDSPNumber(SGKeyDSPSpatialWidth);
         double depth = SGDSPNumber(SGKeyDSPSpatialDepth);
         double focus = SGDSPNumber(SGKeyDSPSpatialFocus);
-        NSArray<NSString *> *profiles = @[@"Music", @"Cinema", @"Vocal", @"Gaming", @"Headphones", @"AirPlay"];
+        NSArray<NSString *> *profiles = @[@"Automatic", @"Music", @"Cinema", @"Vocal", @"Gaming", @"Headphones", @"AirPlay"];
         NSString *profile = choice(profiles, SGKeyDSPSpatialProfile);
         SGDSPEngineSetSpatial(engine, on, width, depth, focus);
         what = [NSString stringWithFormat:@"spatial audio %@, %@, width %.0f, depth %.0f, vocal focus %.0f",
@@ -538,5 +539,14 @@ void SGDSPCompanderResponse(NSArray<NSNumber *> *gains, NSInteger count, double 
 %ctor {
     static const SGAudioProcessor processor = {prepareOutput, rendered};
     if (!SGAudioPipelineRegister(SGAudioStageEffects, &processor)) return;
+    [NSNotificationCenter.defaultCenter addObserverForName:AVAudioSessionRouteChangeNotification
+                                                     object:AVAudioSession.sharedInstance
+                                                      queue:NSOperationQueue.mainQueue
+                                                 usingBlock:^(NSNotification *note) {
+        SGDSPRefreshSpatialRouteProfile();
+    }];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        SGDSPRefreshSpatialRouteProfile();
+    });
     SGLog(@"dsp: listening for Spotify's output unit (%@)", SGDSPSwitch(SGKeyDSP) ? @"on" : @"off");
 }

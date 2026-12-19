@@ -121,3 +121,5 @@ NSString *SGDSPError(NSString *switchKey);
 void SGDSPEqualizerResponse(NSArray<NSNumber *> *gains, NSInteger count, double *frequencies, double *decibels);
 // The compander's amounts drawn as a smooth curve, the same way.
 void SGDSPCompanderResponse(NSArray<NSNumber *> *gains, NSInteger count, double *frequencies, double *values);
+
+void SGDSPRefreshSpatialRouteProfile(void);
