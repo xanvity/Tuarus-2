@@ -54,7 +54,7 @@ static __weak UIView *sg_drawerRoot;
 
 static NSString *SGCurrentVisualizerStyle(void) {
     NSString *style = [NSUserDefaults.standardUserDefaults stringForKey:SGKeyVisualizerStyle];
-    return style.length > 0 ? style : @"Fluid Hills";
+    return style.length > 0 ? style : @"Hills";
 }
 
 static void SGSetVisualizerStyle(NSString *style) {
@@ -153,7 +153,7 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
         r = 0.12; g = 0.84; bl = 0.38;
     }
 
-    if ([_styleName isEqualToString:@"Bars Shader"]) {
+    if ([_styleName isEqualToString:@"Bars"]) {
         const int bars = 24;
         CGFloat gap = 3.0;
         CGFloat barW = MAX(2.5, (b.size.width - gap * (bars + 1)) / bars);
@@ -169,7 +169,7 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
             CGContextFillPath(ctx);
         }
         CGContextSetShadowWithColor(ctx, CGSizeZero, 0, NULL);
-    } else if ([_styleName isEqualToString:@"Halo Shader"]) {
+    } else if ([_styleName isEqualToString:@"Halo"]) {
         CGPoint center = CGPointMake(CGRectGetMidX(b), CGRectGetMidY(b));
         CGFloat baseRadius = MIN(b.size.width, b.size.height) * 0.19;
         CGContextSaveGState(ctx);
@@ -186,7 +186,7 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
         }
         CGContextRestoreGState(ctx);
         CGContextSetShadowWithColor(ctx, CGSizeZero, 0, NULL);
-    } else if ([_styleName isEqualToString:@"Spectrum Wave"]) {
+    } else if ([_styleName isEqualToString:@"Nebula"]) {
         CGFloat baseY = b.size.height * 0.72;
         CGPoint points[16];
         for (int i = 0; i < 16; i++) {
@@ -208,6 +208,21 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
         CGContextFillPath(ctx);
         CGPathRelease(wave);
         CGContextSetShadowWithColor(ctx, CGSizeZero, 0, NULL);
+    } else if ([_styleName isEqualToString:@"Orbit"]) {
+        CGPoint center = CGPointMake(CGRectGetMidX(b), CGRectGetMidY(b));
+        CGContextSaveGState(ctx);
+        CGContextTranslateCTM(ctx, center.x, center.y);
+        CGContextRotateCTM(ctx, _phase * 0.10);
+        for (int ring = 0; ring < 3; ring++) {
+            CGFloat pulse = _levels[(ring * 5 + 2) % 16] * 8.0;
+            CGFloat radiusX = MIN(b.size.width * 0.34, 42.0 + ring * 18.0 + pulse);
+            CGFloat radiusY = MIN(b.size.height * 0.30, 18.0 + ring * 10.0 + pulse * 0.45);
+            CGRect orbit = CGRectMake(-radiusX, -radiusY, radiusX * 2.0, radiusY * 2.0);
+            CGContextSetStrokeColorWithColor(ctx, [UIColor colorWithRed:r green:g blue:bl alpha:0.62 - ring * 0.13].CGColor);
+            CGContextSetLineWidth(ctx, 2.4 - ring * 0.35);
+            CGContextStrokeEllipseInRect(ctx, orbit);
+        }
+        CGContextRestoreGState(ctx);
     } else {
         CGFloat midY = b.size.height * 0.76;
         CGMutablePathRef wave = CGPathCreateMutable();
@@ -243,7 +258,7 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
 - (instancetype)init {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
     self.title = @"Visualizer style";
-    _styles = @[ @"Fluid Hills", @"Bars Shader", @"Halo Shader", @"Spectrum Wave" ];
+    _styles = @[ @"Hills", @"Nebula", @"Bars", @"Halo", @"Orbit" ];
     return self;
 }
 
@@ -262,14 +277,14 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return section == 0 ? @"Visualizer & shader style" : @"Shader response";
+    return section == 0 ? @"Visualizer style" : @"Preview response";
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     if (section == 0) {
-        return @"Rebuilt for Taurus 0.61.0 UI. Bars and Halo shaders use lightweight CoreAnimation layers so they stay responsive.";
+        return @"These styles are shared with the player's visualizer. This page shows a lightweight animated preview.";
     }
-    return @"Adjust reactivity and smoothing for the active visualizer shader.";
+    return @"Sensitivity and smoothing affect this settings-page preview only.";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -289,7 +304,7 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
         cell.accessoryType = selected ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
         cell.tintColor = SGGreen() ?: UIColor.systemGreenColor;
     } else if (indexPath.row == 0) {
-        cell.textLabel.text = @"Sensitivity";
+        cell.textLabel.text = @"Preview sensitivity";
         cell.accessoryType = UITableViewCellAccessoryNone;
         UISlider *slider = [[UISlider alloc] initWithFrame:CGRectMake(0, 0, 120, 28)];
         slider.minimumValue = 0.2f;
@@ -300,7 +315,7 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
         cell.accessoryView = slider;
         cell.detailTextLabel.text = [NSString stringWithFormat:@"%.1fx", SGCurrentVisualizerSensitivity()];
     } else {
-        cell.textLabel.text = @"Smoothness";
+        cell.textLabel.text = @"Preview smoothing";
         cell.accessoryType = UITableViewCellAccessoryNone;
         UISlider *slider = [[UISlider alloc] initWithFrame:CGRectMake(0, 0, 120, 28)];
         slider.minimumValue = 0.05f;

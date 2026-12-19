@@ -201,9 +201,9 @@ static void SGRSetVisualizerStyleValue(NSString *style) {
   _styles = @[ @"Hills", @"Nebula", @"Bars", @"Halo", @"Orbit" ];
   _descriptions = @[
     @"Soft audio-reactive hills",
-    @"GPU nebula shader",
-    @"GPU bars shader",
-    @"GPU halo shader",
+    @"Layered animated nebula",
+    @"Audio-reactive bars",
+    @"Pulsing concentric rings",
     @"Radial orbit visualiser"
   ];
   return self;
@@ -749,7 +749,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     SGNotedSection(@"AI Concert Fireworks", @[fireworksEnabled, fireworksFrequency, fireworksIntensity, fireworksFinale, fireworksAudio],
         @"Fireworks use Core Animation particles with an original synthesized explosion sound synchronized to each burst. They stay behind the main laser artwork and respect Reduce Motion."),
     SGNotedSection(@"Visualizer", @[visualizerStyle],
-        @"Nebula, Bars and Halo compile on the GPU. Hills remains available as a fallback."),
+        @"Hills, Nebula, Bars, Halo and Orbit are the player's audio-reactive visualizer styles. Hills is the lightest option."),
     SGNotedSection(nil, fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
         @"background still. Animated and Visualiser use these where they show Fluid."),
     SGNotedSection(@"Background opacity", blur, @"Lower opacity makes each background layer more transparent. "
