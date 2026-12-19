@@ -34,10 +34,10 @@ typedef struct {
 // and add restrained phase decorrelation. This is not object-based Atmos decoding.
 static void runSpatial(void *opaque, float *left, float *right, uint32_t frames) {
     SGDSPSpatialState *state = opaque;
-    const float width = 0.82f + state->width * 0.0062f;
-    const float depth = state->depth * 0.0015f;
-    const float focus = 1.0f + state->focus * 0.00065f;
-    const float allpassAmount = 0.08f + depth * 0.22f;
+    const float width = 0.90f + state->width * 0.0050f;
+    const float depth = state->depth * 0.0018f;
+    const float focus = 0.96f + state->focus * 0.0014f;
+    const float allpassAmount = 0.06f + depth * 0.28f;
     for (uint32_t i = 0; i < frames; i++) {
         const float mid = (left[i] + right[i]) * 0.5f;
         const float side = (left[i] - right[i]) * 0.5f;
@@ -49,7 +49,7 @@ static void runSpatial(void *opaque, float *left, float *right, uint32_t frames)
         state->allpassInput = sideHigh;
         state->allpassOutput = decorrelated;
 
-        const float shapedSide = state->sideLow * 0.82f
+        const float shapedSide = state->sideLow * 0.96f
                                + sideHigh * width
                                + (decorrelated - sideHigh) * depth;
         const float centered = mid * focus;
@@ -608,13 +608,13 @@ void SGDSPEngineSetSpatial(SGDSPEngine *engine, bool on, double width, double de
         install(engine, SlotSpatial, NULL);
         return;
     }
-    SGDSPSpatialState *state = malloc(sizeof *state);
+    SGDSPSpatialState *state = calloc(1, sizeof *state);
     if (!state) return;
     state->width = (float)fmax(0, fmin(100, width));
     state->depth = (float)fmax(0, fmin(100, depth));
     state->focus = (float)fmax(0, fmin(100, vocalFocus));
-    // Approximately 520 Hz low-frequency side-channel crossover at the engine rate.
-    state->lowPassCoefficient = (float)(1.0 - exp(-2.0 * M_PI * 520.0 / engine->rate));
+    // Keep only the deep bass mostly centered; preserve the stereo image through the low mids.
+    state->lowPassCoefficient = (float)(1.0 - exp(-2.0 * M_PI * 180.0 / engine->rate));
     install(engine, SlotSpatial, state);
 }
 
