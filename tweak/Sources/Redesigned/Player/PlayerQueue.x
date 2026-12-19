@@ -25,6 +25,14 @@ static NSString *SGRQArtist(SPTPlayerTrack *track) {
     return [value isKindOfClass:NSString.class] && value.length ? value : @"Unknown Artist";
 }
 
+static NSInteger SGRQSource(SPTPlayerTrack *track) {
+    NSString *provider = [track.provider isKindOfClass:NSString.class] ? track.provider : @"";
+    NSDictionary *metadata = [track.metadata isKindOfClass:NSDictionary.class] ? track.metadata : @{};
+    if ([provider isEqualToString:@"queue"] || [metadata[@"is_queued"] boolValue]) return 1;
+    if ([provider isEqualToString:@"autoplay"] || [metadata[@"autoplay.is_autoplay"] boolValue]) return 2;
+    return 0;
+}
+
 static NSString *SGRQUID(SPTPlayerTrack *track) {
     @try {
         id value = [track valueForKey:@"UID"];
@@ -123,6 +131,8 @@ static BOOL SGRQIsRealTrack(id value) {
 @property (nonatomic, strong) UIView *editBar;
 @property (nonatomic, strong) UIButton *removeButton;
 @property (nonatomic, copy) NSArray<SPTPlayerTrack *> *tracks;
+@property (nonatomic, copy) NSArray<NSArray<SPTPlayerTrack *> *> *trackGroups;
+@property (nonatomic, copy) NSArray<NSString *> *groupTitles;
 @property (nonatomic, strong) NSMutableSet<NSString *> *editableUIDs;
 @property (nonatomic, strong) NSMutableSet<NSString *> *selectedUIDs;
 @property (nonatomic, assign) BOOL editingQueue;
@@ -135,6 +145,8 @@ static BOOL SGRQIsRealTrack(id value) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.tracks = @[];
+    self.trackGroups = @[];
+    self.groupTitles = @[];
     self.editableUIDs = [NSMutableSet set];
     self.selectedUIDs = [NSMutableSet set];
     self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.42];
@@ -325,6 +337,28 @@ static BOOL SGRQIsRealTrack(id value) {
         if (SGRQIsRealTrack(item)) [future addObject:item];
     }
     self.tracks = future;
+
+    NSMutableArray *groups = [NSMutableArray array];
+    NSMutableArray *titles = [NSMutableArray array];
+    NSMutableArray *run = nil;
+    NSInteger runSource = -1;
+    for (SPTPlayerTrack *track in future) {
+        NSInteger source = SGRQSource(track);
+        if (run.count && source != runSource) {
+            [groups addObject:[run copy]];
+            [titles addObject:runSource == 1 ? @"Playing Next" : runSource == 2 ? @"Autoplay" : @"Continue Playing"];
+            run = nil;
+        }
+        if (!run) run = [NSMutableArray array];
+        runSource = source;
+        [run addObject:track];
+    }
+    if (run.count) {
+        [groups addObject:[run copy]];
+        [titles addObject:runSource == 1 ? @"Playing Next" : runSource == 2 ? @"Autoplay" : @"Continue Playing"];
+    }
+    self.trackGroups = groups;
+    self.groupTitles = titles;
     [self.tableView reloadData];
 
     self.shuffleButton.tintColor = state.options.shufflingContext ? SGRQAccent() : UIColor.labelColor;
@@ -358,12 +392,43 @@ static BOOL SGRQIsRealTrack(id value) {
     return uid.length && [self.editableUIDs containsObject:uid];
 }
 
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
+    return self.trackGroups.count ? self.trackGroups.count : 1;
+}
+
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return self.tracks.count ? self.tracks.count : 1;
+    return self.trackGroups.count ? self.trackGroups[(NSUInteger)section].count : 1;
+}
+
+- (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
+    if (!self.trackGroups.count || section >= self.groupTitles.count) return nil;
+    UITableViewHeaderFooterView *header = [tableView dequeueReusableHeaderFooterViewWithIdentifier:@"QueueSectionHeader"];
+    if (!header) header = [[UITableViewHeaderFooterView alloc] initWithReuseIdentifier:@"QueueSectionHeader"];
+    UILabel *label = [header.contentView viewWithTag:7001];
+    if (!label) {
+        label = [UILabel new];
+        label.tag = 7001;
+        label.font = [UIFont systemFontOfSize:18 weight:UIFontWeightSemibold];
+        label.textColor = UIColor.labelColor;
+        [header.contentView addSubview:label];
+    }
+    label.frame = CGRectMake(22, 9, tableView.bounds.size.width - 44, 27);
+    label.text = self.groupTitles[section];
+    return header;
+}
+
+- (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
+    return self.trackGroups.count ? 42 : 8;
+}
+
+- (SPTPlayerTrack *)trackAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.section >= self.trackGroups.count) return nil;
+    NSArray *group = self.trackGroups[(NSUInteger)indexPath.section];
+    return indexPath.row < group.count ? group[(NSUInteger)indexPath.row] : nil;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (!self.tracks.count) {
+    if (!self.trackGroups.count) {
         UITableViewCell *empty = [tableView dequeueReusableCellWithIdentifier:@"QueueEmpty"];
         if (!empty) empty = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"QueueEmpty"];
         empty.backgroundColor = UIColor.clearColor;
@@ -375,7 +440,8 @@ static BOOL SGRQIsRealTrack(id value) {
     }
 
     SGRQueueCell *cell = [tableView dequeueReusableCellWithIdentifier:@"QueueTrack" forIndexPath:indexPath];
-    SPTPlayerTrack *track = self.tracks[indexPath.row];
+    SPTPlayerTrack *track = [self trackAtIndexPath:indexPath];
+    if (!track) return cell;
     NSString *uri = SGURIString(track.URI);
     cell.representedURI = uri;
     cell.trackTitle.text = SGRQTitle(track);
@@ -401,18 +467,18 @@ static BOOL SGRQIsRealTrack(id value) {
 }
 
 - (BOOL)tableView:(UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.row >= self.tracks.count) return NO;
-    return [self isEditableTrack:self.tracks[indexPath.row]];
+    SPTPlayerTrack *track = [self trackAtIndexPath:indexPath];
+    return track && [self isEditableTrack:track];
 }
 
 - (BOOL)tableView:(UITableView *)tableView canMoveRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.row >= self.tracks.count) return NO;
-    return [self isEditableTrack:self.tracks[indexPath.row]];
+    SPTPlayerTrack *track = [self trackAtIndexPath:indexPath];
+    return track && [self isEditableTrack:track];
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.row >= self.tracks.count) return;
-    SPTPlayerTrack *track = self.tracks[indexPath.row];
+    SPTPlayerTrack *track = [self trackAtIndexPath:indexPath];
+    if (!track) return;
     if (self.editingQueue) {
         if (![self isEditableTrack:track]) {
             [tableView deselectRowAtIndexPath:indexPath animated:YES];
@@ -433,32 +499,28 @@ static BOOL SGRQIsRealTrack(id value) {
 }
 
 - (void)tableView:(UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)style forRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (style != UITableViewCellEditingStyleDelete || indexPath.row >= self.tracks.count) return;
-    NSString *uid = SGRQUID(self.tracks[indexPath.row]);
+    if (style != UITableViewCellEditingStyleDelete) return;
+    NSString *uid = SGRQUID([self trackAtIndexPath:indexPath]);
     if (uid) [self mutateQueueRemovingUIDs:[NSSet setWithObject:uid]];
 }
 
 - (NSIndexPath *)tableView:(UITableView *)tableView targetIndexPathForMoveFromRowAtIndexPath:(NSIndexPath *)sourceIndexPath toProposedIndexPath:(NSIndexPath *)proposedIndexPath {
-    if (proposedIndexPath.row < self.tracks.count &&
-        [self isEditableTrack:self.tracks[proposedIndexPath.row]]) return proposedIndexPath;
-    NSInteger direction = proposedIndexPath.row >= sourceIndexPath.row ? 1 : -1;
-    NSInteger cursor = MIN(MAX(proposedIndexPath.row, 0), (NSInteger)self.tracks.count - 1);
-    while (cursor >= 0 && cursor < (NSInteger)self.tracks.count) {
-        if ([self isEditableTrack:self.tracks[(NSUInteger)cursor]]) {
-            return [NSIndexPath indexPathForRow:cursor inSection:0];
-        }
-        cursor += direction;
-    }
+    if (proposedIndexPath.section != sourceIndexPath.section || sourceIndexPath.section >= self.trackGroups.count) return sourceIndexPath;
+    NSArray *group = self.trackGroups[(NSUInteger)sourceIndexPath.section];
+    if (proposedIndexPath.row < group.count && [self isEditableTrack:group[(NSUInteger)proposedIndexPath.row]]) return proposedIndexPath;
     return sourceIndexPath;
 }
 
 - (void)tableView:(UITableView *)tableView moveRowAtIndexPath:(NSIndexPath *)sourceIndexPath toIndexPath:(NSIndexPath *)destinationIndexPath {
-    if (sourceIndexPath.row >= self.tracks.count || destinationIndexPath.row >= self.tracks.count) return;
-    NSMutableArray *ordered = [self.tracks mutableCopy];
+    if (sourceIndexPath.section != destinationIndexPath.section || sourceIndexPath.section >= self.trackGroups.count) return;
+    NSMutableArray *ordered = [self.trackGroups[(NSUInteger)sourceIndexPath.section] mutableCopy];
+    if (sourceIndexPath.row >= ordered.count || destinationIndexPath.row >= ordered.count) return;
     SPTPlayerTrack *moving = ordered[sourceIndexPath.row];
     [ordered removeObjectAtIndex:sourceIndexPath.row];
     [ordered insertObject:moving atIndex:destinationIndexPath.row];
-    self.tracks = ordered;
+    NSMutableArray *groups = [self.trackGroups mutableCopy];
+    groups[(NSUInteger)sourceIndexPath.section] = ordered;
+    self.trackGroups = groups;
 
     SPTPlayerTrack *nextEditable = nil;
     for (NSUInteger i = destinationIndexPath.row + 1; i < ordered.count; i++) {
