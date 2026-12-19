@@ -836,7 +836,19 @@ static const CGFloat kSeekTrackRest = 7, kSeekTrackHeld = 18;
     if (!host) return;
     watchSlider(host);
     UILabel *taken = monospaced(host, @"now-playing-time-take-label-internal", &kTakeKey);
-    monospaced(host, @"now-playing-time-remaning-label-internal", &kRemainingKey);
+    UILabel *remaining = monospaced(host, @"now-playing-time-remaning-label-internal", &kRemainingKey);
+    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) {
+        UIFont *timeFont = [[UIFontMetrics defaultMetrics] scaledFontForFont:
+            [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightRegular]];
+        taken.font = timeFont;
+        taken.textColor = [UIColor colorWithWhite:1 alpha:0.62];
+        taken.textAlignment = NSTextAlignmentLeft;
+        taken.accessibilityLabel = @"Elapsed Time";
+        remaining.font = timeFont;
+        remaining.textColor = [UIColor colorWithWhite:1 alpha:0.62];
+        remaining.textAlignment = NSTextAlignmentRight;
+        remaining.accessibilityLabel = @"Time Remaining";
+    }
     if (!taken) return;
 }
 %end
