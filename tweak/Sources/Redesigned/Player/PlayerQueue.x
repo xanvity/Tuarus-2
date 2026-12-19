@@ -145,8 +145,9 @@ static NSString *SGRQArtist(SPTPlayerTrack *t) {
     CGFloat ph = MIN(h-20, MAX(420, h*0.72));
     self.panel.frame = CGRectMake(0, h-ph, w, ph);
     self.scroll.frame = CGRectMake(0, 166, w, ph-166-100);
-    self.list.frame = CGRectMake(0, 0, w, self.list.bounds.size.height);
-    self.scroll.contentSize = CGSizeMake(w, self.list.bounds.size.height);
+    CGFloat contentHeight = [self.list systemLayoutSizeFittingSize:CGSizeMake(w, UILayoutFittingCompressedSize.height)].height;
+    self.list.frame = CGRectMake(0, 0, w, contentHeight);
+    self.scroll.contentSize = CGSizeMake(w, contentHeight);
 }
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
@@ -216,6 +217,9 @@ static NSString *SGRQArtist(SPTPlayerTrack *t) {
         [empty.heightAnchor constraintEqualToConstant:72].active = YES;
     }
     [self.list layoutIfNeeded];
+    CGFloat contentHeight = [self.list systemLayoutSizeFittingSize:CGSizeMake(self.view.bounds.size.width, UILayoutFittingCompressedSize.height)].height;
+    self.list.frame = CGRectMake(0, 0, self.view.bounds.size.width, contentHeight);
+    self.scroll.contentSize = CGSizeMake(self.view.bounds.size.width, contentHeight);
     [self.view setNeedsLayout];
     [self.view layoutIfNeeded];
     self.shuffle.tintColor = s.options.shufflingContext ? SGRQAccent() : UIColor.labelColor;
