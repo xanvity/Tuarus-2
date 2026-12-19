@@ -403,7 +403,8 @@ static NSString *const SGWallpaperFolderName = @"TaurusWallpapers";
     [task resume];
 }
 - (void)importWallpaper {
-    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"public.movie"] inMode:UIDocumentPickerModeImport];
+    UTType *movieType = [UTType typeWithIdentifier:@"public.movie"];
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[movieType] asCopy:YES];
     picker.delegate = self;
     picker.allowsMultipleSelection = YES;
     [self presentViewController:picker animated:YES completion:nil];
