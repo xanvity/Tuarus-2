@@ -139,6 +139,7 @@ void SGRResetLyricsLook(id changer) {
     [store removeObjectForKey:SGRKeyLyricsFont];
     [store removeObjectForKey:SGRKeyLyricsAnimation];
     [store removeObjectForKey:SGRKeyLyricsStudioMode];
+    [store removeObjectForKey:SGRKeyLyricsWordEffect];
     [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsLookDidChangeNotification object:changer];
 }
 

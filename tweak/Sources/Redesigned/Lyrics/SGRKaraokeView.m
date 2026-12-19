@@ -160,6 +160,7 @@ static UIView *letterHost(NSString *text, UIFont *font, CGRect bounds, NSArray<U
 @property (nonatomic) BOOL whole;
 @property (nonatomic) double riseStart, riseEnd;
 - (void)fillTo:(CGFloat)cursor;
+- (void)applyWordEffect;
 - (void)floatAt:(double)ms;
 - (void)settle;
 @end
