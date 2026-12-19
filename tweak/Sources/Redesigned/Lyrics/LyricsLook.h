@@ -58,6 +58,17 @@ typedef struct {
     CGFloat feather, dimScale, riseMs, move, damping, stagger, fade;
 } SGRLyricsAnimation;
 NSArray<NSString *> *SGRLyricsAnimationNames(void);   // Wave, Glow, Bounce, Ripple, Float, Apple Music, Snappy
+// Optional word treatments, independent of the existing karaoke animation and timing.
+typedef NS_ENUM(NSInteger, SGRLyricsWordEffect) {
+    SGRLyricsWordEffectOff = 0,
+    SGRLyricsWordEffectNeon,
+    SGRLyricsWordEffectChrome,
+};
+#define SGRKeyLyricsWordEffect @"spotifyglass.redesign.lyricsWordEffect"
+NSArray<NSString *> *SGRLyricsWordEffectNames(void);
+NSInteger SGRLyricsWordEffectIndex(void);
+void SGRSetLyricsWordEffectIndex(NSInteger index, id changer);
+
 // Back to the defaults: the first preset, the system font and Apple Music's animation.
 void SGRResetLyricsLook(id changer);
 NSInteger SGRLyricsAnimationIndex(void);

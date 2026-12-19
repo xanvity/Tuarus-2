@@ -118,6 +118,21 @@ static const SGRLyricsAnimation animations[] = {
     {NO,  1,  0,   0,  0,    NO,  10, 0.97, 500,  0.3, 1.0,  0,    0.12},   // Snappy: nearly at once
 };
 
+NSArray<NSString *> *SGRLyricsWordEffectNames(void) {
+    return @[@"Off", @"Neon", @"Chrome"];
+}
+
+NSInteger SGRLyricsWordEffectIndex(void) {
+    NSInteger index = [NSUserDefaults.standardUserDefaults integerForKey:SGRKeyLyricsWordEffect];
+    return index >= SGRLyricsWordEffectOff && index <= SGRLyricsWordEffectChrome ? index : SGRLyricsWordEffectOff;
+}
+
+void SGRSetLyricsWordEffectIndex(NSInteger index, id changer) {
+    index = MAX(SGRLyricsWordEffectOff, MIN(SGRLyricsWordEffectChrome, index));
+    [NSUserDefaults.standardUserDefaults setInteger:index forKey:SGRKeyLyricsWordEffect];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsLookDidChangeNotification object:changer];
+}
+
 void SGRResetLyricsLook(id changer) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     [store removeObjectForKey:SGRKeyLyricsLook];

@@ -168,6 +168,7 @@ static UIView *letterHost(NSString *text, UIFont *font, CGRect bounds, NSArray<U
     CAGradientLayer *_fill;
     NSArray<UILabel *> *_letters;   // the wave's: each letter lit on its own, empty for a word lifted whole
     CGFloat _filled, _lift;
+    NSInteger _wordEffect;
     BOOL _rightToLeft;
 }
 
@@ -184,6 +185,8 @@ static UIView *letterHost(NSString *text, UIFont *font, CGRect bounds, NSArray<U
     NSArray<UILabel *> *letters = nil;
     _lit = waves ? letterHost(word.text, font, self.bounds, &letters) : wordLabel(word.text, font, UIColor.whiteColor, self.bounds, rightToLeft);
     _letters = letters;
+    _wordEffect = SGRLyricsWordEffectIndex();
+    [self applyWordEffect];
     // Hidden until the line is sung: a masked layer is drawn offscreen every frame even when the
     // mask leaves nothing of it, and a song has hundreds of words waiting their turn.
     _lit.hidden = YES;
@@ -199,6 +202,26 @@ static UIView *letterHost(NSString *text, UIFont *font, CGRect bounds, NSArray<U
     _filled = NAN;
     [self fillTo:-CGFLOAT_MAX];
     return self;
+}
+
+- (void)applyWordEffect {
+    if (_wordEffect == SGRLyricsWordEffectOff) return;
+    UIColor *ink = _wordEffect == SGRLyricsWordEffectNeon
+        ? [UIColor colorWithRed:0.34 green:0.88 blue:1.0 alpha:1.0]
+        : [UIColor colorWithRed:0.84 green:0.90 blue:0.96 alpha:1.0];
+    UIColor *glint = _wordEffect == SGRLyricsWordEffectNeon ? ink : UIColor.whiteColor;
+    NSArray<UILabel *> *targets = _letters;
+    if (!targets.count && [_lit isKindOfClass:UILabel.class]) targets = @[(UILabel *)_lit];
+    for (UILabel *label in targets) {
+        label.textColor = ink;
+        label.layer.shadowColor = glint.CGColor;
+        label.layer.shadowOffset = CGSizeZero;
+        label.layer.shadowRadius = _wordEffect == SGRLyricsWordEffectNeon ? 10 : 3;
+        label.layer.shadowOpacity = _wordEffect == SGRLyricsWordEffectNeon ? 0.72 : 0.42;
+    }
+    if (_wordEffect == SGRLyricsWordEffectNeon && _letters.count) {
+        for (UILabel *label in _letters) label.layer.shadowRadius = 8;
+    }
 }
 
 // The cursor is in line units and the feathered edge is centred on it, so the edge runs on through
