@@ -103,6 +103,10 @@ static UIColor *sg_tubeTint(void) {
     return sg_rgba(249, 115, 22, 1); // warm tube orange
 }
 
+static UIColor *sg_spatialTint(void) {
+    return sg_rgba(0, 190, 150, 1);
+}
+
 static UIImage *sg_coloredTileImage(NSString *symbol, UIColor *tint) {
     UIImage *base = SGTileImage(symbol);
     if (!tint) return base;
@@ -253,6 +257,12 @@ static NSArray<SGDSPEffect *> *effects(void) {
         ]),
         effect(SGKeyDSPCrossfeed, @"Crossfeed", @"Softer stereo on headphones", @"ear", sg_crossfeedTint(), @[
             choice(@"Preset", SGKeyDSPCrossfeedMode, SGDSPCrossfeedModeNames()),
+        ]),
+        effect(SGKeyDSPSpatial, @"Spatial Audio", nil, @"waveform.path", sg_spatialTint(), @[
+            choice(@"Profile", SGKeyDSPSpatialProfile, @[@"Music", @"Cinema", @"Vocal", @"Gaming"]),
+            slider(@"Width", SGKeyDSPSpatialWidth, @"%"),
+            slider(@"Depth", SGKeyDSPSpatialDepth, @"%"),
+            slider(@"Vocal focus", SGKeyDSPSpatialFocus, @"%"),
         ]),
         effect(SGKeyDSPTube, @"Analog modelling", @"Tube amplifier warmth", @"flame", sg_tubeTint(), @[
             slider(@"Drive", SGKeyDSPTubeDrive, @" dB"),

@@ -17,11 +17,35 @@ enum { kRing = 4 * kSGDSPEngineBlock };
 
 typedef enum {
     SlotBass, SlotEqualizer, SlotGraphicEq, SlotDDC, SlotCompander, SlotTube, SlotLiveprog, SlotWide, SlotCrossfeed,
-    SlotConvolver, SlotReverb, SlotCount,
+    SlotConvolver, SlotReverb, SlotSpatial, SlotCount,
 } Slot;
 
 static void runConvolver(void *state, float *left, float *right, uint32_t frames) {
     SGDSPConvolverProcess(state, left, right);
+}
+
+typedef struct {
+    float width, depth, focus;
+} SGDSPSpatialState;
+
+static void runSpatial(void *opaque, float *left, float *right, uint32_t frames) {
+    SGDSPSpatialState *state = opaque;
+    const float width = 0.65f + state->width * 0.0085f;
+    const float depth = state->depth * 0.0007f;
+    const float focus = 1.0f + state->focus * 0.0012f;
+    for (uint32_t i = 0; i < frames; i++) {
+        const float mid = (left[i] + right[i]) * 0.5f;
+        const float side = (left[i] - right[i]) * 0.5f;
+        const float centered = mid * focus;
+        const float widened = side * width;
+        const float ambience = (left[i] + right[i]) * depth;
+        left[i] = centered + widened + ambience;
+        right[i] = centered - widened + ambience;
+    }
+}
+
+static void freeSpatial(void *state) {
+    free(state);
 }
 
 static void freeConvolver(void *state) {
@@ -43,6 +67,7 @@ static const struct {
     [SlotCrossfeed] = {SGDSPCrossfeedRun, free},
     [SlotConvolver] = {runConvolver, freeConvolver},
     [SlotReverb] = {SGDSPReverbRun, SGDSPReverbFree},
+    [SlotSpatial] = {runSpatial, freeSpatial},
 };
 
 typedef struct {
@@ -561,6 +586,20 @@ void SGDSPEngineSetReverb(SGDSPEngine *engine, bool on, int preset, double amoun
         return;
     }
     install(engine, SlotReverb, SGDSPReverbCreate(engine->rate, preset, amount));
+}
+
+void SGDSPEngineSetSpatial(SGDSPEngine *engine, bool on, double width, double depth, double vocalFocus) {
+    if (!engine) return;
+    if (!on) {
+        install(engine, SlotSpatial, NULL);
+        return;
+    }
+    SGDSPSpatialState *state = malloc(sizeof *state);
+    if (!state) return;
+    state->width = (float)fmax(0, fmin(100, width));
+    state->depth = (float)fmax(0, fmin(100, depth));
+    state->focus = (float)fmax(0, fmin(100, vocalFocus));
+    install(engine, SlotSpatial, state);
 }
 
 void SGDSPEngineSetStereoWide(SGDSPEngine *engine, bool on, double levelPercent) {

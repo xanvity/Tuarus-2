@@ -40,6 +40,7 @@ void SGDSPEngineSetEqualizer(SGDSPEngine *engine, bool on, const double frequenc
 // preset: an index of SGDSPReverbPresetCount.
 void SGDSPEngineSetReverb(SGDSPEngine *engine, bool on, int preset, double amount);
 void SGDSPEngineSetStereoWide(SGDSPEngine *engine, bool on, double levelPercent);
+void SGDSPEngineSetSpatial(SGDSPEngine *engine, bool on, double width, double depth, double vocalFocus);
 // preset: an index of SGDSPCrossfeedPresetCount, lightest first.
 void SGDSPEngineSetCrossfeed(SGDSPEngine *engine, bool on, int preset);
 void SGDSPEngineSetTube(SGDSPEngine *engine, bool on, double driveDB);

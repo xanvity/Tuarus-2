@@ -53,6 +53,12 @@
 #define SGKeyDSPTube                    @"spotifyglass.dsp.tube"
 #define SGKeyDSPTubeDrive               @"spotifyglass.dsp.tube.drive"          // dB
 
+#define SGKeyDSPSpatial                  @"spotifyglass.dsp.spatial"
+#define SGKeyDSPSpatialWidth             @"spotifyglass.dsp.spatial.width"       // 0 ... 100
+#define SGKeyDSPSpatialDepth             @"spotifyglass.dsp.spatial.depth"       // 0 ... 100
+#define SGKeyDSPSpatialFocus             @"spotifyglass.dsp.spatial.focus"       // 0 ... 100
+#define SGKeyDSPSpatialProfile           @"spotifyglass.dsp.spatial.profile"     // 0 Music, 1 Cinema, 2 Vocal, 3 Gaming
+
 #pragma mark - values
 
 // A number setting's bounds, the value it has until set, and the step a slider moves it by.

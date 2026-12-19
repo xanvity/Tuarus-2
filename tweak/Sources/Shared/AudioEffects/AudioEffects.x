@@ -17,7 +17,7 @@ enum { kScratchFrames = 4096 };
 // The switches of the effects, in the order they are set when everything is.
 static NSArray<NSString *> *effectSwitches(void) {
     return @[SGKeyDSPCompander, SGKeyDSPBass, SGKeyDSPEqualizer, SGKeyDSPGraphicEq, SGKeyDSPConvolver, SGKeyDSPDDC,
-             SGKeyDSPLiveprog, SGKeyDSPReverb, SGKeyDSPStereoWide, SGKeyDSP8D, SGKeyDSPCrossfeed, SGKeyDSPTube];
+             SGKeyDSPLiveprog, SGKeyDSPReverb, SGKeyDSPStereoWide, SGKeyDSP8D, SGKeyDSPCrossfeed, SGKeyDSPTube, SGKeyDSPSpatial];
 }
 
 #pragma mark - shared between the threads
@@ -357,6 +357,15 @@ static void applyEffect(SGDSPEngine *engine, NSString *effect) {
     } else if ([effect isEqualToString:SGKeyDSPCrossfeed]) {
         SGDSPEngineSetCrossfeed(engine, on, (int)SGDSPNumber(SGKeyDSPCrossfeedMode));
         what = [NSString stringWithFormat:@"crossfeed %@, %@", onOff(on), choice(SGDSPCrossfeedModeNames(), SGKeyDSPCrossfeedMode)];
+    } else if ([effect isEqualToString:SGKeyDSPSpatial]) {
+        double width = SGDSPNumber(SGKeyDSPSpatialWidth);
+        double depth = SGDSPNumber(SGKeyDSPSpatialDepth);
+        double focus = SGDSPNumber(SGKeyDSPSpatialFocus);
+        NSArray<NSString *> *profiles = @[@"Music", @"Cinema", @"Vocal", @"Gaming"];
+        NSString *profile = choice(profiles, SGKeyDSPSpatialProfile);
+        SGDSPEngineSetSpatial(engine, on, width, depth, focus);
+        what = [NSString stringWithFormat:@"spatial audio %@, %@, width %.0f, depth %.0f, vocal focus %.0f",
+                onOff(on), profile, width, depth, focus];
     } else if ([effect isEqualToString:SGKeyDSPTube]) {
         double drive = SGDSPNumber(SGKeyDSPTubeDrive);
         SGDSPEngineSetTube(engine, on, drive);

@@ -29,6 +29,10 @@ static const SGDSPNumberKey kNumbers[] = {
     {SGKeyDSPStereoWideLevel,   {0, 100, 60, 1}},
     {SGKeyDSPCrossfeedMode,     {0, 2, 2, 1}},     // libbs2b's own default
     {SGKeyDSPTubeDrive,         {0, 18, 4, 0.5}},
+    {SGKeyDSPSpatialWidth,       {0, 100, 58, 1}},
+    {SGKeyDSPSpatialDepth,       {0, 100, 32, 1}},
+    {SGKeyDSPSpatialFocus,       {0, 100, 25, 1}},
+    {SGKeyDSPSpatialProfile,     {0, 3, 0, 1}},
 };
 
 static NSDictionary<NSString *, NSString *> *stringDefaults(void) {
@@ -50,7 +54,7 @@ static NSDictionary<NSString *, NSString *> *stringDefaults(void) {
 // The switches of the effects, each the prefix of its own keys' names.
 static NSArray<NSString *> *effectSwitches(void) {
     return @[SGKeyDSPCompander, SGKeyDSPBass, SGKeyDSPEqualizer, SGKeyDSPGraphicEq, SGKeyDSPConvolver, SGKeyDSPDDC,
-             SGKeyDSPLiveprog, SGKeyDSPReverb, SGKeyDSPStereoWide, SGKeyDSPCrossfeed, SGKeyDSPTube, SGKeyDSP8D];
+             SGKeyDSPLiveprog, SGKeyDSPReverb, SGKeyDSPStereoWide, SGKeyDSPCrossfeed, SGKeyDSPTube, SGKeyDSP8D, SGKeyDSPSpatial];
 }
 
 NSString *SGDSPEffectOf(NSString *key) {
@@ -94,7 +98,17 @@ double SGDSPNumber(NSString *key) {
 
 void SGDSPSetNumber(NSString *key, double value) {
     SGDSPRange range = SGDSPRangeFor(key);
-    [store() setDouble:MAX(range.min, MIN(range.max, value)) forKey:key];
+    value = MAX(range.min, MIN(range.max, value));
+    [store() setDouble:value forKey:key];
+    if ([key isEqualToString:SGKeyDSPSpatialProfile]) {
+        static const double profiles[4][3] = {
+            {58, 32, 25}, {72, 62, 12}, {42, 20, 78}, {64, 42, 35}
+        };
+        NSUInteger profile = (NSUInteger)lround(value);
+        [store() setDouble:profiles[profile][0] forKey:SGKeyDSPSpatialWidth];
+        [store() setDouble:profiles[profile][1] forKey:SGKeyDSPSpatialDepth];
+        [store() setDouble:profiles[profile][2] forKey:SGKeyDSPSpatialFocus];
+    }
     SGDSPApply(SGDSPEffectOf(key));
 }
 
