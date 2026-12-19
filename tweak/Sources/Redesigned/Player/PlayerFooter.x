@@ -187,6 +187,8 @@ static void appleMusicQueueGlyph(UIView *button) {
     glyph.hidden = NO;
     glyph.alpha = 1;
     glyph.userInteractionEnabled = NO;
+    glyph.isAccessibilityElement = NO;
+    glyph.accessibilityElementsHidden = YES;
     if (button.subviews.lastObject != glyph) [button bringSubviewToFront:glyph];
 }
 
