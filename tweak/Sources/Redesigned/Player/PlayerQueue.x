@@ -139,6 +139,7 @@ static BOOL SGRQIsRealTrack(id value) {
 @property (nonatomic, assign) BOOL closing;
 @property (nonatomic, assign) BOOL queueWriteInFlight;
 @property (nonatomic, strong) UILongPressGestureRecognizer *reorderGesture;
+@property (nonatomic, assign) BOOL isReordering;
 @end
 
 @implementation SGRQueueSheet
@@ -345,17 +346,19 @@ static BOOL SGRQIsRealTrack(id value) {
             if (point.x < self.tableView.bounds.size.width - 58) return;
             NSIndexPath *indexPath = [self.tableView indexPathForRowAtPoint:point];
             if (!indexPath || ![self tableView:self.tableView canMoveRowAtIndexPath:indexPath]) return;
-            [self.tableView beginInteractiveMovementForRowAtIndexPath:indexPath];
+            self.isReordering = [self.tableView beginInteractiveMovementForRowAtIndexPath:indexPath];
             break;
         }
         case UIGestureRecognizerStateChanged:
-            [self.tableView updateInteractiveMovementTargetPosition:point];
+            if (self.isReordering) [self.tableView updateInteractiveMovementTargetPosition:point];
             break;
         case UIGestureRecognizerStateEnded:
-            [self.tableView endInteractiveMovement];
+            if (self.isReordering) [self.tableView endInteractiveMovement];
+            self.isReordering = NO;
             break;
         default:
-            [self.tableView cancelInteractiveMovement];
+            if (self.isReordering) [self.tableView cancelInteractiveMovement];
+            self.isReordering = NO;
             break;
     }
 }
@@ -466,6 +469,21 @@ static BOOL SGRQIsRealTrack(id value) {
     if ([self isHistorySection:indexPath.section]) return NO;
     SPTPlayerTrack *track = [self trackAtIndexPath:indexPath];
     return track && [self isEditableTrack:track];
+}
+
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (![self tableView:tableView canEditRowAtIndexPath:indexPath]) return nil;
+    NSString *uid = SGRQUID([self trackAtIndexPath:indexPath]);
+    if (!uid.length) return nil;
+    __weak typeof(self) weakSelf = self;
+    UIContextualAction *remove = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
+                                                                          title:@"Remove"
+                                                                        handler:^(__unused UIContextualAction *action, __unused UIView *sourceView, void (^completion)(BOOL)) {
+        [weakSelf mutateQueueRemovingUIDs:[NSSet setWithObject:uid]];
+        completion(YES);
+    }];
+    remove.image = [UIImage systemImageNamed:@"minus.circle.fill"];
+    return [UISwipeActionsConfiguration configurationWithActions:@[remove]];
 }
 
 - (BOOL)tableView:(UITableView *)tableView canMoveRowAtIndexPath:(NSIndexPath *)indexPath {
