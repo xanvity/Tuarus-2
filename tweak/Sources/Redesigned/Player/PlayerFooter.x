@@ -399,8 +399,8 @@ static void lowerRow(UIView *row) {
 
     UIView *connect = SGRFindByIdentifier(host, @"Components.ConnectButtonOutputSwitcher", &kConnectKey);
     // The unit lays out before Connect has sized its glyph, the first time the player opens.
-    appleMusicConnectGlyph(connect);
     [connect layoutIfNeeded];
+    appleMusicConnectGlyph(connect);
     UIView *glyph = connectGlyphIn(connect);
     static NSUInteger lookedAgain;   // a Connect with no glyph at all is left alone after this many
     if (glyph) lookedAgain = 0;
