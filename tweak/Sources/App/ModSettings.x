@@ -801,12 +801,13 @@ static UIViewController *modSettingsPage(void) {
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    _icon = SGSymbolView(@"slider.horizontal.3", 20, UIImageSymbolWeightRegular, 24);
+    _icon = SGSymbolView(@"gearshape.fill", 19, UIImageSymbolWeightRegular, 28);
     _title = [UILabel new];
-    _title.text = @"taurus settings";
-    _title.textColor = SGGreen();
-    _icon.tintColor = SGGreen();
+    _title.text = @"Taurus Settings";
+    _title.textColor = UIColor.labelColor;
+    _icon.tintColor = UIColor.systemBlueColor;
     _chevron = SGSymbolView(@"chevron.right", 11, UIImageSymbolWeightSemibold, 12);
+    _chevron.tintColor = UIColor.tertiaryLabelColor;
     for (UIView *v in @[_icon, _title, _chevron]) [self addSubview:v];
     [self addTarget:self action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
     return self;
@@ -820,9 +821,9 @@ static UIViewController *modSettingsPage(void) {
         SGShapeGlass(glass, 16, NO);
         if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     }
-    _title.font = SGTitleFont();
-    _title.textColor = SGGreen();
-    _icon.tintColor = SGGreen();
+    _title.font = [UIFont systemFontOfSize:17 weight:UIFontWeightRegular];
+    _title.textColor = UIColor.labelColor;
+    _icon.tintColor = UIColor.systemBlueColor;
     CGFloat width = self.bounds.size.width, height = self.bounds.size.height, lead = self.drawer ? 4 : 0;
     _icon.frame = CGRectMake(12 + lead, (height - 24) / 2, 24, 24);
     _title.frame = CGRectMake(48 + lead, 0, width - 96, height);
