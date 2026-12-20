@@ -653,10 +653,10 @@ static void paintAura(UICollectionView *list, UIColor *color) {
     [CATransaction setDisableActions:YES];
     if (!CGRectEqualToRect(gradient.frame, frame)) gradient.frame = frame;
     [CATransaction commit];
-    // Home is intentionally excluded from Taurus theme presets and artwork-tinted auras.
-    // Keep the backdrop neutral: Spotify dark canvas at the top, fading to the same canvas.
     UIColor *canvas = homeThemeCanvasColor();
-    NSArray *to = @[(id)canvas.CGColor, (id)canvas.CGColor, (id)[canvas colorWithAlphaComponent:0].CGColor];
+    UIColor *topTint = color ?: canvas;
+    UIColor *midTint = color ? [color colorWithAlphaComponent:0.55] : canvas;
+    NSArray *to = @[(id)topTint.CGColor, (id)midTint.CGColor, (id)[canvas colorWithAlphaComponent:0].CGColor];
     CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"colors"];
     fade.fromValue = gradient.presentationLayer.colors ?: gradient.colors;
     fade.toValue = to;

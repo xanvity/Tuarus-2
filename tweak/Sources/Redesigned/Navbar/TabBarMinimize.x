@@ -8,13 +8,15 @@
 // Only a page's own scroll views count: those inside Spotify's tab bar container. The player and the now
 // playing bar are outside it, and a shelf scrolling sideways has nothing to scroll down.
 #import "Core/SGCore.h"
+#import "Core/SGUIMode.h"
 #import "Navbar.h"
 #import "MinimizeStep.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 
 static Class sg_containerClass;
-static __weak UIScrollView *sg_page, *sg_other;
+static __weak UIScrollView *sg_page;
+static NSHashTable<UIScrollView *> *sg_nonContainerScrollViews;
 static SGRMinimizeTrack sg_track;
 static BOOL sg_waitForTouch;
 
@@ -24,13 +26,21 @@ static BOOL inContainer(UIView *view) {
 }
 
 static void scrolled(UIScrollView *scrollView) {
-    if ((!scrollView.isTracking && !scrollView.isDecelerating) || scrollView == sg_other) return;
+    if ((!scrollView.isTracking && !scrollView.isDecelerating) || scrollView == sg_page) {
+        if (scrollView != sg_page) return;
+    }
+    if (!scrollView.isTracking && !scrollView.isDecelerating) return;
+    if (sg_nonContainerScrollViews && [sg_nonContainerScrollViews containsObject:scrollView]) {
+        if (!inContainer(scrollView)) return;
+        [sg_nonContainerScrollViews removeObject:scrollView];
+    }
     // Nothing playing: the pill has nothing to show, so the bar is never minimized (one already minimized can come back).
     if (!SGRTabBarMinimized() && !SGRNowPlayingAvailable()) return;
     CGFloat offset = scrollView.contentOffset.y;
     if (scrollView != sg_page) {
         if (!inContainer(scrollView)) {
-            sg_other = scrollView;
+            if (!sg_nonContainerScrollViews) sg_nonContainerScrollViews = [NSHashTable weakObjectsHashTable];
+            [sg_nonContainerScrollViews addObject:scrollView];
             return;
         }
         sg_page = scrollView;
@@ -43,7 +53,7 @@ static void scrolled(UIScrollView *scrollView) {
     }
     if (scrollView.isTracking) sg_waitForTouch = NO;
     UIEdgeInsets inset = scrollView.adjustedContentInset;
-    CGFloat top = -inset.top, bottom = scrollView.contentSize.height + inset.bottom - scrollView.bounds.size.height;
+    CGFloat top = -inset.top, bottom = MAX(top, scrollView.contentSize.height + inset.bottom - scrollView.bounds.size.height);
     BOOL minimized = SGRMinimizeStep(&sg_track, offset, top, bottom);
     if (minimized == SGRTabBarMinimized() || (minimized && !SGEnabled(SGRKeyNavbarMinimize))) return;
     if (minimized && sg_waitForTouch) return;
