@@ -421,5 +421,6 @@ UIViewController *SGBackgroundStickersSettingsPage(void) {
                                     intro:@"Layer subtle repeating stickers behind Home, Search, Library, and Taurus Settings."
                                  sections:@[
         SGSection(@"Stickers", @[enabled, pack, importRow, surfaces]),
-    ]];
+    ]
+                                   footer:nil];
 }
