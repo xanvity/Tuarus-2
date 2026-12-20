@@ -280,48 +280,68 @@ BOOL SGEeveeLyricsOn(void) {
 // Main queue only. NO, asking nothing, before any request of Spotify's has shown the headers, and with
 // EeveeSpotify injected, whose lyrics answer the request: a second asker beside it froze Spotify after launch.
 static BOOL requestFromSpotify(NSString *trackID) {
-    NSDictionary<NSString *, NSString *> *headers = sg_spclientHeaders;
-    if (!headers || SGLyricsStandAsideForEevee()) return NO;
+    if (SGLyricsStandAsideForEevee()) return NO;
+
+    // The overlay can ask before Spotify has made its first authenticated spclient request.
+    // Keep this track pending and start the fetch as soon as rememberHeaders has captured them;
+    // returning here without a waiter left the open lyrics pane empty until the next track.
     [sg_requested addObject:trackID];
     [sg_asking addObject:trackID];
     [sg_looking addObject:trackID];
     NSUInteger generation = sg_requestGeneration[trackID].unsignedIntegerValue;
-    NSString *address = [NSString stringWithFormat:@"https://spclient.wg.spotify.com/color-lyrics/v2/track/%@?format=json&vocalRemoval=false&market=from_token", trackID];
-    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:address]];
-    [headers enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *stop) {
-        [request setValue:value forHTTPHeaderField:name];
-    }];
-    [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
-    // The mod's own, so LyricsHook's request hook does not send it to the donor.
-    [NSURLProtocol setProperty:@YES forKey:SGLyricsOwnRequestKey inRequest:request];
-    [[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *body, NSURLResponse *response, NSError *error) {
-        NSArray<SGKaraokeLine *> *lines = SGKaraokeLinesFromBody(body);
-        NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
-        SGLog(@"karaoke: fetched lyrics for %@: status %ld, %lu lines (%@), error %@", trackID,
-              (long)status, (unsigned long)lines.count,
-              SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone ? @"untimed" : @"line timed", error);
-        // A refused authorization is lost too: the captured one may have expired, and Spotify's next
-        // spclient request brings a fresh one.
-        BOOL lost = SGLyricsReplyFailed(response, error) || status == 401 || status == 403;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (generation != sg_requestGeneration[trackID].unsignedIntegerValue) return;
+    SGSpclientHeaders(^(NSDictionary<NSString *, NSString *> *headers) {
+        if (generation != sg_requestGeneration[trackID].unsignedIntegerValue) return;
+        if (SGLyricsStandAsideForEevee()) {
             [sg_looking removeObject:trackID];
-            if (lost) {
-                askAgainLater(trackID);
-            } else {
-                [sg_asking removeObject:trackID];
-                [sg_losses removeObjectForKey:trackID];
-                // Asked after the chain found plain text only: Spotify's replace it only when they are timed.
-                NSArray<SGKaraokeLine *> *kept = sg_lyrics[trackID];
-                if (lines && !(kept && SGKaraokeLinesTiming(kept) <= SGKaraokeLinesTiming(lines))) {
-                    keep(trackID, lines);
-                    SGLyricsSetCredit(trackID, @"Spotify");
-                    return;
-                }
-            }
+            [sg_asking removeObject:trackID];
+            [sg_requested removeObject:trackID];
             announce(trackID);
-        });
-    }] resume];
+            return;
+        }
+        if (!headers[@"authorization"]) {
+            [sg_looking removeObject:trackID];
+            askAgainLater(trackID);
+            announce(trackID);
+            return;
+        }
+
+        NSString *address = [NSString stringWithFormat:@"https://spclient.wg.spotify.com/color-lyrics/v2/track/%@?format=json&vocalRemoval=false&market=from_token", trackID];
+        NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:address]];
+        [headers enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *stop) {
+            [request setValue:value forHTTPHeaderField:name];
+        }];
+        [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+        // The mod's own, so LyricsHook's request hook does not send it to the donor.
+        [NSURLProtocol setProperty:@YES forKey:SGLyricsOwnRequestKey inRequest:request];
+        [[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *body, NSURLResponse *response, NSError *error) {
+            NSArray<SGKaraokeLine *> *lines = SGKaraokeLinesFromBody(body);
+            NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+            SGLog(@"karaoke: fetched lyrics for %@: status %ld, %lu lines (%@), error %@", trackID,
+                  (long)status, (unsigned long)lines.count,
+                  SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone ? @"untimed" : @"line timed", error);
+            // A refused authorization is lost too: the captured one may have expired, and Spotify's next
+            // spclient request brings a fresh one.
+            BOOL lost = SGLyricsReplyFailed(response, error) || status == 401 || status == 403;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (generation != sg_requestGeneration[trackID].unsignedIntegerValue) return;
+                [sg_looking removeObject:trackID];
+                if (lost) {
+                    askAgainLater(trackID);
+                } else {
+                    [sg_asking removeObject:trackID];
+                    [sg_losses removeObjectForKey:trackID];
+                    // Asked after the chain found plain text only: Spotify's replace it only when they are timed.
+                    NSArray<SGKaraokeLine *> *kept = sg_lyrics[trackID];
+                    if (lines && !(kept && SGKaraokeLinesTiming(kept) <= SGKaraokeLinesTiming(lines))) {
+                        keep(trackID, lines);
+                        SGLyricsSetCredit(trackID, @"Spotify");
+                        return;
+                    }
+                }
+                announce(trackID);
+            });
+        }] resume];
+    });
     return YES;
 }
 
