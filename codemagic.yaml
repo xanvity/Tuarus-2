@@ -107,7 +107,7 @@ workflows:
             FAILURES=0
             STUB_DIR="$(mktemp -d)"
             trap 'rm -rf "$STUB_DIR"' EXIT
-            printf '%s\n' '#pragma once' '#import <Foundation/Foundation.h>' > "$STUB_DIR/spotifyglass-Swift.h"
+            printf '%s\n' '#pragma once' '#import <Foundation/Foundation.h>' '#import <UIKit/UIKit.h>' '@interface SGAppearanceSettingsSwiftUIFactory : NSObject' '+ (id)makePageWithSections:(id)sections;' '@end' '@interface SGInterfaceTranslationBridge : NSObject' '+ (void)translate:(id)texts sourceTag:(id)sourceTag targetTag:(id)targetTag completion:(id)completion;' '@end' '@interface SGAudioEffectsSwiftUIFactory : NSObject' '+ (id)makePage;' '@end' '@interface SGAutoMixSettingsSwiftUIFactory : NSObject' '+ (id)makePage;' '@end' '@interface SGOnDeviceTranslation : NSObject' '@property (class, nonatomic, readonly) BOOL translationAvailable;' '+ (BOOL)appleIntelligenceAvailable:(id)language;' '+ (void)translate:(id)texts to:(id)to done:(id)done;' '+ (void)translateWithAppleIntelligence:(id)texts to:(id)to song:(id)song completion:(id)completion;' '@end' > "$STUB_DIR/spotifyglass-Swift.h"
             SG_VER="$(cat version.txt 2>/dev/null || echo 0.0.0)"
             CLANG_INC=(
               -Itweak
