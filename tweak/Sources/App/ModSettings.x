@@ -415,27 +415,6 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
 }
 @end
 
-static void sg_attachVisualizerToView(UIView *view) {
-    if (!view || view.bounds.size.width < 120 || view.bounds.size.height < 60) return;
-    SGTaurusVisDriver *driver = [SGTaurusVisDriver shared];
-    [driver resume];
-    if (!sg_activeVisLayers) {
-        sg_activeVisLayers = [NSHashTable weakObjectsHashTable];
-    }
-    SGTaurusVisualizerLayer *existing = objc_getAssociatedObject(view, &kVisualizerLayerKey);
-    if (existing && existing.superlayer == view.layer) {
-        existing.frame = view.bounds;
-        [sg_activeVisLayers addObject:existing];
-        return;
-    }
-    SGTaurusVisualizerLayer *layer = [SGTaurusVisualizerLayer layer];
-    layer.frame = view.bounds;
-    layer.contentsScale = UIScreen.mainScreen.scale;
-    [view.layer insertSublayer:layer atIndex:0];
-    objc_setAssociatedObject(view, &kVisualizerLayerKey, layer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    [sg_activeVisLayers addObject:layer];
-}
-
 #pragma mark - Taurus Settings Page (New Main UI + Visualizer)
 
 @interface SGTaurusSettingsPage : SGModPage <UISearchResultsUpdating>
