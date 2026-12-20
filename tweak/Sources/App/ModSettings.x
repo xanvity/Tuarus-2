@@ -442,133 +442,36 @@ static void sg_attachVisualizerToView(UIView *view) {
 - (instancetype)initWithSections:(NSArray<SGModSection *> *)sections;
 @end
 
-@implementation SGTaurusSettingsPage {
-    UIView *_masthead;
-    UIVisualEffectView *_mastheadGlass;
-    UIView *_mastheadRule;
-    UILabel *_mastheadEyebrow, *_mastheadTitle, *_mastheadByline, *_mastheadMeta, *_compactTitle;
-    CAGradientLayer *_mastheadSheen;
-    CAGradientLayer *_mastheadGradient;
-    UIView *_mastheadOrb;
-    CATextLayer *_mastheadSheenMask;
-    BOOL _compactTitleVisible;
-}
+@implementation SGTaurusSettingsPage
 
 - (instancetype)initWithSections:(NSArray<SGModSection *> *)sections {
-    if (!(self = [super initWithTitle:@"taurus" intro:nil sections:sections footer:@"Taurus 2  ·  Built by the contributors"])) return nil;
+    if (!(self = [super initWithTitle:@"Taurus" intro:nil sections:sections footer:@"Taurus 2 · Built by the contributors"])) return nil;
     return self;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    UIBarButtonItem *backBtn = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"chevron.left"]
-                                                                style:UIBarButtonItemStylePlain
-                                                               target:self action:@selector(sg_exitPage)];
-    backBtn.tintColor = UIColor.whiteColor;
-    self.navigationItem.leftBarButtonItem = backBtn;
 
-    _masthead = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, 190)];
-    _masthead.backgroundColor = SGPageBackground();
-    _masthead.clipsToBounds = YES;
-    _masthead.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    self.title = @"Taurus";
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    self.navigationController.navigationBar.prefersLargeTitles = YES;
 
-    _mastheadGradient = [CAGradientLayer layer];
-    _mastheadGradient.startPoint = CGPointMake(0, 0);
-    _mastheadGradient.endPoint = CGPointMake(1, 1);
-    _mastheadGradient.locations = @[@0, @0.56, @1];
-    [_masthead.layer insertSublayer:_mastheadGradient atIndex:0];
-
-    _mastheadGlass = [[UIVisualEffectView alloc] initWithEffect:SGGlassEffect()];
-    _mastheadGlass.frame = _masthead.bounds;
-    _mastheadGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    _mastheadGlass.userInteractionEnabled = NO;
-    _mastheadGlass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    SGShapeGlass(_mastheadGlass, 22, NO);
-    [_masthead insertSubview:_mastheadGlass atIndex:0];
-
-    _mastheadOrb = [UIView new];
-    _mastheadOrb.userInteractionEnabled = NO;
-    _mastheadOrb.layer.cornerRadius = 78;
-    _mastheadOrb.layer.shadowRadius = 48;
-    _mastheadOrb.layer.shadowOffset = CGSizeZero;
-    [_masthead addSubview:_mastheadOrb];
-
-    _mastheadEyebrow = [UILabel new];
-    _mastheadEyebrow.text = @"TAURUS 2   /   CONTROL CENTER";
-    _mastheadEyebrow.font = [UIFont systemFontOfSize:10 weight:UIFontWeightSemibold];
-    _mastheadEyebrow.textColor = SGGreen();
-    _mastheadEyebrow.attributedText = [[NSAttributedString alloc] initWithString:_mastheadEyebrow.text
-        attributes:@{NSKernAttributeName:@1.15, NSForegroundColorAttributeName:SGGreen()}];
-
-    _mastheadTitle = [UILabel new];
-    _mastheadTitle.text = @"taurus";
-    _mastheadTitle.font = [UIFont systemFontOfSize:39 weight:UIFontWeightBold];
-    _mastheadTitle.textColor = UIColor.clearColor;
-    _mastheadTitle.layer.shadowColor = SGGreen().CGColor;
-    _mastheadTitle.layer.shadowRadius = 13;
-    _mastheadTitle.layer.shadowOpacity = 0.32;
-    _mastheadTitle.layer.shadowOffset = CGSizeZero;
-    _mastheadSheen = [CAGradientLayer layer];
-    _mastheadSheen.startPoint = CGPointMake(0, 0.5);
-    _mastheadSheen.endPoint = CGPointMake(1, 0.5);
-    _mastheadSheenMask = [CATextLayer layer];
-    _mastheadSheenMask.string = _mastheadTitle.text;
-    _mastheadSheenMask.font = (__bridge CFTypeRef)_mastheadTitle.font;
-    _mastheadSheenMask.fontSize = _mastheadTitle.font.pointSize;
-    _mastheadSheenMask.alignmentMode = kCAAlignmentLeft;
-    _mastheadSheenMask.contentsScale = UIScreen.mainScreen.scale;
-    _mastheadSheenMask.foregroundColor = UIColor.whiteColor.CGColor;
-    _mastheadSheen.mask = _mastheadSheenMask;
-    [_mastheadTitle.layer addSublayer:_mastheadSheen];
-
-    _mastheadByline = [UILabel new];
-    _mastheadByline.text = @"Make Spotify feel like yours.";
-    _mastheadByline.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-    _mastheadByline.textColor = [UIColor colorWithWhite:1 alpha:0.68];
-
-    _mastheadMeta = [UILabel new];
-    _mastheadMeta.text = [NSString stringWithFormat:@"VERSION  %@", [NSString stringWithUTF8String:SG_VERSION]];
-    _mastheadMeta.font = [UIFont monospacedSystemFontOfSize:9 weight:UIFontWeightMedium];
-    _mastheadMeta.textColor = [UIColor colorWithWhite:1 alpha:0.42];
-    _mastheadMeta.textAlignment = NSTextAlignmentRight;
-    _mastheadMeta.adjustsFontSizeToFitWidth = YES;
-    _mastheadMeta.minimumScaleFactor = 0.75;
-    _mastheadMeta.lineBreakMode = NSLineBreakByClipping;
-
-    _mastheadRule = [UIView new];
-    _mastheadRule.backgroundColor = [UIColor colorWithWhite:1 alpha:0.10];
-    for (UIView *view in @[_mastheadEyebrow, _mastheadTitle, _mastheadByline, _mastheadMeta, _mastheadRule]) {
-        [_masthead addSubview:view];
-    }
-    sg_attachVisualizerToView(_masthead);
-    _compactTitle = [UILabel new];
-    _compactTitle.text = @"taurus";
-    _compactTitle.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
-    [_compactTitle sizeToFit];
-    _compactTitle.textColor = SGGreen();
-    _compactTitle.alpha = 0;
-    _compactTitle.isAccessibilityElement = YES;
-    _compactTitle.accessibilityElementsHidden = YES;
-    self.navigationItem.titleView = _compactTitle;
-
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sg_visualizerUpdated:)
-        name:SGVisDidChangeNotification object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sg_resumeMastheadAnimations)
-        name:UIApplicationDidBecomeActiveNotification object:nil];
-
-    _masthead.frame = CGRectMake(0, 0, self.tableView.bounds.size.width, 190);
-    self.tableView.tableHeaderView = _masthead;
-    self.tableView.backgroundColor = SGPageBackground();
-    self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
+    self.tableView.tableHeaderView = nil;
+    self.tableView.backgroundColor = UIColor.systemGroupedBackgroundColor;
+    self.tableView.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
+    self.tableView.separatorColor = UIColor.separatorColor;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedRowHeight = 54;
+    self.tableView.sectionHeaderTopPadding = 8;
 
     UISearchController *search = [[UISearchController alloc] initWithSearchResultsController:nil];
     search.searchResultsUpdater = self;
     search.obscuresBackgroundDuringPresentation = NO;
     search.hidesNavigationBarDuringPresentation = NO;
-    search.searchBar.placeholder = @"Search Taurus settings";
+    search.searchBar.placeholder = @"Search";
     search.searchBar.searchBarStyle = UISearchBarStyleMinimal;
-    search.searchBar.tintColor = SGGreen();
+    search.searchBar.tintColor = UIColor.systemBlueColor;
     self.navigationItem.searchController = search;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
@@ -579,179 +482,70 @@ static void sg_attachVisualizerToView(UIView *view) {
     [self refreshVisibility];
 }
 
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+    self.navigationController.navigationBar.prefersLargeTitles = YES;
+    self.tableView.backgroundColor = UIColor.systemGroupedBackgroundColor;
+}
+
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
     [super tableView:table willDisplayCell:cell forRowAtIndexPath:path];
 
-    NSInteger rows = [self tableView:table numberOfRowsInSection:path.section];
-    UIRectCorner corners = 0;
-    if (path.row == 0) corners |= UIRectCornerTopLeft | UIRectCornerTopRight;
-    if (path.row == rows - 1) corners |= UIRectCornerBottomLeft | UIRectCornerBottomRight;
-
-    UIVisualEffectView *surface = [[UIVisualEffectView alloc] initWithEffect:SGGlassInteractiveEffect()];
-    surface.frame = cell.bounds;
-    surface.userInteractionEnabled = NO;
-    surface.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    surface.layer.cornerRadius = 15.0;
-    surface.layer.cornerCurve = kCACornerCurveContinuous;
-    surface.layer.maskedCorners =
-        ((corners & UIRectCornerTopLeft) ? kCALayerMinXMinYCorner : 0) |
-        ((corners & UIRectCornerTopRight) ? kCALayerMaxXMinYCorner : 0) |
-        ((corners & UIRectCornerBottomLeft) ? kCALayerMinXMaxYCorner : 0) |
-        ((corners & UIRectCornerBottomRight) ? kCALayerMaxXMaxYCorner : 0);
-    surface.clipsToBounds = YES;
-    surface.layer.borderWidth = 0.65;
-    surface.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.16].CGColor;
-    surface.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    cell.backgroundView = surface;
+    UIBackgroundConfiguration *background = [UIBackgroundConfiguration listGroupedCellConfiguration];
+    background.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+    cell.backgroundConfiguration = background;
+    cell.backgroundView = nil;
     cell.backgroundColor = UIColor.clearColor;
     cell.contentView.backgroundColor = UIColor.clearColor;
-    cell.separatorInset = UIEdgeInsetsMake(0, CGRectGetWidth(cell.bounds), 0, 0);
-}
+    cell.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
+    cell.separatorColor = UIColor.separatorColor;
+    cell.tintColor = UIColor.systemBlueColor;
 
-- (void)sg_exitPage {
-    if (self.navigationController && self.navigationController.viewControllers.firstObject != self) {
-        [self.navigationController popViewControllerAnimated:YES];
-    } else if (self.presentingViewController) {
-        [self dismissViewControllerAnimated:YES completion:nil];
+    UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
+    if (content) {
+        content.textProperties.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+        content.textProperties.color = UIColor.labelColor;
+        content.secondaryTextProperties.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
+        content.secondaryTextProperties.color = UIColor.secondaryLabelColor;
+        content.textToSecondaryTextVerticalPadding = 2;
+        content.imageToTextPadding = 12;
+        if (content.image) content.imageProperties.preferredSymbolConfiguration =
+            [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
+        cell.contentConfiguration = content;
+    }
+
+    if ([cell.accessoryView isKindOfClass:UISwitch.class]) {
+        UISwitch *toggle = (UISwitch *)cell.accessoryView;
+        toggle.onTintColor = UIColor.systemGreenColor;
+    } else if ([cell.accessoryView isKindOfClass:UILabel.class]) {
+        UILabel *value = (UILabel *)cell.accessoryView;
+        value.font = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
+        value.textColor = UIColor.secondaryLabelColor;
     }
 }
 
-- (void)dealloc {
-    [NSNotificationCenter.defaultCenter removeObserver:self];
+- (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
+    UIView *header = [super tableView:table viewForHeaderInSection:section];
+    for (UIView *subview in header.subviews) {
+        if (![subview isKindOfClass:UILabel.class]) continue;
+        UILabel *label = (UILabel *)subview;
+        label.text = label.text.capitalizedString;
+        label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
+        label.textColor = UIColor.secondaryLabelColor;
+        label.frame = CGRectMake(16, 12, MAX(0, table.bounds.size.width - 32), 18);
+    }
+    return header;
 }
 
-- (void)sg_visualizerUpdated:(NSNotification *)note {
-    SGTaurusVisualizerLayer *layer = objc_getAssociatedObject(_masthead ?: self.view, &kVisualizerLayerKey);
-    if (layer) [layer syncPreferences];
-}
-
-- (void)viewWillAppear:(BOOL)animated {
-    [super viewWillAppear:animated];
-    if (_masthead) sg_attachVisualizerToView(_masthead);
-    [[SGTaurusVisDriver shared] resume];
-    _masthead.backgroundColor = SGPageBackground();
-    _mastheadEyebrow.textColor = SGGreen();
-    _mastheadEyebrow.attributedText = [[NSAttributedString alloc] initWithString:_mastheadEyebrow.text
-        attributes:@{NSKernAttributeName:@1.15, NSForegroundColorAttributeName:SGGreen()}];
-    _mastheadTitle.layer.shadowColor = SGGreen().CGColor;
-    _mastheadOrb.backgroundColor = [SGGreen() colorWithAlphaComponent:0.12];
-    _mastheadOrb.layer.shadowColor = SGGreen().CGColor;
-    _mastheadGradient.colors = @[
-        (__bridge id)[SGPageBackground() colorWithAlphaComponent:1].CGColor,
-        (__bridge id)[SGGreen() colorWithAlphaComponent:0.13].CGColor,
-        (__bridge id)SGPageBackground().CGColor
-    ];
-    _compactTitle.textColor = SGGreen();
-    [self refreshMastheadSheen];
-    self.tableView.backgroundColor = SGPageBackground();
-}
-
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
-    [self sg_resumeMastheadAnimations];
-}
-
-- (void)sg_resumeMastheadAnimations {
-    if (!self.isViewLoaded || !_masthead.window || !_mastheadTitle || !_mastheadSheen) return;
-    [self refreshMastheadSheen];
+- (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
+    CGFloat height = [super tableView:table heightForHeaderInSection:section];
+    return height <= CGFLOAT_MIN ? height : 34.0;
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    CGFloat width = self.tableView.bounds.size.width;
-    if (width > 0) {
-        CGFloat height = 190;
-        CGRect headerFrame = CGRectMake(0, 0, width, height);
-        BOOL headerSizeChanged = !CGRectEqualToRect(_masthead.frame, headerFrame);
-        _masthead.frame = headerFrame;
-        if (headerSizeChanged && self.tableView.tableHeaderView == _masthead) {
-            self.tableView.tableHeaderView = _masthead;
-        }
-        _mastheadGradient.frame = _masthead.bounds;
-        _mastheadOrb.frame = CGRectMake(width - 142, -38, 164, 164);
-        _mastheadOrb.layer.shadowPath = [UIBezierPath bezierPathWithOvalInRect:_mastheadOrb.bounds].CGPath;
-        _mastheadEyebrow.frame = CGRectMake(22, 22, width - 44, 15);
-        _mastheadTitle.frame = CGRectMake(20, 43, width - 40, 48);
-        _mastheadSheen.frame = _mastheadTitle.bounds;
-        _mastheadSheenMask.frame = _mastheadTitle.bounds;
-        _mastheadByline.frame = CGRectMake(22, 94, width - 44, 20);
-        _mastheadMeta.frame = CGRectMake(22, 145, MAX(0, width - 68), 13);
-        _mastheadRule.frame = CGRectMake(20, height - 1, width - 40, 1);
-        sg_attachVisualizerToView(_masthead);
-        SGTaurusVisualizerLayer *layer = objc_getAssociatedObject(_masthead, &kVisualizerLayerKey);
-        if (layer) {
-            layer.frame = _masthead.bounds;
-            layer.opacity = 0.52;
-        }
-    }
-
-    [self updateCompactTitleForScrollView:self.tableView];
-}
-
-- (void)refreshMastheadSheen {
-    UIColor *accent = SGGreen() ?: UIColor.systemPurpleColor;
-    CGFloat red = 0, green = 0, blue = 0, alpha = 1;
-    [accent getRed:&red green:&green blue:&blue alpha:&alpha];
-    UIColor *highlight = [UIColor colorWithRed:MIN(1, red + 0.28)
-                                          green:MIN(1, green + 0.28)
-                                           blue:MIN(1, blue + 0.28)
-                                          alpha:1];
-    _mastheadSheen.colors = @[
-        (__bridge id)[accent colorWithAlphaComponent:0.76].CGColor,
-        (__bridge id)highlight.CGColor,
-        (__bridge id)UIColor.whiteColor.CGColor,
-        (__bridge id)accent.CGColor
-    ];
-    _mastheadSheen.locations = @[@0.0, @0.34, @0.48, @0.66];
-    [_mastheadSheen removeAnimationForKey:@"taurus.masthead.prismSweep"];
-    [_mastheadTitle.layer removeAnimationForKey:@"taurus.masthead.softPulse"];
-    if (UIAccessibilityIsReduceMotionEnabled() || !UIView.areAnimationsEnabled) {
-        _mastheadSheen.locations = @[@0.0, @0.34, @0.48, @0.66];
-        _mastheadTitle.layer.shadowOpacity = 0.18;
-        return;
-    }
-
-    // Keep the sheen's model values stable; animate only the travelling highlight.
-    // Reinstall after the page is actually visible because SwiftUI can detach/rehost
-    // the UIKit hero view while Taurus Settings is pushed and popped.
-    _mastheadSheen.locations = @[@0.0, @0.34, @0.48, @0.66];
-    _mastheadTitle.layer.shadowOpacity = 0.38;
-
-    CABasicAnimation *sweep = [CABasicAnimation animationWithKeyPath:@"locations"];
-    sweep.fromValue = @[@0.0, @0.10, @0.18, @0.32];
-    sweep.toValue = @[@0.68, @0.82, @0.92, @1.0];
-    sweep.duration = 3.15;
-    sweep.repeatCount = HUGE_VALF;
-    sweep.beginTime = CACurrentMediaTime();
-    sweep.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
-    sweep.removedOnCompletion = NO;
-    sweep.fillMode = kCAFillModeBoth;
-    [_mastheadSheen addAnimation:sweep forKey:@"taurus.masthead.prismSweep"];
-
-    CABasicAnimation *breath = [CABasicAnimation animationWithKeyPath:@"shadowOpacity"];
-    breath.fromValue = @0.16;
-    breath.toValue = @0.58;
-    breath.duration = 2.25;
-    breath.autoreverses = YES;
-    breath.repeatCount = HUGE_VALF;
-    breath.beginTime = CACurrentMediaTime();
-    breath.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-    breath.removedOnCompletion = NO;
-    breath.fillMode = kCAFillModeBoth;
-    [_mastheadTitle.layer addAnimation:breath forKey:@"taurus.masthead.softPulse"];
-}
-
-- (void)scrollViewDidScroll:(UIScrollView *)scrollView {
-    [self updateCompactTitleForScrollView:scrollView];
-}
-
-- (void)updateCompactTitleForScrollView:(UIScrollView *)scrollView {
-    CGFloat scrolled = scrollView.contentOffset.y + scrollView.adjustedContentInset.top;
-    BOOL show = scrolled >= CGRectGetHeight(_masthead.bounds);
-    if (show == _compactTitleVisible) return;
-    _compactTitleVisible = show;
-    _compactTitle.accessibilityElementsHidden = !show;
-    [UIView animateWithDuration:0.18 animations:^{ self->_compactTitle.alpha = show ? 1 : 0; }];
+    SGInsetForBars(self.tableView);
 }
 
 @end
@@ -800,8 +594,8 @@ static UIViewController *modSettingsPage(void) {
         coloredPageRow(@"Appearance", @"slider.horizontal.3", blue, ^UIViewController *{ return SGAppearanceSettingsPage(); }),
         coloredPageRow(@"Tab bar", @"dock.rectangle", blue, ^UIViewController *{ return SGNavbarPage(); }),
     ]];
-    [sections addObject:SGNotedSection(@"INTERFACE", topUiRows, @"Changes apply after you restart Spotify.")];
-    [sections addObject:SGSection(@"LANGUAGE", @[coloredPageRow(@"App Translator", @"character.bubble", teal, ^UIViewController *{ return SGTranslatorSettingsPage(); })])];
+    [sections addObject:SGNotedSection(@"Interface", topUiRows, @"Changes apply after you restart Spotify.")];
+    [sections addObject:SGSection(@"Language", @[coloredPageRow(@"App Translator", @"character.bubble", teal, ^UIViewController *{ return SGTranslatorSettingsPage(); })])];
 
     SGModRow *visualizerStyle = coloredPageRow(@"Visualizer style", @"sparkles", teal, ^UIViewController *{
         return [[SGVisualizerStylePickerController alloc] init];
@@ -820,7 +614,7 @@ static UIViewController *modSettingsPage(void) {
         [mainPages addObject:coloredPageRow(@"Albums", @"square.stack", green, ^UIViewController *{ return SGRAlbumSettingsPage(); })];
         [mainPages addObject:coloredPageRow(@"Artists", @"person.2", teal, ^UIViewController *{ return SGRArtistSettingsPage(); })];
     }
-    [sections addObject:SGSection(@"YOUR SPOTIFY", mainPages)];
+    [sections addObject:SGSection(@"Your Spotify", mainPages)];
 
     SGModRow *downloads = coloredPageRow(@"Downloads", @"arrow.down.circle", orange, ^UIViewController *{ return SGDownloadsSettingsPage(); });
     downloads.value = ^NSString *{ return SGDownloadsRowSummary(); };
@@ -913,7 +707,7 @@ static UIViewController *modSettingsPage(void) {
     // Chroma is an additional feature group. Existing shortcuts above remain in place.
     SGModRow *chromaIdentity = SGStatRow(@"Chroma", ^NSString *{ return @"Taurus 2"; });
     chromaIdentity.image = [UIImage imageWithContentsOfFile:@"/Library/MobileSubstrate/DynamicLibraries/chroma.png"];
-    [sections addObject:SGSection(@"CHROMA", @[
+    [sections addObject:SGSection(@"Chroma", @[
         chromaIdentity,
         coloredPageRow(@"Lyrics", @"quote.bubble", amber, ^UIViewController *{ return SGLyricsSettingsPage(); }),
         visualizerStyle,
@@ -923,15 +717,15 @@ static UIViewController *modSettingsPage(void) {
     ])];
     [mediaRows addObject:ambient];
     [mediaRows addObject:losslessSoulseek];
-    [sections addObject:SGSection(@"PLAYBACK & AUDIO", mediaRows)];
+    [sections addObject:SGSection(@"Playback & Audio", mediaRows)];
 
-    [sections addObject:SGSection(@"DEVICE", @[
+    [sections addObject:SGSection(@"Device", @[
         coloredPageRow(@"Lock screen", @"lock.iphone", blue, ^UIViewController *{ return SGLockScreenSettingsPage(); }),
         coloredPageRow(@"Vibrations", @"iphone.radiowaves.left.and.right", green, ^UIViewController *{ return SGVibrationsSettingsPage(); }),
         coloredPageRow(@"Privacy & clutter", @"hand.raised", blue, ^UIViewController *{ return SGAdsSettingsPage(); }),
     ])];
 
-    [sections addObject:SGSection(@"ADVANCED", @[
+    [sections addObject:SGSection(@"Advanced", @[
         coloredPageRow(@"Labs", @"testtube.2", green, ^UIViewController *{ return SGLabsPage(); }),
         coloredPageRow(@"All flags", @"flag", brown, ^UIViewController *{ return SGAllFlagsPage(); }),
         coloredPageRow(@"Misc", @"ellipsis.circle", teal, ^UIViewController *{ return miscSettingsPage(); }),
@@ -990,7 +784,7 @@ static UIViewController *modSettingsPage(void) {
         signing.visible = ^BOOL { return !SGFlag(SGKeyHideSigningWarning, NO); };
         [bottomRows addObject:signing];
     }
-    [sections addObject:SGSection(@"TAURUS", bottomRows)];
+    [sections addObject:SGSection(@"Taurus", bottomRows)];
 
     return [[SGTaurusSettingsPage alloc] initWithSections:sections];
 }
