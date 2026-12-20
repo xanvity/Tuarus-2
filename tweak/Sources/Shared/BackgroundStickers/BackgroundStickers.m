@@ -406,9 +406,8 @@ UIViewController *SGBackgroundStickersSettingsPage(void) {
     pack.value = ^NSString *{ return SGBackgroundStickersSummary(); };
     pack.refreshOn = SGBackgroundStickersDidChangeNotification;
 
-    SGModRow *importRow = SGActionRow(@"Import Custom Sticker", @"Pick a PNG or photo from Library or Files");
-    importRow.action = ^{
-        UIViewController *vc = UIApplication.sharedApplication.keyWindow.rootViewController;
+    SGModRow *importRow = SGActionRow(@"Import Custom Sticker", @"Pick a PNG or photo from Library or Files", ^{
+        UIViewController *vc = nil;
         if (@available(iOS 13.0, *)) {
             for (UIWindowScene *scene in UIApplication.sharedApplication.connectedScenes) {
                 if (scene.activationState == UISceneActivationStateForegroundActive) {
@@ -418,6 +417,14 @@ UIViewController *SGBackgroundStickersSettingsPage(void) {
                             break;
                         }
                     }
+                    if (!vc) {
+                        for (UIWindow *window in scene.windows) {
+                            if (window.rootViewController) {
+                                vc = window.rootViewController;
+                                break;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -425,7 +432,7 @@ UIViewController *SGBackgroundStickersSettingsPage(void) {
         sg_presentStickerImporter(vc, ^(NSString *path) {
             [[NSNotificationCenter defaultCenter] postNotificationName:SGBackgroundStickersDidChangeNotification object:path];
         });
-    };
+    });
 
     SGModRow *surfaces = SGStatRow(@"Enabled Surfaces", ^NSString *{
         return @"Home · Search · Library · Taurus Settings";
