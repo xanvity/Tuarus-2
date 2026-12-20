@@ -435,7 +435,7 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
     [header addSubview:title];
 
     UILabel *version = [UILabel new];
-    version.text = [NSString stringWithFormat:@"2  ·  %@", @(SG_VERSION)];
+    version.text = [NSString stringWithFormat:@"v%@", @(SG_VERSION)];
     version.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightMedium];
     version.textColor = [UIColor colorWithWhite:1 alpha:0.48];
     version.textAlignment = NSTextAlignmentRight;
@@ -523,8 +523,6 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
 }
 
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
-    [super tableView:table willDisplayCell:cell forRowAtIndexPath:path];
-
     UIBackgroundConfiguration *background = [UIBackgroundConfiguration listGroupedCellConfiguration];
     background.backgroundColor = [UIColor colorWithRed:0.105 green:0.112 blue:0.12 alpha:1];
     cell.backgroundConfiguration = background;
@@ -548,7 +546,7 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
 
     if ([cell.accessoryView isKindOfClass:UISwitch.class]) {
         UISwitch *toggle = (UISwitch *)cell.accessoryView;
-        toggle.onTintColor = UIColor.systemGreenColor;
+        toggle.onTintColor = SGGreen() ?: UIColor.systemGreenColor;
     } else if ([cell.accessoryView isKindOfClass:UILabel.class]) {
         UILabel *value = (UILabel *)cell.accessoryView;
         value.font = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
@@ -603,7 +601,6 @@ static UIViewController *modSettingsPage(void) {
     UIColor *blue = SGGreen();
     UIColor *orange = SGGreen();
     UIColor *red = SGRed();
-    UIColor *amber = SGGreen();
     UIColor *green = SGGreen();
     UIColor *teal = SGGreen();
     UIColor *magenta = SGGreen();
@@ -713,6 +710,7 @@ static UIViewController *modSettingsPage(void) {
 
     NSMutableArray<SGModRow *> *mediaRows = [NSMutableArray arrayWithArray:@[
         downloads,
+        visualizerStyle,
         audioEffects,
         nova,
         autoMix,
