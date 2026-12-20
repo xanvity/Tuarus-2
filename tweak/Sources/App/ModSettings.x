@@ -351,13 +351,9 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
 
 static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
 
-@interface SGTaurusVisDriver : NSObject
-+ (instancetype)shared;
-- (void)resume;
-- (void)tick:(CADisplayLink *)link;
-@end
-
 static UIColor *SGAquaColor(void);
+
+@interface SGTaurusVisDriver : NSObject
 
 @implementation SGTaurusVisDriver {
     CADisplayLink *_link;
