@@ -407,7 +407,21 @@ UIViewController *SGBackgroundStickersSettingsPage(void) {
     pack.refreshOn = SGBackgroundStickersDidChangeNotification;
 
     SGModRow *importRow = SGActionRow(@"Import Custom Sticker", @"Pick a PNG or photo from Library or Files");
-    importRow.action = ^(UIViewController *vc) {
+    importRow.action = ^{
+        UIViewController *vc = UIApplication.sharedApplication.keyWindow.rootViewController;
+        if (@available(iOS 13.0, *)) {
+            for (UIWindowScene *scene in UIApplication.sharedApplication.connectedScenes) {
+                if (scene.activationState == UISceneActivationStateForegroundActive) {
+                    for (UIWindow *window in scene.windows) {
+                        if (window.isKeyWindow && window.rootViewController) {
+                            vc = window.rootViewController;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        while (vc.presentedViewController) vc = vc.presentedViewController;
         sg_presentStickerImporter(vc, ^(NSString *path) {
             [[NSNotificationCenter defaultCenter] postNotificationName:SGBackgroundStickersDidChangeNotification object:path];
         });
