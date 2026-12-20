@@ -72,13 +72,6 @@ Create two Secret Manager secrets:
 
 ### 5. Update Cloud Run configuration
 
-In Google Cloud Console:
-1. Create or select a project.
-2. Enable Cloud Run, Cloud Build, Artifact Registry, and Firestore APIs.
-3. Create a Firestore database in Native mode.
-4. Create or select a runtime service account for Cloud Run.
-5. Grant that service account Cloud Datastore User (roles/datastore.user) on the project.
-
 Update the existing Cloud Run service with its real URL and the two GitLab secrets:
 
     gcloud run deploy taurus-2-gemini-mcp \

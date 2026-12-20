@@ -135,6 +135,7 @@ async function exchangeGitLabCode(code) {
     client_secret: GITLAB_OAUTH_SECRET,
     code,
     grant_type: 'authorization_code',
+    redirect_uri: BASE_URL + '/oauth/gitlab/callback'
   });
   const response = await fetch('https://gitlab.com/oauth/token', {
     method: 'POST',
@@ -152,8 +153,7 @@ async function refreshGitLabToken(refreshToken) {
     client_id: GITLAB_OAUTH_ID,
     client_secret: GITLAB_OAUTH_SECRET,
     refresh_token: refreshToken,
-    grant_type: 'refresh_token',
-    redirect_uri: BASE_URL + '/oauth/gitlab/callback'
+    grant_type: 'refresh_token'
   });
   const response = await fetch('https://gitlab.com/oauth/token', {
     method: 'POST',
