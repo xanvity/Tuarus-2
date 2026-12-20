@@ -25,7 +25,37 @@ Edits are limited to source, resources, documentation, harness, tests, extension
 
 ## Setup
 
-### 1. Create a GitLab OAuth application
+### 1. Create a Google Cloud project first
+
+In Google Cloud Console:
+1. Create or select a project.
+2. Enable Cloud Run, Cloud Build, Artifact Registry, and Firestore APIs.
+3. Create a Firestore database in Native mode.
+4. Create or select a runtime service account for Cloud Run.
+5. Grant that service account Cloud Datastore User (roles/datastore.user) and Secret Manager Secret Accessor (roles/secretmanager.secretAccessor).
+
+### 2. Create the encryption secret
+
+Generate a key in Cloud Shell with: openssl rand -hex 32
+
+Create a Secret Manager secret named taurus-mcp-encryption-key and store the 64-character output. Never put it in GitLab.
+
+### 3. Deploy once to obtain the Cloud Run URL
+
+From the repository root, use Cloud Shell and run:
+
+    gcloud run deploy taurus-2-gemini-mcp \
+      --source mcp \
+      --region us-east1 \
+      --allow-unauthenticated \
+      --set-env-vars BASE_URL=https://placeholder.invalid,GITLAB_PROJECT_ID=89550765,GOOGLE_CLOUD_PROJECT=YOUR_PROJECT_ID \
+      --set-secrets APP_ENCRYPTION_KEY=taurus-mcp-encryption-key:latest
+
+The placeholder BASE_URL is temporary. The service can start before GitLab OAuth is configured, but OAuth sign-in will remain disabled until the next step.
+
+Copy the Cloud Run service URL from the deployment result.
+
+### 4. Create a GitLab OAuth application
 
 In GitLab, open Preferences → Applications (or User Settings → Applications) and create an OAuth application:
 
@@ -36,7 +66,11 @@ In GitLab, open Preferences → Applications (or User Settings → Applications)
 
 Save the OAuth Application ID and Secret. These are GitLab OAuth credentials, not a Gemini API key. Do not commit them.
 
-### 2. Create a Google Cloud project
+Create two Secret Manager secrets:
+- taurus-gitlab-oauth-id: the GitLab OAuth Application ID
+- taurus-gitlab-oauth-secret: the GitLab OAuth Application Secret
+
+### 5. Update Cloud Run configuration
 
 In Google Cloud Console:
 1. Create or select a project.
@@ -45,37 +79,18 @@ In Google Cloud Console:
 4. Create or select a runtime service account for Cloud Run.
 5. Grant that service account Cloud Datastore User (roles/datastore.user) on the project.
 
-### 3. Create Secret Manager secrets
-
-Create these three secrets:
-- taurus-gitlab-oauth-id: GitLab OAuth Application ID
-- taurus-gitlab-oauth-secret: GitLab OAuth Application Secret
-- taurus-mcp-encryption-key: 32 random bytes encoded as 64 hexadecimal characters
-
-Generate the encryption key in Cloud Shell with: openssl rand -hex 32
-
-Store the output as the Secret Manager secret value. Never put it in GitLab.
-
-### 4. Deploy from this directory
-
-Use Google Cloud Shell in the browser. From the repository root run:
+Update the existing Cloud Run service with its real URL and the two GitLab secrets:
 
     gcloud run deploy taurus-2-gemini-mcp \
       --source mcp \
       --region us-east1 \
       --allow-unauthenticated \
-      --set-env-vars GITLAB_PROJECT_ID=89550765,GOOGLE_CLOUD_PROJECT=YOUR_PROJECT_ID \
+      --set-env-vars BASE_URL=https://YOUR-CLOUD-RUN-URL,GITLAB_PROJECT_ID=89550765,GOOGLE_CLOUD_PROJECT=YOUR_PROJECT_ID \
       --set-secrets GITLAB_OAUTH_CLIENT_ID=taurus-gitlab-oauth-id:latest,GITLAB_OAUTH_CLIENT_SECRET=taurus-gitlab-oauth-secret:latest,APP_ENCRYPTION_KEY=taurus-mcp-encryption-key:latest
 
 The Cloud Run service must allow unauthenticated HTTP invocation so Gemini can reach OAuth discovery and MCP endpoints. The MCP tools themselves require a valid OAuth bearer token. Do not remove the OAuth checks.
 
-After the first deployment, copy the Cloud Run service URL. Set the Cloud Run environment variable BASE_URL to that exact URL and redeploy.
-
-Then update the GitLab OAuth application's Redirect URI to exactly:
-
-    https://YOUR-CLOUD-RUN-URL/oauth/gitlab/callback
-
-### 5. Connect Gemini
+### 6. Connect Gemini
 
 In Gemini web, open Settings → Connected Apps → Custom apps and add:
 

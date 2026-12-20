@@ -14,7 +14,9 @@ const GITLAB_OAUTH_SECRET = process.env.GITLAB_OAUTH_CLIENT_SECRET || '';
 const KEY_HEX = process.env.APP_ENCRYPTION_KEY || '';
 
 if (!BASE_URL.startsWith('https://')) throw new Error('BASE_URL must be the public HTTPS Cloud Run URL.');
-if (!GITLAB_OAUTH_ID || !GITLAB_OAUTH_SECRET) throw new Error('Set GITLAB_OAUTH_CLIENT_ID and GITLAB_OAUTH_CLIENT_SECRET.');
+function requireGitLabOAuthConfig() {
+  if (!GITLAB_OAUTH_ID || !GITLAB_OAUTH_SECRET) throw new Error('GitLab OAuth is not configured yet. Add the GitLab OAuth client ID and secret in Cloud Run Secret Manager.');
+}
 if (!/^[a-fA-F0-9]{64}$/.test(KEY_HEX)) throw new Error('APP_ENCRYPTION_KEY must be 64 hexadecimal characters.');
 const ENCRYPTION_KEY = Buffer.from(KEY_HEX, 'hex');
 const db = new Firestore(process.env.GOOGLE_CLOUD_PROJECT ? { projectId: process.env.GOOGLE_CLOUD_PROJECT } : {});
@@ -127,12 +129,12 @@ async function gitlabRequest(accessToken, path, options = {}) {
 }
 
 async function exchangeGitLabCode(code) {
+  requireGitLabOAuthConfig();
   const body = new URLSearchParams({
     client_id: GITLAB_OAUTH_ID,
     client_secret: GITLAB_OAUTH_SECRET,
     code,
     grant_type: 'authorization_code',
-    redirect_uri: BASE_URL + '/oauth/gitlab/callback'
   });
   const response = await fetch('https://gitlab.com/oauth/token', {
     method: 'POST',
@@ -145,6 +147,7 @@ async function exchangeGitLabCode(code) {
 }
 
 async function refreshGitLabToken(refreshToken) {
+  requireGitLabOAuthConfig();
   const body = new URLSearchParams({
     client_id: GITLAB_OAUTH_ID,
     client_secret: GITLAB_OAUTH_SECRET,
@@ -246,6 +249,7 @@ app.post('/oauth/register', (req, res) => {
 });
 
 app.get('/oauth/authorize', async (req, res) => {
+  try { requireGitLabOAuthConfig(); } catch (error) { return res.status(503).send(error.message); }
   const clientId = String(req.query.client_id || '');
   const redirectUri = String(req.query.redirect_uri || '');
   const state = String(req.query.state || '');
