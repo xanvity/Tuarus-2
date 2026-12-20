@@ -665,6 +665,7 @@ static UIViewController *modSettingsPage(void) {
     UIColor *gold = [UIColor colorWithRed:0.48 green:0.77 blue:0.87 alpha:1];
     UIColor *indigo = [UIColor colorWithRed:0.30 green:0.61 blue:0.86 alpha:1];
     UIColor *brown = [UIColor colorWithRed:0.38 green:0.68 blue:0.78 alpha:1];
+    UIColor *pink = [UIColor colorWithRed:0.86 green:0.44 blue:0.68 alpha:1];
 
     SGModRow *redesignedUI = SGOptionRow(@"Redesigned UI", nil, SGKeyRedesign);
     redesignedUI.symbol = @"sparkles";
