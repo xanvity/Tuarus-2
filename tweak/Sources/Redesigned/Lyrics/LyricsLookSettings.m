@@ -117,7 +117,7 @@ static void presentStyleSheet(UIViewController *owner) {
         SGRSetLyricsWordEffectIndex(index, sheetPage);
     });
     effect.info = @"An optional finish on sung words: Neon, Inferno, Hologram, Chrome, Blueprint, Split-flap, Frost or Liquid Gold. Each is rendered natively by Taurus and can be changed without altering lyric timing or animation.";
-    rows = [rows arrayByAddingObjectsFromArray:@[font, import, animation, effect]];
+    rows = [rows arrayByAddingObjectsFromArray:@[font, import, animation]];
     SGModRow *reset = SGActionRow(@"Reset to Hybrid", @"Taurus's combined cinematic, karaoke and Liquid Glass experience", ^{
         SGRResetLyricsLook(nil);   // the sheet and the page both read the look again
     });
@@ -125,6 +125,7 @@ static void presentStyleSheet(UIViewController *owner) {
                        @"word glows and its letters rise. 100% is Apple Music's. Font and Animation are for the lyrics only. Wave, Glow, Bounce and Ripple move each letter as it is sung (Glow and Wave above set how much); Float lifts the whole word.";
     SGRLyricsStyleSheet *page = [[SGRLyricsStyleSheet alloc] initWithTitle:@"Lyrics Style" intro:nil
                                                                  sections:@[SGNotedSection(nil, rows, footer),
+                                                                           SGSection(@"CHROMA", @[effect]),
                                                                            SGSection(nil, @[reset])] footer:nil];
     sheetPage = page;
     page.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
