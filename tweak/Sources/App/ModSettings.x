@@ -415,16 +415,66 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
 }
 @end
 
-#pragma mark - Taurus Settings Page (New Main UI + Visualizer)
+#pragma mark - Taurus Settings Page
+
+static UIView *SGTaurusBrandHeader(CGFloat width) {
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 108)];
+    header.backgroundColor = SGPageBackground();
+
+    UIView *mark = [UIView new];
+    mark.backgroundColor = SGGreen() ?: [UIColor colorWithRed:0.12 green:0.78 blue:0.36 alpha:1];
+    mark.layer.cornerRadius = 1.5;
+    mark.translatesAutoresizingMaskIntoConstraints = NO;
+    [header addSubview:mark];
+
+    UILabel *title = [UILabel new];
+    title.text = @"Taurus";
+    title.font = [UIFont systemFontOfSize:34 weight:UIFontWeightBold];
+    title.textColor = UIColor.whiteColor;
+    title.translatesAutoresizingMaskIntoConstraints = NO;
+    [header addSubview:title];
+
+    UILabel *version = [UILabel new];
+    version.text = [NSString stringWithFormat:@"2  ·  %@", @(SG_VERSION)];
+    version.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightMedium];
+    version.textColor = [UIColor colorWithWhite:1 alpha:0.48];
+    version.textAlignment = NSTextAlignmentRight;
+    version.translatesAutoresizingMaskIntoConstraints = NO;
+    [header addSubview:version];
+
+    UIView *rule = [UIView new];
+    rule.backgroundColor = [UIColor colorWithWhite:1 alpha:0.075];
+    rule.translatesAutoresizingMaskIntoConstraints = NO;
+    [header addSubview:rule];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [mark.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:20],
+        [mark.centerYAnchor constraintEqualToAnchor:title.centerYAnchor],
+        [mark.widthAnchor constraintEqualToConstant:3],
+        [mark.heightAnchor constraintEqualToConstant:30],
+        [title.leadingAnchor constraintEqualToAnchor:mark.trailingAnchor constant:12],
+        [title.topAnchor constraintEqualToAnchor:header.topAnchor constant:24],
+        [version.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-20],
+        [version.centerYAnchor constraintEqualToAnchor:title.centerYAnchor],
+        [version.leadingAnchor constraintGreaterThanOrEqualToAnchor:title.trailingAnchor constant:12],
+        [rule.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:20],
+        [rule.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-20],
+        [rule.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-1],
+        [rule.heightAnchor constraintEqualToConstant:1],
+    ]];
+    return header;
+}
 
 @interface SGTaurusSettingsPage : SGModPage <UISearchResultsUpdating>
 - (instancetype)initWithSections:(NSArray<SGModSection *> *)sections;
 @end
 
-@implementation SGTaurusSettingsPage
+@implementation SGTaurusSettingsPage {
+    UIView *_brandHeader;
+}
 
 - (instancetype)initWithSections:(NSArray<SGModSection *> *)sections {
-    if (!(self = [super initWithTitle:@"Taurus" intro:nil sections:sections footer:@"Taurus 2 · Built by the contributors"])) return nil;
+    if (!(self = [super initWithTitle:@"Taurus" intro:nil sections:sections footer:nil])) return nil;
     return self;
 }
 
@@ -432,13 +482,15 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
     [super viewDidLoad];
 
     self.title = @"Taurus";
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
-    self.navigationController.navigationBar.prefersLargeTitles = YES;
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.navigationController.navigationBar.prefersLargeTitles = NO;
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
 
-    self.tableView.tableHeaderView = nil;
-    self.tableView.backgroundColor = UIColor.systemGroupedBackgroundColor;
+    self.tableView.backgroundColor = SGPageBackground();
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
-    self.tableView.separatorColor = UIColor.separatorColor;
+    self.tableView.separatorColor = [UIColor colorWithWhite:1 alpha:0.075];
+    _brandHeader = SGTaurusBrandHeader(self.tableView.bounds.size.width);
+    self.tableView.tableHeaderView = _brandHeader;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 54;
@@ -450,7 +502,8 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
     search.hidesNavigationBarDuringPresentation = NO;
     search.searchBar.placeholder = @"Search";
     search.searchBar.searchBarStyle = UISearchBarStyleMinimal;
-    search.searchBar.tintColor = UIColor.systemBlueColor;
+    search.searchBar.tintColor = SGGreen() ?: UIColor.systemGreenColor;
+    search.searchBar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.navigationItem.searchController = search;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;
@@ -463,32 +516,33 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
-    self.navigationController.navigationBar.prefersLargeTitles = YES;
-    self.tableView.backgroundColor = UIColor.systemGroupedBackgroundColor;
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.navigationController.navigationBar.prefersLargeTitles = NO;
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    self.tableView.backgroundColor = SGPageBackground();
 }
 
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
     [super tableView:table willDisplayCell:cell forRowAtIndexPath:path];
 
     UIBackgroundConfiguration *background = [UIBackgroundConfiguration listGroupedCellConfiguration];
-    background.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+    background.backgroundColor = [UIColor colorWithRed:0.105 green:0.112 blue:0.12 alpha:1];
     cell.backgroundConfiguration = background;
     cell.backgroundView = nil;
     cell.backgroundColor = UIColor.clearColor;
     cell.contentView.backgroundColor = UIColor.clearColor;
-    cell.tintColor = UIColor.systemBlueColor;
+    cell.tintColor = SGGreen() ?: UIColor.systemGreenColor;
 
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     if (content) {
-        content.textProperties.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
-        content.textProperties.color = UIColor.labelColor;
-        content.secondaryTextProperties.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
-        content.secondaryTextProperties.color = UIColor.secondaryLabelColor;
+        content.textProperties.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+        content.textProperties.color = UIColor.whiteColor;
+        content.secondaryTextProperties.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
+        content.secondaryTextProperties.color = [UIColor colorWithWhite:1 alpha:0.48];
         content.textToSecondaryTextVerticalPadding = 2;
         content.imageToTextPadding = 12;
         if (content.image) content.imageProperties.preferredSymbolConfiguration =
-            [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular];
+            [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightMedium];
         cell.contentConfiguration = content;
     }
 
@@ -507,10 +561,9 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
     for (UIView *subview in header.subviews) {
         if (![subview isKindOfClass:UILabel.class]) continue;
         UILabel *label = (UILabel *)subview;
-        label.text = label.text.capitalizedString;
-        label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
-        label.textColor = UIColor.secondaryLabelColor;
-        label.frame = CGRectMake(16, 12, MAX(0, table.bounds.size.width - 32), 18);
+        label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        label.textColor = [UIColor colorWithWhite:1 alpha:0.52];
+        label.frame = CGRectMake(20, 12, MAX(0, table.bounds.size.width - 40), 18);
     }
     return header;
 }
@@ -523,6 +576,11 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     SGInsetForBars(self.tableView);
+    CGFloat width = self.tableView.bounds.size.width;
+    if (_brandHeader && fabs(_brandHeader.bounds.size.width - width) > 0.5) {
+        _brandHeader.frame = CGRectMake(0, 0, width, 108);
+        self.tableView.tableHeaderView = _brandHeader;
+    }
 }
 
 @end
@@ -541,17 +599,17 @@ static UIViewController *modSettingsPage(void) {
     SGCheckForUpdate();
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
 
-    UIColor *purple = [UIColor colorWithRed:0.46 green:0.25 blue:0.95 alpha:1];
-    UIColor *blue = [UIColor colorWithRed:0.12 green:0.48 blue:0.96 alpha:1];
-    UIColor *orange = [UIColor colorWithRed:0.88 green:0.36 blue:0.10 alpha:1];
-    UIColor *red = [UIColor colorWithRed:0.86 green:0.16 blue:0.26 alpha:1];
-    UIColor *amber = [UIColor colorWithRed:0.74 green:0.45 blue:0.08 alpha:1];
-    UIColor *green = [UIColor colorWithRed:0.10 green:0.65 blue:0.32 alpha:1];
-    UIColor *teal = [UIColor colorWithRed:0.09 green:0.56 blue:0.62 alpha:1];
-    UIColor *magenta = [UIColor colorWithRed:0.76 green:0.16 blue:0.46 alpha:1];
-    UIColor *gold = [UIColor colorWithRed:0.72 green:0.52 blue:0.06 alpha:1];
-    UIColor *indigo = [UIColor colorWithRed:0.20 green:0.36 blue:0.92 alpha:1];
-    UIColor *brown = [UIColor colorWithRed:0.56 green:0.28 blue:0.10 alpha:1];
+    UIColor *purple = SGGreen();
+    UIColor *blue = SGGreen();
+    UIColor *orange = SGGreen();
+    UIColor *red = SGRed();
+    UIColor *amber = SGGreen();
+    UIColor *green = SGGreen();
+    UIColor *teal = SGGreen();
+    UIColor *magenta = SGGreen();
+    UIColor *gold = SGGreen();
+    UIColor *indigo = SGGreen();
+    UIColor *brown = SGGreen();
 
     SGModRow *redesignedUI = SGOptionRow(@"Redesigned UI", nil, SGKeyRedesign);
     redesignedUI.symbol = @"sparkles";
@@ -583,9 +641,7 @@ static UIViewController *modSettingsPage(void) {
     NSMutableArray<SGModRow *> *mainPages = [NSMutableArray arrayWithArray:@[
         coloredPageRow(@"Home", @"house", orange, ^UIViewController *{ return SGHomeSettingsPage(); }),
         coloredPageRow(@"Custom Backgrounds", @"rectangle.stack.badge.play", purple, ^UIViewController *{ return SGCustomBackgroundSettingsPage(); }),
-        coloredPageRow(@"Player", @"play.circle", red, ^UIViewController *{ return SGPlayerSettingsPage(); }),
-        visualizerStyle,
-        coloredPageRow(@"Lyrics", @"quote.bubble", amber, ^UIViewController *{ return SGLyricsSettingsPage(); }),
+        coloredPageRow(@"Player", @"play.circle", green, ^UIViewController *{ return SGPlayerSettingsPage(); }),
     ]];
     if (SGRedesignedUIStored()) {
         [mainPages addObject:coloredPageRow(@"Albums", @"square.stack", green, ^UIViewController *{ return SGRAlbumSettingsPage(); })];
@@ -602,7 +658,7 @@ static UIViewController *modSettingsPage(void) {
 
     SGModRow *nova = coloredPageRow(@"NOVA AI DJ", @"sparkles", purple, ^UIViewController *{ return SGNOVAPage(); });
 
-    SGModRow *playerEffects = coloredPageRow(@"Player Effects", @"sparkles.rectangle.stack", [UIColor colorWithRed:0.20 green:0.55 blue:0.95 alpha:1], ^UIViewController *{ return SGPlayerEffectsSettingsPage(); });
+    SGModRow *playerEffects = coloredPageRow(@"Player Effects", @"sparkles.rectangle.stack", green, ^UIViewController *{ return SGPlayerEffectsSettingsPage(); });
     playerEffects.value = ^NSString *{ return SGPlayerEffectsSummary(); };
     playerEffects.refreshOn = SGPlayerEffectsDidChangeNotification;
     nova.value = ^NSString *{ return SGNOVASummary(); };
@@ -681,15 +737,12 @@ static UIViewController *modSettingsPage(void) {
     karaoke.value = ^NSString *{ return SGRKaraokeSummary(); };
     karaoke.refreshOn = SGSingModelDidChangeNotification;
 
-    // Chroma is an additional feature group. Existing shortcuts above remain in place.
+    // Chroma owns its lyric and karaoke controls; shared playback controls stay below.
     SGModRow *chromaIdentity = SGStatRow(@"Chroma", ^NSString *{ return @"Taurus 2"; });
     chromaIdentity.image = [UIImage imageWithContentsOfFile:@"/Library/MobileSubstrate/DynamicLibraries/chroma.png"];
     [sections addObject:SGSection(@"Chroma", @[
         chromaIdentity,
-        coloredPageRow(@"Lyrics", @"quote.bubble", amber, ^UIViewController *{ return SGLyricsSettingsPage(); }),
-        visualizerStyle,
-        playlistMotion,
-        playerEffects,
+        coloredPageRow(@"Lyrics", @"quote.bubble", green, ^UIViewController *{ return SGLyricsSettingsPage(); }),
         karaoke,
     ])];
     [mediaRows addObject:ambient];
@@ -716,7 +769,7 @@ static UIViewController *modSettingsPage(void) {
         }
     );
     inspectElement.symbol = @"viewfinder";
-    inspectElement.color = [UIColor colorWithRed:0.12 green:0.72 blue:0.38 alpha:1];
+    inspectElement.color = SGGreen();
 
     [sections addObject:SGSection(@"Developer Tools", @[inspectElement])];
 
@@ -729,10 +782,7 @@ static UIViewController *modSettingsPage(void) {
         }
     );
     tutorial.symbol = @"sparkles";
-    tutorial.color = [UIColor colorWithRed:0.55
-                                     green:0.68
-                                      blue:0.90
-                                     alpha:1];
+    tutorial.color = SGGreen();
     [bottomRows addObject:tutorial];
 
     SGModRow *updates = coloredPageRow(@"Updates", @"arrow.down.circle", SGGreen(), ^UIViewController *{
