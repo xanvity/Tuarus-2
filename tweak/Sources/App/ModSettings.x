@@ -498,8 +498,6 @@ static void sg_attachVisualizerToView(UIView *view) {
     cell.backgroundView = nil;
     cell.backgroundColor = UIColor.clearColor;
     cell.contentView.backgroundColor = UIColor.clearColor;
-    cell.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
-    cell.separatorColor = UIColor.separatorColor;
     cell.tintColor = UIColor.systemBlueColor;
 
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
