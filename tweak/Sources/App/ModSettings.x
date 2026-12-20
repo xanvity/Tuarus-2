@@ -444,6 +444,7 @@ static void sg_attachVisualizerToView(UIView *view) {
 
 @implementation SGTaurusSettingsPage {
     UIView *_masthead;
+    UIVisualEffectView *_mastheadGlass;
     UIView *_mastheadRule;
     UILabel *_mastheadEyebrow, *_mastheadTitle, *_mastheadByline, *_mastheadMeta, *_compactTitle;
     CAGradientLayer *_mastheadSheen;
@@ -476,6 +477,14 @@ static void sg_attachVisualizerToView(UIView *view) {
     _mastheadGradient.endPoint = CGPointMake(1, 1);
     _mastheadGradient.locations = @[@0, @0.56, @1];
     [_masthead.layer insertSublayer:_mastheadGradient atIndex:0];
+
+    _mastheadGlass = [[UIVisualEffectView alloc] initWithEffect:SGGlassEffect()];
+    _mastheadGlass.frame = _masthead.bounds;
+    _mastheadGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _mastheadGlass.userInteractionEnabled = NO;
+    _mastheadGlass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    SGShapeGlass(_mastheadGlass, 22, NO);
+    [_masthead insertSubview:_mastheadGlass atIndex:0];
 
     _mastheadOrb = [UIView new];
     _mastheadOrb.userInteractionEnabled = NO;
@@ -578,8 +587,10 @@ static void sg_attachVisualizerToView(UIView *view) {
     if (path.row == 0) corners |= UIRectCornerTopLeft | UIRectCornerTopRight;
     if (path.row == rows - 1) corners |= UIRectCornerBottomLeft | UIRectCornerBottomRight;
 
-    UIView *surface = [[UIView alloc] initWithFrame:cell.bounds];
-    surface.backgroundColor = SGCardBackground();
+    UIVisualEffectView *surface = [[UIVisualEffectView alloc] initWithEffect:SGGlassInteractiveEffect()];
+    surface.frame = cell.bounds;
+    surface.userInteractionEnabled = NO;
+    surface.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     surface.layer.cornerRadius = 15.0;
     surface.layer.cornerCurve = kCACornerCurveContinuous;
     surface.layer.maskedCorners =
@@ -587,8 +598,9 @@ static void sg_attachVisualizerToView(UIView *view) {
         ((corners & UIRectCornerTopRight) ? kCALayerMaxXMinYCorner : 0) |
         ((corners & UIRectCornerBottomLeft) ? kCALayerMinXMaxYCorner : 0) |
         ((corners & UIRectCornerBottomRight) ? kCALayerMaxXMaxYCorner : 0);
+    surface.clipsToBounds = YES;
     surface.layer.borderWidth = 0.65;
-    surface.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.075].CGColor;
+    surface.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.16].CGColor;
     surface.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     cell.backgroundView = surface;
     cell.backgroundColor = UIColor.clearColor;
