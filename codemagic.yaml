@@ -105,6 +105,23 @@ workflows:
               CHANGED_FILES="$(find tweak extension -type f \( -name '*.m' -o -name '*.mm' -o -name '*.swift' -o -name '*.x' -o -name '*.xm' \) 2>/dev/null || true)"
             fi
             FAILURES=0
+            STUB_DIR="$(mktemp -d)"
+            trap 'rm -rf "$STUB_DIR"' EXIT
+            cat > "$STUB_DIR/spotifyglass-Swift.h" <<'STUB'
+#pragma once
+#import <Foundation/Foundation.h>
+@class NSString;
+STUB
+            SG_VER="$(cat version.txt 2>/dev/null || echo 0.0.0)"
+            CLANG_INC=(
+              -Itweak
+              -Itweak/Sources
+              -Ivendor/nova/include
+              -Ivendor/audio/wdl/eel2
+              -Ivendor/audio/libbs2b
+              "-I$STUB_DIR"
+              "-DSG_VERSION=\"$SG_VER\""
+            )
             while IFS= read -r f; do
               [ -z "$f" ] && continue
               [ -f "$f" ] || continue
@@ -113,11 +130,11 @@ workflows:
                   xcrun --sdk iphoneos swiftc -parse -target arm64-apple-ios16.0 -sdk "$SDK" "$f" || FAILURES=$((FAILURES + 1))
                   ;;
                 *.m|*.mm|*.c|*.cpp)
-                  xcrun --sdk iphoneos clang -fsyntax-only -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -Itweak/Sources -Ivendor/nova/include "$f" || FAILURES=$((FAILURES + 1))
+                  xcrun --sdk iphoneos clang -fsyntax-only -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc "${CLANG_INC[@]}" "$f" || FAILURES=$((FAILURES + 1))
                   ;;
                 *.x|*.xm)
                   if command -v logos.pl >/dev/null 2>&1; then
-                    logos.pl "$f" 2>&1 | xcrun --sdk iphoneos clang -fsyntax-only -x objective-c -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -Itweak/Sources -Ivendor/nova/include - || FAILURES=$((FAILURES + 1))
+                    logos.pl "$f" 2>&1 | xcrun --sdk iphoneos clang -fsyntax-only -x objective-c -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc "${CLANG_INC[@]}" - || FAILURES=$((FAILURES + 1))
                   fi
                   ;;
               esac
