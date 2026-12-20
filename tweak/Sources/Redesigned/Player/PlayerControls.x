@@ -1,4 +1,3 @@
-#import <UIKit/UIGestureRecognizerSubclass.h>
 #import <objc/message.h>
 #import "Core/SGCore.h"
 #import "Core/SGUIMode.h"
@@ -10,7 +9,7 @@
 
 static const CGFloat kSkipGlyphSize = 32;
 static CGFloat playGlyphSize(void) {
-    return SGAppearanceModeStored() == SGAppearanceModeAppleMusic ? 50.0 : 44.0;
+    return SGAppearanceModeStored() == SGAppearanceModeAppleMusic ? 44.0 : 44.0;
 }
 static const NSTimeInterval kTapTrust = 0.6;
 
@@ -25,6 +24,10 @@ static BOOL sg_hasTappedState;
 static __weak SGRGlyphView *sg_playGlyph;
 static __weak UIView *sg_controlsHost;
 static __weak UIView *sg_informationHost;
+
+static UIColor *appleMusicAccentColor(void) {
+    return [UIColor colorWithRed:0.98 green:0.20 blue:0.32 alpha:1.0];
+}
 
 void SGRPlayerVanish(UIView *view) {
     if (!view) return;
@@ -93,6 +96,9 @@ static void skipGlyph(UIView *host, NSString *identifier, const void *findKey, N
     SGForEachView(content, ^(UIView *view) {
         if (view != glyph && [view isKindOfClass:icon]) SGRPlayerVanish(view);
     });
+    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) {
+        glyph.tintColor = [UIColor colorWithWhite:1.0 alpha:0.92];
+    }
     keepOnTop(glyph, content);
 }
 
@@ -146,6 +152,9 @@ static void syncPlayGlyph(BOOL animated, BOOL honorTapWindow) {
         [glyph setSymbol:targetSymbol animated:animated force:YES];
     }
     if (sg_playButton) sg_playButton.accessibilityLabel = paused ? @"Play" : @"Pause";
+    if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) {
+        glyph.tintColor = UIColor.whiteColor;
+    }
     if (sg_playButton && glyph.superview == sg_playButton && sg_playButton.subviews.lastObject != glyph) {
         [sg_playButton bringSubviewToFront:glyph];
     }
@@ -173,6 +182,9 @@ static void playTapped(void) {
         glyph.hidden = NO;
         if (glyph.alpha < 0.01) glyph.alpha = 1.0;
         [glyph setSymbol:symbolFor(sg_tappedPaused) animated:YES force:YES];
+        if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) {
+            glyph.tintColor = UIColor.whiteColor;
+        }
         if (sg_playButton && glyph.superview == sg_playButton && sg_playButton.subviews.lastObject != glyph) {
             [sg_playButton bringSubviewToFront:glyph];
         }
@@ -198,12 +210,14 @@ static void styleAppleMusicPlayButton(UIButton *button, SGRGlyphView *glyph) {
     }
 
     if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) {
-        button.backgroundColor = UIColor.whiteColor;
+        // Apple Music's Now Playing transport uses a clean, frameless white glyph
+        // rather than a solid disc behind play/pause.
+        button.backgroundColor = UIColor.clearColor;
         button.layer.cornerCurve = kCACornerCurveCircular;
-        button.layer.cornerRadius = MIN(CGRectGetWidth(button.bounds), CGRectGetHeight(button.bounds)) * 0.5;
+        button.layer.cornerRadius = 0;
         button.clipsToBounds = NO;
-        glyph.tintColor = UIColor.blackColor;
-        button.accessibilityLabel = SGPlayerState().isPaused ? @"Play" : @"Pause";
+        glyph.tintColor = UIColor.whiteColor;
+        button.accessibilityLabel = resolvedPausedState(SGPlayerState(), YES) ? @"Play" : @"Pause";
     } else {
         id background = objc_getAssociatedObject(button, &kPlayOriginalBackgroundKey);
         button.backgroundColor = background == NSNull.null ? nil : background;
@@ -288,8 +302,8 @@ static void appleMusicStyleInformation(UIView *host) {
     NSString *artist = appleMusicTrackString(track, @"artist_name", @selector(artistName));
     if (!title.length && !artist.length) return;
 
-    UIFont *titleFont = [[UIFontMetrics defaultMetrics] scaledFontForFont:[UIFont systemFontOfSize:22 weight:UIFontWeightBold]];
-    UIFont *artistFont = [[UIFontMetrics defaultMetrics] scaledFontForFont:[UIFont systemFontOfSize:15 weight:UIFontWeightRegular]];
+    UIFont *titleFont = [[UIFontMetrics defaultMetrics] scaledFontForFont:[UIFont systemFontOfSize:20 weight:UIFontWeightSemibold]];
+    UIFont *artistFont = [[UIFontMetrics defaultMetrics] scaledFontForFont:[UIFont systemFontOfSize:16 weight:UIFontWeightRegular]];
     SGForEachView(host, ^(UIView *view) {
         if (![view isKindOfClass:UILabel.class]) return;
         UILabel *label = (UILabel *)view;
@@ -299,13 +313,13 @@ static void appleMusicStyleInformation(UIView *host) {
         BOOL isArtist = artist.length && [value isEqualToString:artist];
         if (!isTitle && !isArtist) return;
         label.font = isTitle ? titleFont : artistFont;
-        label.textColor = isTitle ? UIColor.whiteColor : [UIColor colorWithWhite:1 alpha:0.72];
+        label.textColor = isTitle ? UIColor.whiteColor : [UIColor colorWithWhite:1 alpha:0.62];
         label.textAlignment = NSTextAlignmentLeft;
         label.numberOfLines = 1;
         label.lineBreakMode = NSLineBreakByTruncatingTail;
         label.adjustsFontForContentSizeCategory = YES;
         label.adjustsFontSizeToFitWidth = isTitle;
-        label.minimumScaleFactor = 0.82;
+        label.minimumScaleFactor = 0.85;
     });
 }
 
@@ -340,19 +354,24 @@ static void appleMusicFavoriteStar(UIView *host) {
     BOOL added = appleMusicControlSelected(button);
     SGRReadAddTo(button, &added);
     button.accessibilityLabel = added ? @"Remove from Favorites" : @"Add to Favorites";
-    SGRGlyphView *star = glyphFor(button, added ? @"star.fill" : @"star", 23.0);
+    SGRGlyphView *star = glyphFor(button, added ? @"star.fill" : @"star", 20.0);
     [star setSymbol:added ? @"star.fill" : @"star" animated:NO force:NO];
-    star.tintColor = added ? [UIColor colorWithRed:0.98 green:0.14 blue:0.24 alpha:1.0]
-                           : [UIColor colorWithWhite:1.0 alpha:0.78];
-    // Draw in the information unit rather than inside Spotify's tiny button content view;
-    // this prevents the star from being clipped by the nested icon container.
-    star.bounds = CGRectMake(0, 0, 30, 30);
+    star.tintColor = added ? appleMusicAccentColor() : [UIColor colorWithWhite:1.0 alpha:0.65];
+
+    // Render inside a subtle translucent circular badge aligned with Apple Music's
+    // information row while preserving Spotify's hit target.
+    const CGFloat badgeSize = 28.0;
+    star.bounds = CGRectMake(0, 0, badgeSize, badgeSize);
     star.contentMode = UIViewContentModeScaleAspectFit;
     star.clipsToBounds = NO;
+    star.backgroundColor = [UIColor colorWithWhite:1.0 alpha:added ? 0.16 : 0.10];
+    star.layer.cornerCurve = kCACornerCurveCircular;
+    star.layer.cornerRadius = badgeSize * 0.5;
     if (star.superview != host) [host addSubview:star];
+
     CGRect buttonFrameInHost = [button convertRect:button.bounds toView:host];
-    CGFloat rightEdge = CGRectGetMaxX(host.bounds) - 8.0;
-    CGFloat starX = MIN(CGRectGetMidX(buttonFrameInHost), rightEdge - CGRectGetMidX(star.bounds));
+    CGFloat rightEdge = CGRectGetMaxX(host.bounds) - 4.0;
+    CGFloat starX = MIN(CGRectGetMidX(buttonFrameInHost), rightEdge - badgeSize * 0.5);
     star.center = CGPointMake(starX, CGRectGetMidY(buttonFrameInHost));
     star.hidden = NO;
     star.alpha = 1;
@@ -360,16 +379,14 @@ static void appleMusicFavoriteStar(UIView *host) {
     if (host.subviews.lastObject != star) [host bringSubviewToFront:star];
 
     // Reserve right-side clearance on labels so long titles/artists never collide with the star.
-    CGFloat reserveWidth = MAX(36.0, CGRectGetMaxX(host.bounds) - (star.center.x - CGRectGetMidX(star.bounds)) + 10.0);
+    CGFloat clearance = CGRectGetMaxX(host.bounds) - (star.center.x - badgeSize * 0.5) + 10.0;
     SGForEachView(host, ^(UIView *view) {
         if (![view isKindOfClass:UILabel.class]) return;
         UILabel *label = (UILabel *)view;
         CGRect labelFrame = [label convertRect:label.bounds toView:host];
-        if (CGRectGetMaxX(labelFrame) > star.center.x - CGRectGetMidX(star.bounds) - 6.0) {
-            CGFloat targetWidth = MAX(40.0, label.bounds.size.width - reserveWidth * 0.35);
-            if (label.bounds.size.width > targetWidth) {
-                label.preferredMaxLayoutWidth = targetWidth;
-            }
+        CGFloat maxAllowedWidth = CGRectGetWidth(host.bounds) - CGRectGetMinX(labelFrame) - clearance;
+        if (CGRectGetMaxX(labelFrame) > star.center.x - badgeSize * 0.5 - 6.0 && maxAllowedWidth > 40.0) {
+            label.preferredMaxLayoutWidth = maxAllowedWidth;
         }
     });
 }
@@ -419,10 +436,7 @@ static BOOL appleMusicShuffleActive(SPTPlayerState *state) {
 }
 
 static UIColor *appleMusicToggleTint(BOOL active) {
-    // Apple Music's active transport toggles use its signature red so they stay
-    // distinct from the artwork-derived accent and soft-white inactive state.
-    return active ? [UIColor colorWithRed:0.98 green:0.14 blue:0.24 alpha:1.0]
-                  : [UIColor colorWithWhite:1.0 alpha:0.68];
+    return active ? appleMusicAccentColor() : [UIColor colorWithWhite:1.0 alpha:0.62];
 }
 
 static void refreshAppleMusicToggleState(UIView *host) {
@@ -478,7 +492,7 @@ static void appleMusicToggleGlyph(UIView *host, NSString *identifier, const void
     UIView *button = SGRFindByIdentifier(host, identifier, key);
     if (!button) return;
 
-    SGRGlyphView *glyph = glyphFor(button, symbol, 20.0);
+    SGRGlyphView *glyph = glyphFor(button, symbol, 19.0);
     objc_setAssociatedObject(button, &kToggleLayoutKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     suppressToggleVisuals(button, glyph);
 
@@ -582,6 +596,7 @@ static void appleMusicArrangeControls(UIView *host) {
             if (!currentHost.window || SGAppearanceModeStored() != SGAppearanceModeAppleMusic) return;
             [currentHost layoutIfNeeded];
             [SGRowIn(currentHost) layoutIfNeeded];
+            appleMusicStyleInformation(currentHost);
             appleMusicFavoriteStar(currentHost);
         });
     }
@@ -650,6 +665,11 @@ static void resetSeekHoldOnTrackChange(SPTPlayerState *state) {
     if (host) {
         refreshAppleMusicToggleState(host);
         scheduleAppleMusicControlLayout(host);
+    }
+    UIView *infoHost = sg_informationHost;
+    if (infoHost) {
+        appleMusicStyleInformation(infoHost);
+        appleMusicFavoriteStar(infoHost);
     }
 }
 
@@ -800,8 +820,9 @@ static void watchSlider(UIView *host) {
     }
     tap.slider = slider;
     slider.accessibilityLabel = @"Playback Position";
-    slider.minimumTrackTintColor = UIColor.whiteColor;
-    slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.24];
+    BOOL appleMusic = SGAppearanceModeStored() == SGAppearanceModeAppleMusic;
+    slider.minimumTrackTintColor = appleMusic ? [UIColor colorWithWhite:1.0 alpha:0.92] : UIColor.whiteColor;
+    slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:appleMusic ? 0.22 : 0.24];
     slider.thumbTintColor = UIColor.clearColor;
 }
 
@@ -820,16 +841,18 @@ static const CGFloat kSeekTrackRest = 7, kSeekTrackHeld = 18;
 - (void)didMoveToWindow {
     %orig;
     UISlider *slider = (UISlider *)self;
-    slider.minimumTrackTintColor = UIColor.whiteColor;
-    slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.24];
+    BOOL appleMusic = SGAppearanceModeStored() == SGAppearanceModeAppleMusic;
+    slider.minimumTrackTintColor = appleMusic ? [UIColor colorWithWhite:1.0 alpha:0.92] : UIColor.whiteColor;
+    slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:appleMusic ? 0.22 : 0.24];
     slider.thumbTintColor = slider.isTracking ? UIColor.whiteColor : UIColor.clearColor;
 }
 - (BOOL)beginTrackingWithTouch:(UITouch *)touch withEvent:(UIEvent *)event {
     BOOL began = %orig;
     if (began) {
         UISlider *slider = (UISlider *)self;
-        slider.minimumTrackTintColor = UIColor.whiteColor;
-        slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.24];
+        BOOL appleMusic = SGAppearanceModeStored() == SGAppearanceModeAppleMusic;
+        slider.minimumTrackTintColor = appleMusic ? [UIColor colorWithWhite:1.0 alpha:0.92] : UIColor.whiteColor;
+        slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:appleMusic ? 0.22 : 0.24];
         slider.thumbTintColor = UIColor.whiteColor;
         [slider setNeedsLayout];
     }
@@ -859,13 +882,13 @@ static const CGFloat kSeekTrackRest = 7, kSeekTrackHeld = 18;
     UILabel *remaining = monospaced(host, @"now-playing-time-remaning-label-internal", &kRemainingKey);
     if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) {
         UIFont *timeFont = [[UIFontMetrics defaultMetrics] scaledFontForFont:
-            [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightRegular]];
+            [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium]];
         taken.font = timeFont;
-        taken.textColor = [UIColor colorWithWhite:1 alpha:0.62];
+        taken.textColor = [UIColor colorWithWhite:1 alpha:0.56];
         taken.textAlignment = NSTextAlignmentLeft;
         taken.accessibilityLabel = @"Elapsed Time";
         remaining.font = timeFont;
-        remaining.textColor = [UIColor colorWithWhite:1 alpha:0.62];
+        remaining.textColor = [UIColor colorWithWhite:1 alpha:0.56];
         remaining.textAlignment = NSTextAlignmentRight;
         remaining.accessibilityLabel = @"Time Remaining";
     }
@@ -899,7 +922,6 @@ static const CGFloat kSeekTrackRest = 7, kSeekTrackHeld = 18;
         @"_TtC20NowPlaying_ModesImpl23InformationElementsUnit",
         @"_TtC20NowPlaying_ModesImpl19DurationElementUnit",
         @"_TtC28EncoreConsumerMobile_BaseKit14PlayButtonView",
-        @"SPTEncoreIconView",
         @"_TtCO17NowPlaying_ECMKit11ProgressBar6Slider",
     ]);
 }
