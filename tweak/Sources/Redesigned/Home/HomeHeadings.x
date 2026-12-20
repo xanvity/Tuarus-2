@@ -19,13 +19,14 @@
 // of a title alone is 20.7 tall (10.txt:2363). "Show all" is Components.UI.NavigationButtonHome, a sibling
 // of the button's stack, 0 wide while it is not offered.
 #import "Core/SGCore.h"
+#import "Core/SGUIMode.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 
 static char kTitleKey, kShowAllKey, kHeldKey, kTriesKey;
 
 // How often a heading with no title yet is looked at again.
-static const NSUInteger kTries = 3;
+static const NSUInteger kTries = 4;
 
 // What the title is held on, so the constraints are made again only when it changes.
 @interface SGRHeadingHold : NSObject
@@ -36,6 +37,10 @@ static const NSUInteger kTries = 3;
 
 @implementation SGRHeadingHold
 @end
+
+static BOOL homeHeadingsEnabled(void) {
+    return SGRedesignedUI() && (SGAppearanceModeStored() == SGAppearanceModeAppleMusic || SGRHomeGlassStyle());
+}
 
 static UIView *headingAround(UIView *button) {
     NSUInteger depth = 0;
@@ -65,17 +70,32 @@ static UILabel *titleLabelIn(UIView *button, UILabel *mine) {
     return title;
 }
 
+static void clearHold(UIView *button, UILabel *mine) {
+    SGRHeadingHold *held = objc_getAssociatedObject(button, &kHeldKey);
+    if (held.constraints) [NSLayoutConstraint deactivateConstraints:held.constraints];
+    objc_setAssociatedObject(button, &kHeldKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (mine) {
+        mine.hidden = YES;
+        mine.text = nil;
+    }
+}
+
 static void restyle(UIView *button) {
-    UIView *heading = headingAround(button);
-    if (!heading) return;
     UILabel *mine = objc_getAssociatedObject(button, &kTitleKey);
+    if (!homeHeadingsEnabled()) {
+        clearHold(button, mine);
+        return;
+    }
+    UIView *heading = headingAround(button);
+    if (!heading) {
+        clearHold(button, mine);
+        return;
+    }
     UILabel *theirs = titleLabelIn(button, mine);
     SGRHeadingHold *held = objc_getAssociatedObject(button, &kHeldKey);
     if (!theirs) {
         // A heading between two shelves: nothing to hold the title on until its label has text again.
-        mine.hidden = YES;
-        if (held.constraints) [NSLayoutConstraint deactivateConstraints:held.constraints];
-        objc_setAssociatedObject(button, &kHeldKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        clearHold(button, mine);
         return;
     }
     if (heading.alpha != 1) {   // a heading view reused for another shelf
@@ -129,12 +149,15 @@ static void restyle(UIView *button) {
 
 // Looks again once the layout has settled, while the heading has no label with text to hold the title on.
 static void restyleWhenReady(UIView *button) {
+    if (!homeHeadingsEnabled()) return;
     if (objc_getAssociatedObject(button, &kHeldKey)) return;
     NSUInteger tries = [objc_getAssociatedObject(button, &kTriesKey) unsignedIntegerValue];
     if (tries >= kTries) return;
     objc_setAssociatedObject(button, &kTriesKey, @(tries + 1), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    __weak UIView *weakButton = button;
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (button.window) restyle(button);
+        UIView *target = weakButton;
+        if (target.window) restyle(target);
     });
 }
 
