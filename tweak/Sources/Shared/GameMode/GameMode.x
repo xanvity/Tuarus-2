@@ -3,6 +3,7 @@
 #import <MediaPlayer/MediaPlayer.h>
 #import "Core/SGCore.h"
 #import "GameMode.h"
+#import "Player/SpeedPitch.h"
 
 // Game Mode only adjusts Spotify's own audio-session request. It cannot control
 // another process or prevent iOS from granting a game exclusive audio focus.
