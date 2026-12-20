@@ -113,11 +113,11 @@ workflows:
                   xcrun --sdk iphoneos swiftc -parse -target arm64-apple-ios16.0 -sdk "$SDK" "$f" || FAILURES=$((FAILURES + 1))
                   ;;
                 *.m|*.mm|*.c|*.cpp)
-                  xcrun --sdk iphoneos clang -fsyntax-only -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc "$f" || FAILURES=$((FAILURES + 1))
+                  xcrun --sdk iphoneos clang -fsyntax-only -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -Itweak/Sources -Ivendor/nova/include "$f" || FAILURES=$((FAILURES + 1))
                   ;;
                 *.x|*.xm)
                   if command -v logos.pl >/dev/null 2>&1; then
-                    logos.pl "$f" 2>&1 | xcrun --sdk iphoneos clang -fsyntax-only -x objective-c -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc - || FAILURES=$((FAILURES + 1))
+                    logos.pl "$f" 2>&1 | xcrun --sdk iphoneos clang -fsyntax-only -x objective-c -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc -Itweak/Sources -Ivendor/nova/include - || FAILURES=$((FAILURES + 1))
                   fi
                   ;;
               esac
