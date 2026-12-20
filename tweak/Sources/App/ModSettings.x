@@ -288,6 +288,8 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
     return @"Sensitivity and smoothing affect this settings-page preview only.";
 }
 
+static UIColor *SGAquaColor(void);
+
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"SGVisStyleCell"];
     if (!cell) {
