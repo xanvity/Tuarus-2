@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 private struct SGTaurusHero: UIViewRepresentable {
     let view: UIView
@@ -22,7 +23,7 @@ public final class SGTaurusSettingsSwiftUIFactory: NSObject {
 private struct SGTaurusSectionDisplay: Identifiable {
     let id: Int
     let section: SGModSection
-    let rows: [SGModRow]
+    let rows: [(index: Int, row: SGModRow)]
 }
 
 private struct SGTaurusSettingsRoot: View {
@@ -39,13 +40,33 @@ private struct SGTaurusSettingsRoot: View {
     private var background: Color { Color(uiColor: SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()) }
     private var card: Color { Color(uiColor: SGCardBackground()) }
 
+    private var refreshNotifications: [Notification.Name] {
+        var names = Set<Notification.Name>()
+        for section in sections {
+            for row in section.rows ?? [] {
+                if let name = row.refreshOn {
+                    names.insert(name)
+                }
+            }
+        }
+        return Array(names)
+    }
+
     private var visibleSections: [SGTaurusSectionDisplay] {
-        sections.enumerated().compactMap { index, section in
-            let rows = (section.rows ?? []).filter { row in
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return sections.enumerated().compactMap { index, section in
+            let sectionTitle = section.title ?? ""
+            let sectionMatches = !query.isEmpty && sectionTitle.localizedCaseInsensitiveContains(query)
+            let rows: [(index: Int, row: SGModRow)] = (section.rows ?? []).enumerated().compactMap { rowIndex, row in
                 let visible = row.visible == nil || row.visible?() == true
-                let matches = search.isEmpty || (row.title ?? "").localizedCaseInsensitiveContains(search) ||
-                    (row.subtitle ?? "").localizedCaseInsensitiveContains(search)
-                return visible && matches
+                guard visible else { return nil }
+                if query.isEmpty || sectionMatches {
+                    return (index: rowIndex, row: row)
+                }
+                let matches = (row.title ?? "").localizedCaseInsensitiveContains(query) ||
+                    (row.subtitle ?? "").localizedCaseInsensitiveContains(query) ||
+                    (row.key ?? "").localizedCaseInsensitiveContains(query)
+                return matches ? (index: rowIndex, row: row) : nil
             }
             return rows.isEmpty ? nil : SGTaurusSectionDisplay(id: index, section: section, rows: rows)
         }
@@ -86,9 +107,10 @@ private struct SGTaurusSettingsRoot: View {
                                 .padding(.leading, 7)
                         }
                         VStack(spacing: 0) {
-                            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                            ForEach(Array(rows.enumerated()), id: \.element.index) { pos, entry in
+                                let row = entry.row
                                 settingsRow(row)
-                                if index != rows.count - 1 {
+                                if pos != rows.count - 1 {
                                     Rectangle().fill(.white.opacity(0.065)).frame(height: 1).padding(.leading, row.symbol == nil ? 15 : 58)
                                 }
                             }
@@ -100,21 +122,21 @@ private struct SGTaurusSettingsRoot: View {
                     }
                     .padding(.horizontal, 16)
                 }
-                Text("Taurus 2")
+                Text("Taurus")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.tertiary)
                     .padding(.top, 2).padding(.bottom, 32)
             }
         }
-        .accessibilityIdentifier("taurus.settings.\(revision)")
+        .accessibilityIdentifier("taurus.settings")
         .background(background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 76) }
         .preferredColorScheme(.dark)
-        .task {
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                revision += 1
-            }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+            revision += 1
+        }
+        .onReceive(Publishers.MergeMany(refreshNotifications.map { NotificationCenter.default.publisher(for: $0) })) { _ in
+            revision += 1
         }
         .alert(alertTitle, isPresented: $showingAlert) {
             Button("OK", role: .cancel) {}
@@ -128,6 +150,9 @@ private struct SGTaurusSettingsRoot: View {
         if row.number != nil {
             let waitKey = row.waitsOn ?? ""
             let waiting = !waitKey.isEmpty && !SGFlag(waitKey, false)
+            let minVal = row.minimum
+            let maxVal = max(minVal, row.maximum)
+            let stepVal = row.step > 0 ? row.step : 0.01
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text(row.title ?? "").font(.system(size: 14, weight: .medium))
@@ -140,13 +165,13 @@ private struct SGTaurusSettingsRoot: View {
                     Text(subtitle).font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
                 Slider(value: Binding(
-                    get: { row.number?() ?? row.minimum },
+                    get: { min(maxVal, max(minVal, row.number?() ?? minVal)) },
                     set: { value in
-                        let snapped = row.step > 0 ? row.minimum + ((value - row.minimum) / row.step).rounded() * row.step : value
-                        row.setNumber?(min(row.maximum, max(row.minimum, snapped)))
+                        let snapped = row.step > 0 ? minVal + ((value - minVal) / stepVal).rounded() * stepVal : value
+                        row.setNumber?(min(maxVal, max(minVal, snapped)))
                         revision += 1
                     }
-                ), in: row.minimum...max(row.minimum, row.maximum), step: row.step > 0 ? row.step : 0.01)
+                ), in: minVal...maxVal, step: stepVal)
                 .tint(accent)
             }
             .padding(.horizontal, 15).padding(.vertical, 11)
@@ -184,7 +209,7 @@ private struct SGTaurusSettingsRoot: View {
                     if let info = row.info, !info.isEmpty {
                         Button { presentAlert(row.title ?? "About", info) } label: {
                             Image(systemName: "info.circle").foregroundStyle(.secondary).font(.system(size: 17))
-                        }.padding(.leading, 2)
+                        }.buttonStyle(.plain).padding(.leading, 2)
                     }
                 } else {
                     if let value = row.value?(), !value.isEmpty {
@@ -201,7 +226,7 @@ private struct SGTaurusSettingsRoot: View {
             .onTapGesture {
                 guard !waiting else { return }
                 if let key = row.key, isLocked(row, key: key) {
-                    presentAlert("Overridden by another setting", "Another switch is forcing this flag, so this row cannot change it.")
+                    presentLockedAlert(row, key: key)
                     return
                 }
                 guard row.key == nil else { return }
@@ -223,9 +248,14 @@ private struct SGTaurusSettingsRoot: View {
         row.flag && SGLockedFlagValue(key, nil) != nil
     }
 
+    private func presentLockedAlert(_ row: SGModRow, key: String) {
+        let label = row.title ?? key
+        presentAlert("Overridden by another setting", "\(label) is locked by flag \"\(key)\". Check All flags to see which forced rule is active.")
+    }
+
     private func setRow(_ row: SGModRow, key: String, on: Bool) {
         if isLocked(row, key: key) {
-            presentAlert("Overridden by another setting", "Another switch is forcing this flag, so this row cannot change it.")
+            presentLockedAlert(row, key: key)
             return
         }
         if row.flag {

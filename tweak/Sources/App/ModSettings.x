@@ -791,6 +791,19 @@ static UIViewController *modSettingsPage(void) {
     [mediaRows addObject:losslessSoulseek];
     [sections addObject:SGSection(@"Playback & Audio", mediaRows)];
 
+    NSMutableArray<SGModRow *> *connectivityRows = [NSMutableArray arrayWithArray:@[
+        airPlay,
+        carPlay,
+        flashlightSync,
+        coloredPageRow(@"AirPods gestures", @"airpods.pro", teal, ^UIViewController *{ return SGHeadGesturesSettingsPage(); }),
+    ]];
+    if (@available(iOS 17.0, *)) {
+        SGModRow *liveActivity = coloredPageRow(@"Live Activity", @"platter.filled.top.iphone", gold, ^UIViewController *{ return SGLiveActivitySettingsPage(); });
+        liveActivity.value = ^NSString *{ return SGLiveActivitySummary(); };
+        [connectivityRows addObject:liveActivity];
+    }
+    [sections addObject:SGSection(@"Output & Integrations", connectivityRows)];
+
     [sections addObject:SGSection(@"Device", @[
         coloredPageRow(@"Lock screen", @"lock.iphone", blue, ^UIViewController *{ return SGLockScreenSettingsPage(); }),
         coloredPageRow(@"Vibrations", @"iphone.radiowaves.left.and.right", green, ^UIViewController *{ return SGVibrationsSettingsPage(); }),
