@@ -325,7 +325,7 @@ static UIImageView *coverImageIn(UIView *cover) {
     return found ?: empty;
 }
 
-static void applyHero(UIView *header, UIView *cover, CGFloat bottom) {
+static void applyHero(UIView *header, UIView *cover, CGFloat bottom, NSString *name, NSString *artist) {
     SGRAlbumHero *hero = objc_getAssociatedObject(header, &kHeroKey);
     if (!hero) {
         hero = [[SGRAlbumHero alloc] initWithFrame:CGRectZero];
@@ -343,6 +343,9 @@ static void applyHero(UIView *header, UIView *cover, CGFloat bottom) {
     if (height < kMinHero) return;
     setFrame(hero, CGRectMake(0, 0, header.bounds.size.width, height));
     hero.fieldColor = SGRAlbumFieldColor(header);
+    // The first header pass runs applyInfo before applyHero creates the hero. Keep the lookup
+    // beside the live hero so it cannot be sent to nil on the initial layout.
+    [hero findMotionOf:name by:artist];
     [hero followCover:coverImageIn(cover)];
     conceal(cover);
 }
@@ -404,7 +407,6 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page) {
     NSString *artist = firstText(parent) ?: trimmed(parent.accessibilityLabel);
 
     [info showTitle:name creator:artist length:length about:nil];
-    [(SGRAlbumHero *)objc_getAssociatedObject(header, &kHeroKey) findMotionOf:name by:artist];
 
     NSInteger tries = [objc_getAssociatedObject(header, &kRetryKey) integerValue];
     if (!length && metadata && tries < 12) {
@@ -475,7 +477,11 @@ static void applyHeader(UIView *header, UIView *page) {
     objc_setAssociatedObject(header, &kHeaderHeightKey, @(rest), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     CGFloat bottom = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:header.bounds.size.width] + SGRHeaderInfoTitleRise;
     UIView *cover = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.ArtWorkElement.WithCoverArt", &kCoverKey);
-    if (cover) applyHero(header, cover, bottom);
+    UIView *title = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey);
+    UIView *parent = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.ParentRow", &kParentKey);
+    NSString *name = firstText(title);
+    NSString *artist = firstText(parent) ?: trimmed(parent.accessibilityLabel);
+    if (cover) applyHero(header, cover, bottom, name, artist);
 }
 
 static void applyPage(UIView *page) {
