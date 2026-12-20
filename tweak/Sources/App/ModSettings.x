@@ -432,8 +432,24 @@ static CAGradientLayer *SGAquaGradient(CGRect frame) {
     gradient.endPoint = CGPointMake(0.5, 1);
     return gradient;
 }
+@interface SGTaurusBrandHeaderView : UIView
+@property (nonatomic, strong) CAGradientLayer *washLayer;
+@property (nonatomic, strong) CAGradientLayer *sheenLayer;
+@end
+
+@implementation SGTaurusBrandHeaderView
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    self.washLayer.frame = self.bounds;
+    self.sheenLayer.frame = CGRectMake(0, 0, CGRectGetWidth(self.bounds), MIN(42, CGRectGetHeight(self.bounds)));
+    [CATransaction commit];
+}
+@end
+
 static UIView *SGTaurusBrandHeader(CGFloat width) {
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 116)];
+    SGTaurusBrandHeaderView *header = [[SGTaurusBrandHeaderView alloc] initWithFrame:CGRectMake(0, 0, width, 116)];
     header.backgroundColor = [UIColor colorWithRed:0.025 green:0.075 blue:0.12 alpha:1];
     CAGradientLayer *wash = [CAGradientLayer layer];
     wash.frame = header.bounds;
@@ -445,6 +461,7 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
     wash.startPoint = CGPointMake(0.1, 0);
     wash.endPoint = CGPointMake(0.9, 1);
     [header.layer insertSublayer:wash atIndex:0];
+    header.washLayer = wash;
     CAGradientLayer *sheen = [CAGradientLayer layer];
     sheen.frame = CGRectMake(0, 0, width, 42);
     sheen.colors = @[
@@ -455,6 +472,7 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
     sheen.startPoint = CGPointMake(0.5, 0);
     sheen.endPoint = CGPointMake(0.5, 1);
     [header.layer addSublayer:sheen];
+    header.sheenLayer = sheen;
     UIView *mark = [UIView new];
     mark.layer.cornerRadius = 2;
     mark.layer.borderWidth = 0.7;
