@@ -2103,6 +2103,10 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
     if (!_sample && !(track == _track || [track isEqualToString:_track])) {
         SGLog(@"karaoke: page shows track %@, lyrics %@", track, SGKaraokeLinesForTrack(track) ? @"captured" : @"not captured yet");
         _track = track;
+        // The player overlay can be opened before Spotify has requested its lyrics card. Start the
+        // normal, guarded lyrics lookup here as well, so the view never waits on a request that
+        // another screen happened to trigger.
+        if (track.length) SGKaraokeRequestLyrics(track);
         _lines = nil;
         _translating = nil;
         _untranslated = _foreign = NO;
