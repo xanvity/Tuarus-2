@@ -1,4 +1,3 @@
-#import <AudioToolbox/AudioToolbox.h>
 #import <pthread.h>
 #import <stdatomic.h>
 #import "Core/SGCore.h"
@@ -78,11 +77,14 @@ static bool processPull(UInt32 frames, AudioBufferList *data, OSStatus *status) 
     if (handles) {
         OSStatus renderStatus = SGTimePitchRender(unit, frames, data);
         if (renderStatus != noErr) {
-            zeroBufferList(data, frames);
+            OSStatus fallbackStatus = SGAudioPipelinePull(frames, data, NULL);
+            if (fallbackStatus != noErr) {
+                zeroBufferList(data, frames);
+            }
+            renderStatus = fallbackStatus;
         }
         if (status) *status = renderStatus;
     }
-    // An errored render may already have pulled input. Do not pull it a second time as a fallback.
     atomic_store(&sg_busy, false);
     return handles;
 }
@@ -352,6 +354,8 @@ BOOL SGPlayerSpeedAllowed(void) {
 
 void SGSetPlayerSpeed(double speed) {
     if (!tapped()) return;
+    if (speed < 0.25) speed = 0.25;
+    if (speed > 2.0) speed = 2.0;
     sg_speed = (float)speed;
     storeFloat(&sg_speedBits, sg_speed);
     apply();
@@ -394,7 +398,8 @@ void SGSetPlayerPitchFollowsSpeed(BOOL follows) {
 - (double)playbackSpeed {
     double speed = %orig;
     float ours = loadFloat(&sg_speedBits);
-    return ours > 0 && ours != 1 ? speed * ours : speed;
+    if (ours <= 0 || ours == 1) return speed;
+    return speed > 0 ? speed : ours;
 }
 %end
 
