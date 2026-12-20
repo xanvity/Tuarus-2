@@ -1,4 +1,3 @@
-#import <CoreText/SFNTLayoutTypes.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
@@ -299,227 +298,218 @@ static NSString *speedText(float speed) {
     return [NSString stringWithFormat:@"%.2f×", speed];
 }
 
-static NSString *pitchText(float pitch) {
-    if (pitch == 0) return @"0";
-    return [NSString stringWithFormat:@"%@%.0f", pitch > 0 ? @"+" : @"−", fabsf(pitch)];
+static NSString *pitchText(float semitones) {
+    return [NSString stringWithFormat:@"%+.0f st", semitones];
 }
 
-static NSString *reverbText(float amount) {
-    return [NSString stringWithFormat:@"%.0f%%", amount];
+static NSString *summaryText(float speed, float pitch, float reverb) {
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    if (speed != 1) [parts addObject:speedText(speed)];
+    if (pitch != 0 && !SGPlayerPitchFollowsSpeed()) [parts addObject:pitchText(pitch)];
+    if (reverb > 0) [parts addObject:[NSString stringWithFormat:@"%.0f%% rev", reverb]];
+    return parts.count ? [parts componentsJoinedByString:@" · "] : @"Normal";
 }
 
-// The semitones a speed moves the pitch by while it follows, to a tenth (+3.9 at 1.25×, +12 at 2×).
-static NSString *followedPitchText(float speed) {
-    float semitones = roundf(12 * log2f(speed) * 10) / 10;
-    if (semitones == 0) return nil;
-    BOOL whole = semitones == roundf(semitones);
-    return [NSString stringWithFormat:whole ? @"%@%.0f st" : @"%@%.1f st", semitones > 0 ? @"+" : @"−", fabsf(semitones)];
-}
-
-// What the row says beside its name: the speed, and the pitch where it is moved, set or followed.
-static NSString *summaryText(float speed, BOOL speedShown, float pitch, BOOL follows, float reverb, BOOL reverbOn) {
-    NSMutableArray<NSString *> *changed = [NSMutableArray array];
-    if (speedShown && speed != 1) [changed addObject:speedText(speed)];
-    NSString *moved = follows ? (speedShown ? followedPitchText(speed) : nil) : pitch != 0 ? [pitchText(pitch) stringByAppendingString:@" st"] : nil;
-    if (moved) [changed addObject:moved];
-    if (reverbOn) [changed addObject:reverbText(reverb)];
-    return changed.count ? [changed componentsJoinedByString:@"  "] : nil;
-}
-
-// What the player and the pitch say now, onto the controls (not while a finger is on one).
 - (void)refresh {
-    BOOL speedAllowed = SGPlayerSpeedAllowed(), pitchAvailable = SGPlayerPitchAvailable();
-    if (!_speed.tracking) _shownSpeed = snappedSpeed(SGPlayerSpeed());
-    if (!_pitch.tracking) _shownPitch = SGPlayerPitch();
-    if (!_reverb.tracking) _shownReverb = SGDSPNumber(SGKeyDSPReverbAmount);
-    _speed.value = _shownSpeed;
-    _pitch.value = _shownPitch;
-    _reverb.value = _shownReverb;
-    _speed.enabled = speedAllowed;
-    _pitch.enabled = pitchAvailable;
-    _speed.alpha = speedAllowed ? 1 : 0.4;
-    // It only means anything where speed applies, so elsewhere it is off and cannot be turned on.
-    _follow.on = SGPlayerPitchFollowsSpeed();
-    _follow.enabled = speedAllowed;
-    _followName.alpha = speedAllowed ? 1 : 0.4;
-    [self showValues];
-}
-
-- (void)showValues {
-    BOOL speedAllowed = SGPlayerSpeedAllowed(), pitchAvailable = SGPlayerPitchAvailable();
-    [UIView performWithoutAnimation:^{
-        [_speedValue setTitle:speedAllowed ? speedText(_shownSpeed) : @"Unavailable here" forState:UIControlStateNormal];
-        [_pitchValue setTitle:pitchAvailable ? [pitchText(_shownPitch) stringByAppendingString:_shownPitch ? @" st" : @""] : @"Unavailable" forState:UIControlStateNormal];
-        [_reverbValue setTitle:reverbText(_shownReverb) forState:UIControlStateNormal];
-        [_speedValue layoutIfNeeded];
-        [_pitchValue layoutIfNeeded];
-        [_reverbValue layoutIfNeeded];
-    }];
-    _speedValue.enabled = speedAllowed && _shownSpeed != 1;
-    _pitchValue.enabled = pitchAvailable && _shownPitch != 0;
-    _reverbValue.enabled = _shownReverb != 0;
+    float speed = (float)SGPlayerSpeed();
+    float pitch = SGPlayerPitch();
+    float reverb = SGDSPReverbAmount();
     BOOL follows = SGPlayerPitchFollowsSpeed();
-    NSString *followed = follows ? followedPitchText(_shownSpeed) : nil;
-    _speed.accessibilityValue = !speedAllowed ? @"Unavailable" : followed ? [NSString stringWithFormat:@"%@, pitch %@", speedText(_shownSpeed), followed] : speedText(_shownSpeed);
-    _pitch.accessibilityValue = _shownPitch == 0 ? @"Original pitch" : [NSString stringWithFormat:@"%.0f semitones %@", fabsf(_shownPitch), _shownPitch > 0 ? @"up" : @"down"];
-    _reverb.accessibilityValue = reverbText(_shownReverb);
-
-    NSString *summary = summaryText(_shownSpeed, YES, _shownPitch, follows, _shownReverb, SGDSPSwitch(SGKeyDSPReverb));
-    _summary.text = sg_open ? nil : summary;
-    _row.accessibilityLabel = summary ? [@"Speed, pitch and reverb, " stringByAppendingString:[summary stringByReplacingOccurrencesOfString:@"  " withString:@", "]] : @"Speed, pitch and reverb";
-    _row.accessibilityValue = sg_open ? @"Expanded" : @"Collapsed";
-    _chevron.transform = sg_open ? CGAffineTransformMakeRotation(M_PI) : CGAffineTransformIdentity;
-    BOOL showsPanel = sg_open || self.panelOnly;
-    _panel.alpha = showsPanel ? 1 : 0;
-    _panel.accessibilityElementsHidden = !showsPanel;
-    for (UIView *view in @[_pitchName, _pitchValue]) view.alpha = follows ? 0 : 1;
-    _pitch.alpha = follows ? 0 : SGPlayerPitchAvailable() ? 1 : 0.4;
-    for (UIView *view in @[_pitchName, _pitchValue, _pitch]) view.accessibilityElementsHidden = follows;
-    [NSNotificationCenter.defaultCenter postNotificationName:SGSpeedPitchChangedNotification object:nil
-                                                    userInfo:summary ? @{@"summary": summary} : nil];
+    _speed.value = speed;
+    _pitch.value = pitch;
+    _reverb.value = reverb;
+    _follow.on = follows;
+    _speedValue.enabled = speed != 1;
+    _pitchValue.enabled = pitch != 0 && !follows;
+    _reverbValue.enabled = reverb > 0;
+    [_speedValue setTitle:speedText(speed) forState:UIControlStateNormal];
+    [_pitchValue setTitle:pitchText(pitch) forState:UIControlStateNormal];
+    [_reverbValue setTitle:[NSString stringWithFormat:@"%.0f%%", reverb] forState:UIControlStateNormal];
+    _summary.text = summaryText(speed, pitch, reverb);
+    _pitchName.alpha = _pitchValue.alpha = _pitch.alpha = follows ? 0 : 1;
+    _pitch.userInteractionEnabled = !follows;
+    _chevron.transform = sg_open ? CGAffineTransformMakeRotation((CGFloat)M_PI) : CGAffineTransformIdentity;
+    _panel.hidden = !sg_open;
+    _panel.alpha = sg_open ? 1 : 0;
+    _row.accessibilityValue = _summary.text;
+    _shownSpeed = speed;
+    _shownPitch = pitch;
+    _shownReverb = reverb;
 }
 
-#pragma mark actions
-
-- (void)rowHighlight {
-    _row.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
+static void postChanged(void) {
+    [NSNotificationCenter.defaultCenter postNotificationName:SGSpeedPitchChangedNotification object:nil];
 }
 
-- (void)rowUnhighlight {
-    [UIView animateWithDuration:0.2 animations:^{ _row.backgroundColor = UIColor.clearColor; }];
-}
-
-- (void)resize {
-    UITableView *table = self.table;
-    CGRect frame = self.frame;
-    frame.size.height = [self desiredHeight];
-    BOOL inTable = table && !self.panelOnly;
-    animateOpen(^{
-        if (inTable) {
-            [table beginUpdates];
-            self.frame = frame;
-            if (self.inFooter) table.tableFooterView = self;
-            else table.tableHeaderView = self;
-        }
-        [self showValues];
-        [self setNeedsLayout];
-        [self layoutIfNeeded];
-        if (inTable) [table endUpdates];
-    }, ^(BOOL finished) {
-        if (sg_open && inTable) [table scrollRectToVisible:[table convertRect:self.bounds fromView:self] animated:YES];
-    });
-    if (!inTable) return;
-    [table invalidateIntrinsicContentSize];
-    UIView *sheet = table.superview;
-    for (int i = 0; sheet && i < 4; i++, sheet = sheet.superview) [sheet setNeedsLayout];
-}
-
-- (void)toggle {
-    sg_open = !sg_open;
-    if (sg_open) [self refresh];
-    [self resize];
-    UITableView *table = self.table;
-    UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, sg_open ? _speed : nil);
-    SGLog(@"speed and pitch: speed and pitch %@, table %.0f tall showing %.0f", sg_open ? @"opened" : @"closed", table.contentSize.height, table.bounds.size.height);
-}
-
-- (void)followChanged {
-    SGSetPlayerPitchFollowsSpeed(_follow.on);
-    _shownPitch = SGPlayerPitch();
-    _pitch.value = _shownPitch;
-    [self resize];
-    UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, nil);
-    SGLog(@"speed and pitch: pitch %@ speed at %.2fx", SGPlayerPitchFollowsSpeed() ? @"follows" : @"no longer follows", _shownSpeed);
-}
-
-- (void)sendSpeed {
+- (void)applySpeed:(float)speed force:(BOOL)force {
+    speed = snappedSpeed(speed);
+    NSTimeInterval now = CACurrentMediaTime();
+    if (!force && _speedPending && now - _speedSentAt < kSpeedInterval) return;
     _speedPending = NO;
-    _speedSentAt = CACurrentMediaTime();
-    SGSetPlayerSpeed(_shownSpeed);
+    _speedSentAt = now;
+    SGSetPlayerSpeed(speed);
+    _speedValue.enabled = speed != 1;
+    [_speedValue setTitle:speedText(speed) forState:UIControlStateNormal];
+    _summary.text = summaryText(speed, _pitch.value, _reverb.value);
+    postChanged();
 }
 
 - (void)sliderMoved:(UISlider *)slider {
     if (slider == _speed) {
         float speed = snappedSpeed(slider.value);
-        if (speed == _shownSpeed) return;
-        if (speed == 1 || _shownSpeed == 1) SGPlayFeedback(SGFeedbackDetent);
-        _shownSpeed = speed;
-        NSTimeInterval wait = kSpeedInterval - (CACurrentMediaTime() - _speedSentAt);
-        if (wait <= 0) [self sendSpeed];
-        else if (!_speedPending) {
-            _speedPending = YES;
-            __weak SGSpeedPitchView *weakSelf = self;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                SGSpeedPitchView *view = weakSelf;
-                if (view && view->_speedPending) [view sendSpeed];
-            });
-        }
-    } else if (slider == _pitch) {
-        float pitch = roundf(slider.value);
-        if (pitch == _shownPitch) return;
-        if (pitch == 0 || _shownPitch == 0) SGPlayFeedback(SGFeedbackDetent);
-        _shownPitch = pitch;
-        SGSetPlayerPitch(pitch);
-    } else {
-        float amount = roundf(slider.value);
-        if (amount == _shownReverb) return;
-        if (amount == 0 || _shownReverb == 0) SGPlayFeedback(SGFeedbackDetent);
-        _shownReverb = amount;
-        SGDSPSetReverbAmount(amount);
+        _speedValue.enabled = speed != 1;
+        [_speedValue setTitle:speedText(speed) forState:UIControlStateNormal];
+        _summary.text = summaryText(speed, _pitch.value, _reverb.value);
+        _speedPending = YES;
+        [self applySpeed:speed force:NO];
+        return;
     }
-    [self showValues];
+    if (slider == _pitch) {
+        float pitch = roundf(slider.value);
+        _pitchValue.enabled = pitch != 0;
+        [_pitchValue setTitle:pitchText(pitch) forState:UIControlStateNormal];
+        _summary.text = summaryText(_speed.value, pitch, _reverb.value);
+        SGSetPlayerPitch(pitch);
+        postChanged();
+        return;
+    }
+    float reverb = roundf(slider.value);
+    _reverbValue.enabled = reverb > 0;
+    [_reverbValue setTitle:[NSString stringWithFormat:@"%.0f%%", reverb] forState:UIControlStateNormal];
+    _summary.text = summaryText(_speed.value, _pitch.value, reverb);
+    SGDSPSetReverbAmount(reverb);
+    postChanged();
 }
 
 - (void)sliderReleased:(UISlider *)slider {
     if (slider == _speed) {
-        slider.value = _shownSpeed;
-        if (_speedPending || snappedSpeed(SGPlayerSpeed()) != _shownSpeed) [self sendSpeed];
-    } else if (slider == _pitch) {
-        slider.value = _shownPitch;
-    } else {
-        slider.value = _shownReverb;
+        [self applySpeed:slider.value force:YES];
     }
 }
 
 - (void)resetSpeed {
-    _shownSpeed = 1;
-    [self sendSpeed];
-    [_speed setValue:1 animated:YES];
-    [self showValues];
+    _speed.value = 1;
+    [self applySpeed:1 force:YES];
 }
 
 - (void)resetPitch {
-    _shownPitch = 0;
+    _pitch.value = 0;
+    _pitchValue.enabled = NO;
+    [_pitchValue setTitle:pitchText(0) forState:UIControlStateNormal];
+    _summary.text = summaryText(_speed.value, 0, _reverb.value);
     SGSetPlayerPitch(0);
-    [_pitch setValue:0 animated:YES];
-    [self showValues];
+    postChanged();
 }
 
 - (void)resetReverb {
-    _shownReverb = 0;
-    SGDSPSetReverbAmount(_shownReverb);
-    [_reverb setValue:_shownReverb animated:YES];
-    [self showValues];
+    _reverb.value = 0;
+    _reverbValue.enabled = NO;
+    [_reverbValue setTitle:@"0%" forState:UIControlStateNormal];
+    _summary.text = summaryText(_speed.value, _pitch.value, 0);
+    SGDSPSetReverbAmount(0);
+    postChanged();
+}
+
+- (void)followChanged {
+    BOOL follows = _follow.on;
+    SGSetPlayerPitchFollowsSpeed(follows);
+    if (follows) _pitch.value = 0;
+    _pitchValue.enabled = _pitch.value != 0 && !follows;
+    _pitch.userInteractionEnabled = !follows;
+    _summary.text = summaryText(_speed.value, _pitch.value, _reverb.value);
+    [UIView animateWithDuration:0.25 animations:^{
+        self->_pitchName.alpha = self->_pitchValue.alpha = self->_pitch.alpha = follows ? 0 : 1;
+        [self resize];
+    }];
+    postChanged();
+}
+
+- (void)rowHighlight {
+    _row.backgroundColor = [UIColor colorWithWhite:1 alpha:0.06];
+}
+
+- (void)rowUnhighlight {
+    [UIView animateWithDuration:0.2 delay:0 options:UIViewAnimationOptionAllowUserInteraction animations:^{
+        self->_row.backgroundColor = UIColor.clearColor;
+    } completion:nil];
+}
+
+- (void)resize {
+    CGRect frame = self.frame;
+    frame.size.height = [self desiredHeight];
+    self.frame = frame;
+    if (self.panelOnly) {
+        [self setNeedsLayout];
+        return;
+    }
+    if (!self.table) return;
+    if (self.inFooter) self.table.tableFooterView = self;
+    else self.table.tableHeaderView = self;
+    [self.table invalidateIntrinsicContentSize];
+}
+
+- (void)toggle {
+    sg_open = !sg_open;
+    _panel.hidden = NO;
+    [self resize];
+    animateOpen(^{
+        self->_chevron.transform = sg_open ? CGAffineTransformMakeRotation((CGFloat)M_PI) : CGAffineTransformIdentity;
+        self->_panel.alpha = sg_open ? 1 : 0;
+    }, ^(BOOL finished) {
+        self->_panel.hidden = !sg_open;
+    });
 }
 
 @end
 
-#pragma mark - the sliders for a menu of a look's own
+#pragma mark - standalone panel
 
-CGFloat SGSpeedPitchPanelHeight(void) {
-    return panelHeight();
-}
-
-UIView *SGSpeedPitchPanelMake(void) {
-    SGSpeedPitchView *panel = [[SGSpeedPitchView alloc] initWithFrame:CGRectMake(0, 0, 320, SGSpeedPitchPanelHeight())];
+UIView *SGSpeedPitchPanelCreate(void) {
+    SGSpeedPitchView *panel = [[SGSpeedPitchView alloc] initWithFrame:CGRectMake(0, 0, 320, [SGSpeedPitchView heightOpen:YES])];
     panel.panelOnly = YES;
-    [panel refresh];
     return panel;
 }
 
-NSString *SGSpeedPitchSummary(void) {
-    return summaryText(snappedSpeed(SGPlayerSpeed()), SGPlayerSpeedAllowed(), SGPlayerPitch(), SGPlayerPitchFollowsSpeed(),
-                       SGDSPNumber(SGKeyDSPReverbAmount), SGDSPSwitch(SGKeyDSPReverb));
+void SGSpeedPitchPanelRefresh(UIView *panel) {
+    if ([panel isKindOfClass:SGSpeedPitchView.class]) [(SGSpeedPitchView *)panel refresh];
+}
+
+void SGSpeedPitchPanelLayout(UIView *panel, CGFloat width) {
+    if (![panel isKindOfClass:SGSpeedPitchView.class]) return;
+    SGSpeedPitchView *view = (SGSpeedPitchView *)panel;
+    CGRect frame = view.frame;
+    frame.size.width = width;
+    frame.size.height = panelHeight();
+    view.frame = frame;
+    [view setNeedsLayout];
+    [view layoutIfNeeded];
+}
+
+void SGSpeedPitchApplyPreset(double speed, float semitones, float reverbAmount, BOOL reverbEnabled) {
+    SGSetPlayerSpeed(speed);
+    SGSetPlayerPitch(semitones);
+    SGDSPSetReverbAmount(reverbAmount);
+    SGDSPSetEnabled(SGKeyDSPReverb, reverbEnabled);
+}
+
+void SGSpeedPitchResetPreset(void) {
+    SGSpeedPitchApplyPreset(1.0, 0.0f, 0.0f, NO);
+}
+
+void SGSpeedPitchSetReverb(float amount, BOOL enabled) {
+    SGDSPSetReverbAmount(amount);
+    SGDSPSetEnabled(SGKeyDSPReverb, enabled);
+}
+
+void SGSpeedPitchCurrentPreset(double *speed, float *semitones, float *reverbAmount, BOOL *reverbEnabled) {
+    if (speed) *speed = SGPlayerSpeed();
+    if (semitones) *semitones = SGPlayerPitch();
+    if (reverbAmount) *reverbAmount = SGDSPReverbAmount();
+    if (reverbEnabled) *reverbEnabled = SGDSPEnabled(SGKeyDSPReverb);
+}
+
+void SGSpeedPitchSyncDSP(void) {
+    SGDSPApply(SGDSPNumber(SGKeyDSPReverbAmount), SGDSPSwitch(SGKeyDSPReverb));
 }
 
 #pragma mark - the player's more button
@@ -595,6 +585,33 @@ static BOOL isPlayerMenu(UIViewController *menu) {
     SGLog(@"speed and pitch: a context menu, %@ (tapped %d, presented by %@)", ours ? @"the player's" : @"not the player's", tapped,
           presenter ? NSStringFromClass(presenter.class) : @"nothing");
     return ours;
+}
+
+static void clearDimmingInContainer(UIView *container, int depth) {
+    if (!container || depth > 4) return;
+    for (UIView *subview in container.subviews) {
+        NSString *className = NSStringFromClass(subview.class);
+        BOOL looksLikeDimming = [className containsString:@"Dimming"] ||
+                                [className containsString:@"Backdrop"] ||
+                                (subview.userInteractionEnabled && subview.alpha > 0 && subview.backgroundColor &&
+                                 ![subview isKindOfClass:UITableView.class] &&
+                                 ![subview isKindOfClass:UITableViewCell.class] &&
+                                 ![subview isKindOfClass:SGSpeedPitchView.class]);
+        if (looksLikeDimming && ![className containsString:@"Navigation"] && ![className containsString:@"LayoutContainer"]) {
+            subview.alpha = 0;
+            subview.backgroundColor = UIColor.clearColor;
+        }
+        clearDimmingInContainer(subview, depth + 1);
+    }
+}
+
+static void clearSheetBackdrop(UIViewController *menu) {
+    if (!isPlayerMenu(menu)) return;
+    UIPresentationController *pc = menu.navigationController.presentationController ?: menu.presentationController;
+    UIView *container = pc.containerView;
+    if (!container) return;
+    container.backgroundColor = UIColor.clearColor;
+    clearDimmingInContainer(container, 0);
 }
 
 BOOL SGSpeedPitchMenuIsPlayer(UIViewController *menu) {
@@ -725,10 +742,12 @@ static void install(UIViewController *menu) {
 - (void)viewDidLayoutSubviews {
     %orig;
     install((UIViewController *)self);
+    clearSheetBackdrop((UIViewController *)self);
 }
 
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
+    clearSheetBackdrop((UIViewController *)self);
     SGSpeedPitchView *block = objc_getAssociatedObject(self, &kBlockKey);
     [block refresh];
     if (block) watchRows((UIViewController *)self);
