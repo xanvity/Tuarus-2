@@ -232,6 +232,25 @@ static void layoutHeader(UIViewController *page) {
                 [identifier localizedCaseInsensitiveContainsString:@"sidedrawer"]) face = candidate;
         });
     }
+    // The profile button is the first arranged view in Spotify's Home header stack.
+    // If Spotify removes both its identifier and accessibility label, keep that native
+    // control instead of treating it as an unknown header decoration and hiding it below.
+    if (!face) {
+        for (UIView *part in stack.arrangedSubviews) {
+            __block BOOL containsPills = NO;
+            SGForEachView(part, ^(UIView *candidate) {
+                if ([NSStringFromClass(candidate.class) containsString:@"PillScrollView"]) containsPills = YES;
+            });
+            if (containsPills) continue;
+            __block UIView *fallbackControl = nil;
+            SGForEachView(part, ^(UIView *candidate) {
+                if (!fallbackControl && [candidate isKindOfClass:UIControl.class]) fallbackControl = candidate;
+            });
+            face = fallbackControl ?: part;
+            SGLog(@"redesign home: profile button used first non-filter header view fallback (%@)", NSStringFromClass(face.class));
+            break;
+        }
+    }
     UIView *facePart = nil;
     // Everything else in the stack goes; a part that holds the avatar stays.
     for (UIView *part in stack.arrangedSubviews) {
