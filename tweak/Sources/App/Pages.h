@@ -9,3 +9,6 @@ UIViewController *SGTaurusThemesPage(void);
 UIViewController *SGPlayerSettingsPage(void);
 UIViewController *SGLyricsSettingsPage(void);  // its sources in either look, and the redesign's display
 UIViewController *SGNavbarPage(void);       // the tab editor of whichever look is stored
+UIViewController *SGModSettingsPage(void);
+UIColor *SGAquaColor(void);
+CAGradientLayer *SGAquaGradient(CGRect frame);

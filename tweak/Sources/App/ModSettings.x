@@ -422,10 +422,10 @@ static UIColor *SGAquaColor(void);
 
 #pragma mark - Taurus Settings Page
 
-static UIColor *SGAquaColor(void) {
+UIColor *SGAquaColor(void) {
     return [UIColor colorWithRed:0.20 green:0.76 blue:0.94 alpha:1];
 }
-static CAGradientLayer *SGAquaGradient(CGRect frame) {
+CAGradientLayer *SGAquaGradient(CGRect frame) {
     CAGradientLayer *gradient = [CAGradientLayer layer];
     gradient.frame = frame;
     gradient.colors = @[
