@@ -16,7 +16,7 @@ static char kKaraokeKey;
     if (view.superview == host) [host bringSubviewToFront:view];
     else [host addSubview:view];
     view.frame = host.bounds;
-    [view syncSiblings];
+    if (!view.hidden) [view syncSiblings];
 }
 %end
 

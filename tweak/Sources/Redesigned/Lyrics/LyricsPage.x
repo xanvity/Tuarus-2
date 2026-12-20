@@ -60,8 +60,10 @@ static UIView *clearAncestors(UIView *view, NSMutableArray *savedColors) {
     if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     glass.frame = page.bounds;
     glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    glass.userInteractionEnabled = NO;
     // Full bleed, so the shape is spelled out: a fresh pane does not promise square corners.
     SGShapeGlass(glass, 0, NO);
+    if (glass.superview == page) [page sendSubviewToBack:glass];
 }
 
 // NEW: Cleanup when the view is removed from the screen to fix ghosting
