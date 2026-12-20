@@ -1,6 +1,6 @@
-import SwiftUI
 import UIKit
 import Combine
+import SwiftUI
 
 private struct SGTaurusHero: UIViewRepresentable {
     let view: UIView
@@ -14,7 +14,7 @@ public final class SGTaurusSettingsSwiftUIFactory: NSObject {
     public static func makeController(sections: [SGModSection], owner: UIViewController, hero: UIView) -> UIViewController {
         let root = SGTaurusSettingsRoot(sections: sections, owner: owner, hero: hero)
         let host = UIHostingController(rootView: root)
-        host.view.backgroundColor = SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()
+        host.view.backgroundColor = SGCustomBackgroundIsEnabled() ? .clear : Color.black.description == "" ? .black : .black
         host.view.overrideUserInterfaceStyle = .dark
         return host
     }
@@ -31,14 +31,16 @@ private struct SGTaurusSettingsRoot: View {
     let owner: UIViewController
     let hero: UIView
     @State private var search = ""
+    @State private var selectedSectionID: Int? = nil
     @State private var revision = 0
     @State private var alertTitle = ""
     @State private var alertMessage = ""
     @State private var showingAlert = false
 
     private var accent: Color { Color(uiColor: SGGreen()) }
-    private var background: Color { Color(uiColor: SGCustomBackgroundIsEnabled() ? .clear : SGPageBackground()) }
-    private var card: Color { Color(uiColor: SGCardBackground()) }
+    private var canvas: Color { SGCustomBackgroundIsEnabled() ? .clear : Color(red: 0.012, green: 0.014, blue: 0.020) }
+    private var railFill: Color { Color(white: 0.055) }
+    private var hairline: Color { Color.white.opacity(0.09) }
 
     private var refreshNotifications: [Notification.Name] {
         var names = Set<Notification.Name>()
@@ -52,9 +54,28 @@ private struct SGTaurusSettingsRoot: View {
         return Array(names)
     }
 
+    private var totalRowCount: Int {
+        sections.reduce(0) { $0 + ($1.rows?.count ?? 0) }
+    }
+
+    private var activeOverrideCount: Int {
+        var count = 0
+        for section in sections {
+            for row in section.rows ?? [] {
+                if let key = row.key, !key.isEmpty, rowIsOn(row, key: key) {
+                    count += 1
+                }
+            }
+        }
+        return count
+    }
+
     private var visibleSections: [SGTaurusSectionDisplay] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         return sections.enumerated().compactMap { index, section in
+            if query.isEmpty, let selected = selectedSectionID, selected != index {
+                return nil
+            }
             let sectionTitle = section.title ?? ""
             let sectionMatches = !query.isEmpty && sectionTitle.localizedCaseInsensitiveContains(query)
             let rows: [(index: Int, row: SGModRow)] = (section.rows ?? []).enumerated().compactMap { rowIndex, row in
@@ -74,62 +95,84 @@ private struct SGTaurusSettingsRoot: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: 25) {
-                SGTaurusHero(view: hero)
-                    .frame(height: 190)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            LazyVStack(alignment: .leading, spacing: 22) {
+                consoleHeader
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.top, 10)
 
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Search Taurus settings", text: $search)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    if !search.isEmpty {
-                        Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                    }
+                signalStrip
+                    .padding(.horizontal, 16)
+
+                commandSearchBar
+                    .padding(.horizontal, 16)
+
+                if sections.count > 1 {
+                    sectionJumpRail
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .padding(.horizontal, 16)
 
                 ForEach(visibleSections) { item in
                     let section = item.section
                     let rows = item.rows
-                    VStack(alignment: .leading, spacing: 9) {
-                        if let title = section.title, !title.isEmpty {
-                            Text(title.uppercased())
-                                .font(.system(size: 11, weight: .semibold))
-                                .tracking(0.55)
-                                .foregroundStyle(.secondary)
-                                .padding(.leading, 7)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Rectangle()
+                                .fill(accent.opacity(0.85))
+                                .frame(width: 2, height: 11)
+                            if let title = section.title, !title.isEmpty {
+                                Text(title.uppercased())
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .tracking(0.8)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text("\(rows.count)")
+                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.tertiary)
                         }
+                        .padding(.horizontal, 16)
+
                         VStack(spacing: 0) {
                             ForEach(Array(rows.enumerated()), id: \.element.index) { pos, entry in
                                 let row = entry.row
                                 settingsRow(row)
                                 if pos != rows.count - 1 {
-                                    Rectangle().fill(.white.opacity(0.065)).frame(height: 1).padding(.leading, row.symbol == nil ? 15 : 58)
+                                    Rectangle()
+                                        .fill(hairline)
+                                        .frame(height: 0.66)
+                                        .padding(.leading, row.symbol == nil ? 16 : 56)
                                 }
                             }
                         }
-                        .background(card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(railFill)
+                        .overlay(
+                            Rectangle()
+                                .stroke(hairline, lineWidth: 0.66)
+                        )
+                        .padding(.horizontal, 16)
+
                         if let footer = section.footer, !footer.isEmpty {
-                            Text(footer).font(.system(size: 11)).foregroundStyle(.secondary).padding(.horizontal, 7)
+                            Text(footer)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 16)
                         }
                     }
-                    .padding(.horizontal, 16)
                 }
-                Text("Taurus")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.tertiary)
-                    .padding(.top, 2).padding(.bottom, 32)
+
+                HStack(spacing: 8) {
+                    Rectangle().fill(accent).frame(width: 6, height: 6)
+                    Text("TAURUS CONSOLE")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .tracking(1.1)
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 32)
             }
         }
         .accessibilityIdentifier("taurus.settings")
-        .background(background.ignoresSafeArea())
+        .background(canvas.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 76) }
         .preferredColorScheme(.dark)
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
@@ -146,6 +189,129 @@ private struct SGTaurusSettingsRoot: View {
         } message: { Text(alertMessage) }
     }
 
+    private var consoleHeader: some View {
+        ZStack(alignment: .bottomLeading) {
+            SGTaurusHero(view: hero)
+                .frame(height: 176)
+                .clipped()
+
+            LinearGradient(
+                colors: [
+                    Color.black.opacity(0.08),
+                    Color.black.opacity(0.55),
+                    Color.black.opacity(0.92)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("SYS // SETTINGS")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .tracking(1.2)
+                        .foregroundStyle(accent)
+                    Text("Taurus")
+                        .font(.system(size: 26, weight: .semibold, design: .default))
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                Text("2-CH DSP")
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.78))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.black.opacity(0.65))
+                    .overlay(Rectangle().stroke(hairline, lineWidth: 0.66))
+            }
+            .padding(14)
+        }
+        .overlay(Rectangle().stroke(hairline, lineWidth: 0.8))
+    }
+
+    private var signalStrip: some View {
+        HStack(spacing: 0) {
+            signalCell(label: "ACTIVE", value: "\(activeOverrideCount)")
+            Rectangle().fill(hairline).frame(width: 0.66)
+            signalCell(label: "MODULES", value: "\(totalRowCount)")
+            Rectangle().fill(hairline).frame(width: 0.66)
+            signalCell(label: "BACKDROP", value: SGCustomBackgroundIsEnabled() ? "GLASS" : "AMOLED")
+        }
+        .frame(height: 44)
+        .background(railFill)
+        .overlay(Rectangle().stroke(hairline, lineWidth: 0.66))
+    }
+
+    private func signalCell(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label)
+                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                .tracking(0.8)
+                .foregroundStyle(.tertiary)
+            Text(value)
+                .font(.system(size: 12.5, weight: .semibold, design: .monospaced).monospacedDigit())
+                .foregroundStyle(.white)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+    }
+
+    private var commandSearchBar: some View {
+        HStack(spacing: 10) {
+            Text(">")
+                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .foregroundStyle(accent)
+            TextField("Filter keys, titles, or modules", text: $search)
+                .font(.system(size: 13.5, design: .monospaced))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if !search.isEmpty {
+                Button { search = "" } label: {
+                    Text("CLR")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(railFill)
+        .overlay(Rectangle().stroke(search.isEmpty ? hairline : accent.opacity(0.65), lineWidth: 0.66))
+    }
+
+    private var sectionJumpRail: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                jumpChip(title: "ALL", isSelected: selectedSectionID == nil) {
+                    selectedSectionID = nil
+                }
+                ForEach(sections.indices, id: \.self) { idx in
+                    let raw = sections[idx].title ?? "SEC \(idx + 1)"
+                    let shortTitle = raw.split(separator: " ").first.map(String.init)?.uppercased() ?? "SEC"
+                    jumpChip(title: shortTitle, isSelected: selectedSectionID == idx) {
+                        selectedSectionID = selectedSectionID == idx ? nil : idx
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func jumpChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .tracking(0.6)
+                .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.75))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(isSelected ? accent : railFill)
+                .overlay(Rectangle().stroke(isSelected ? accent : hairline, lineWidth: 0.66))
+        }
+        .buttonStyle(.plain)
+    }
+
     @ViewBuilder private func settingsRow(_ row: SGModRow) -> some View {
         if row.number != nil {
             let waitKey = row.waitsOn ?? ""
@@ -158,8 +324,8 @@ private struct SGTaurusSettingsRoot: View {
                     Text(row.title ?? "").font(.system(size: 14, weight: .medium))
                     Spacer()
                     Text(row.format?(row.number?() ?? 0) ?? "")
-                        .font(.system(size: 12, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11.5, design: .monospaced).monospacedDigit())
+                        .foregroundStyle(accent)
                 }
                 if let subtitle = row.subtitle, !subtitle.isEmpty {
                     Text(subtitle).font(.system(size: 11.5)).foregroundStyle(.secondary)
@@ -174,24 +340,35 @@ private struct SGTaurusSettingsRoot: View {
                 ), in: minVal...maxVal, step: stepVal)
                 .tint(accent)
             }
-            .padding(.horizontal, 15).padding(.vertical, 11)
+            .padding(.horizontal, 14).padding(.vertical, 11)
             .opacity(waiting ? 0.38 : 1)
             .disabled(waiting)
         } else {
             let waitKey = row.waitsOn ?? ""
             let waiting = !waitKey.isEmpty && !SGFlag(waitKey, false)
+            let isOn: Bool = {
+                guard let key = row.key, !key.isEmpty else { return false }
+                return rowIsOn(row, key: key)
+            }()
             HStack(spacing: 12) {
                 if let image = row.image {
-                    Image(uiImage: image).resizable().scaledToFit().frame(width: 30, height: 30)
+                    Image(uiImage: image).resizable().scaledToFit().frame(width: 28, height: 28)
                 } else if let symbol = row.symbol, !symbol.isEmpty {
-                    Image(systemName: symbol).font(.system(size: 17, weight: .regular))
+                    Image(systemName: symbol).font(.system(size: 16, weight: .regular))
                         .foregroundStyle(Color(uiColor: row.color ?? SGGreen()))
                         .frame(width: 24, height: 24)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(row.title ?? "")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(row.color.map { Color(uiColor: $0) } ?? .white)
+                    HStack(spacing: 6) {
+                        Text(row.title ?? "")
+                            .font(.system(size: 14.5, weight: .medium))
+                            .foregroundStyle(row.color.map { Color(uiColor: $0) } ?? .white)
+                        if let key = row.key, !key.isEmpty, isOn {
+                            Rectangle()
+                                .fill(accent)
+                                .frame(width: 5, height: 5)
+                        }
+                    }
                     if let subtitle = row.subtitle, !subtitle.isEmpty {
                         Text(subtitle).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
@@ -208,19 +385,19 @@ private struct SGTaurusSettingsRoot: View {
                     .labelsHidden().toggleStyle(.switch).tint(accent).disabled(isLocked(row, key: key) || waiting)
                     if let info = row.info, !info.isEmpty {
                         Button { presentAlert(row.title ?? "About", info) } label: {
-                            Image(systemName: "info.circle").foregroundStyle(.secondary).font(.system(size: 17))
+                            Image(systemName: "info.circle").foregroundStyle(.secondary).font(.system(size: 16))
                         }.buttonStyle(.plain).padding(.leading, 2)
                     }
                 } else {
                     if let value = row.value?(), !value.isEmpty {
-                        Text(value).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(value).font(.system(size: 11.5, weight: .medium, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     if row.page != nil || row.action != nil {
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
                     }
                 }
             }
-            .padding(.horizontal, 15).padding(.vertical, 13)
+            .padding(.horizontal, 14).padding(.vertical, 12)
             .opacity(waiting ? 0.38 : 1)
             .contentShape(Rectangle())
             .onTapGesture {
