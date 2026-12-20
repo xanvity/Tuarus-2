@@ -2083,7 +2083,7 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
 }
 
 - (void)syncSiblingVisibility {
-    if (!_showing || !self.superview) {
+    if (!_showing || !self.superview || !_tops) {
         [self restoreSiblingAlphas];
         return;
     }
