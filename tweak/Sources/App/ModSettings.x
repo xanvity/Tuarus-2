@@ -42,8 +42,8 @@
 #import "Shared/AppTranslator/SGAppTranslator.h"
 #import "Shared/BackgroundStickers/BackgroundStickers.h"
 
-static const CGFloat kRowHeight = 56;
-static char kInsetKey, kRowKey, kSettingsRowGlassKey;
+static const CGFloat kRowHeight __unused = 56;
+static char kInsetKey __unused, kRowKey __unused, kSettingsRowGlassKey __unused;
 static __weak UIView *sg_drawerRoot;
 
 #define SGKeyHideDiscordBanner @"spotifyglass.hide.discordBanner"
@@ -657,6 +657,7 @@ static UIViewController *miscSettingsPage(void) {
     return [[SGModPage alloc] initWithTitle:@"Misc" intro:SGRestartNote sections:@[banners] footer:nil];
 }
 
+__attribute__((unused))
 static UIViewController *modSettingsPage(void) {
     SGCheckForUpdate();
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
