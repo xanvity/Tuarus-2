@@ -582,6 +582,7 @@ static void showProgress(UITableViewCell *cell, SGModRow *row, BOOL animated) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     _shown = [self rowsToShow];
     [self.tableView reloadData];
     for (NSNotificationName name in _refreshOn) {

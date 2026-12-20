@@ -200,7 +200,7 @@ UIView *SGSectionHeader(UITableView *table, NSString *title) {
     label.textColor = SGGrey();
     CGFloat leading = 16;
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, table.bounds.size.width, SGSectionHeaderHeight)];
-    if ([title isEqualToString:@"CHROMA"]) {
+    if ([title caseInsensitiveCompare:@"CHROMA"] == NSOrderedSame) {
         UIImage *icon = SGChromaSectionIcon();
         if (icon) {
             UIImageView *mark = [[UIImageView alloc] initWithImage:icon];
