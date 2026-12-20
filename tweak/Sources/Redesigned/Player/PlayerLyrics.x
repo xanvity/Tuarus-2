@@ -974,6 +974,9 @@ static SGRPlayerLyricsWatcher *sg_watcher;
 %ctor {
   if (!SGRedesignedUI()) return;
   %init;
+  [NSNotificationCenter.defaultCenter addObserverForName:@"SGShortcutToggleLyrics" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+    if (SGRPlayerLyricsAvailable()) SGRPlayerToggleLyrics();
+  }];
   sg_watcher = [SGRPlayerLyricsWatcher new];
   SGAddPlayerStateObserver(sg_watcher);
   [NSNotificationCenter.defaultCenter addObserverForName:SGLocalFileEditsDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {

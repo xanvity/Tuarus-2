@@ -6,7 +6,7 @@
 #import "Headers/SPTPlayer.h"
 #import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Lyrics/Lyrics.h"
-#import "Redesigned/Player/Player.h"
+
 #import "Shared/Player/SleepTimer.h"
 #import "Shared/Sing/SGSingController.h"
 
@@ -43,7 +43,8 @@ static void runShortcut(NSString *action) {
             }
         }
     } else if ([name isEqualToString:@"lyrics"]) {
-        if (SGRPlayerLyricsAvailable()) SGRPlayerToggleLyrics();
+        // Keep Shared independent of Redesigned; the player handles this request when enabled.
+        [NSNotificationCenter.defaultCenter postNotificationName:@"SGShortcutToggleLyrics" object:nil];
     } else {
         SGLog(@"shortcut: unknown action %@", action);
         return;
