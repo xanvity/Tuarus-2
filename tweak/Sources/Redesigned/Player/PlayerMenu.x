@@ -487,8 +487,8 @@ static void showPresentation(UIView *sheet, UIView *container) {
     sheet.alpha = 0;
     sheet.hidden = NO;
     sheet.layer.mask = saved == NSNull.null ? nil : saved;
-    objc_setAssociatedObject(sheet, &kMaskKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(sheet, &kSavedMaskKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(sheet, &kMaskKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     sheet.userInteractionEnabled = YES;
     sheet.accessibilityElementsHidden = NO;
     [UIView animateWithDuration:0.25 animations:^{ sheet.alpha = 1; }];
@@ -567,42 +567,293 @@ static void hold(SGRPlayerMenuTakeover *t, SGRPlayerMenuSpotifyRow *row) {
 
 FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_import));
 
-@interface SGRPlayerQueueController : UIViewController <UITableViewDataSource, UITableViewDelegate>
+@interface SGRPlayerQueueController : UIViewController <UITableViewDataSource, UITableViewDelegate, UITableViewDragDelegate, UITableViewDropDelegate>
 @property (nonatomic, strong) UITableView *table;
-@property (nonatomic, strong) NSArray<SPTPlayerTrack *> *tracks;
+@property (nonatomic, strong) NSMutableArray<SPTPlayerTrack *> *tracks;
 @property (nonatomic, strong) SPTPlayerTrack *currentTrack;
 @property (nonatomic, weak) id player;
+@property (nonatomic, strong) UIView *headerCard;
+@property (nonatomic, strong) UIView *modePillRow;
+@property (nonatomic, strong) UIView *playbackDock;
+@property (nonatomic, strong) UISlider *progressSlider;
+@property (nonatomic, strong) UISlider *volumeSlider;
+@property (nonatomic, strong) UILabel *elapsedLabel;
+@property (nonatomic, strong) UILabel *remainingLabel;
+@property (nonatomic, strong) UIButton *playPauseButton;
+@property (nonatomic, strong) UIButton *selectToggleButton;
+@property (nonatomic, assign) BOOL shuffleEnabled;
+@property (nonatomic, assign) NSInteger repeatMode;
+@property (nonatomic, assign) BOOL autoQueueEnabled;
+@property (nonatomic, assign) BOOL infinityEnabled;
+@property (nonatomic, assign) BOOL sleepTimerEnabled;
 @end
 
 @implementation SGRPlayerQueueController
+- (UIButton *)makeModePillWithTitle:(NSString *)title systemImage:(NSString *)symbolName tag:(NSInteger)tag active:(BOOL)active {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.tag = tag;
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    UIButtonConfiguration *config = [UIButtonConfiguration filledButtonConfiguration];
+    config.title = title;
+    config.image = [UIImage systemImageNamed:symbolName];
+    config.imagePlacement = NSDirectionalRectEdgeTop;
+    config.imagePadding = 4;
+    config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    config.baseForegroundColor = active ? UIColor.blackColor : UIColor.whiteColor;
+    config.baseBackgroundColor = active ? [UIColor colorWithRed:0.30 green:0.86 blue:0.56 alpha:1] : [UIColor colorWithWhite:1 alpha:0.08];
+    button.configuration = config;
+    [button addTarget:self action:@selector(modePillTapped:) forControlEvents:UIControlEventTouchUpInside];
+    return button;
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor colorWithWhite:0.035 alpha:1];
     self.title = @"Queue";
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(done)];
     self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.navigationController.navigationBar.tintColor = [UIColor colorWithRed:0.30 green:0.86 blue:0.56 alpha:1];
     self.navigationController.navigationBar.titleTextAttributes = @{NSForegroundColorAttributeName: UIColor.whiteColor};
     self.navigationController.navigationBar.largeTitleTextAttributes = @{NSForegroundColorAttributeName: UIColor.whiteColor};
+
+    UIView *grabber = [[UIView alloc] init];
+    grabber.translatesAutoresizingMaskIntoConstraints = NO;
+    grabber.backgroundColor = [UIColor colorWithWhite:1 alpha:0.28];
+    grabber.layer.cornerRadius = 2.5;
+    [self.view addSubview:grabber];
+
+    _headerCard = [[UIView alloc] init];
+    _headerCard.translatesAutoresizingMaskIntoConstraints = NO;
+    _headerCard.backgroundColor = [UIColor colorWithWhite:1 alpha:0.06];
+    _headerCard.layer.cornerRadius = 16;
+    [self.view addSubview:_headerCard];
+
+    UILabel *nowPlayingLabel = [[UILabel alloc] init];
+    nowPlayingLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    nowPlayingLabel.textColor = UIColor.whiteColor;
+    nowPlayingLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+    nowPlayingLabel.text = self.currentTrack.trackTitle.length ? self.currentTrack.trackTitle : @"Nothing Playing";
+    [_headerCard addSubview:nowPlayingLabel];
+
+    UIButton *favoriteButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    favoriteButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [favoriteButton setImage:[UIImage systemImageNamed:@"star"] forState:UIControlStateNormal];
+    favoriteButton.tintColor = UIColor.whiteColor;
+    [_headerCard addSubview:favoriteButton];
+
+    UIButton *moreButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    moreButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [moreButton setImage:[UIImage systemImageNamed:@"ellipsis.circle"] forState:UIControlStateNormal];
+    moreButton.tintColor = UIColor.whiteColor;
+    [_headerCard addSubview:moreButton];
+
+    UIStackView *pillStack = [[UIStackView alloc] initWithArrangedSubviews:@[
+        [self makeModePillWithTitle:@"Shuffle" systemImage:@"shuffle" tag:0 active:self.shuffleEnabled],
+        [self makeModePillWithTitle:@"Repeat" systemImage:@"repeat" tag:1 active:self.repeatMode != 0],
+        [self makeModePillWithTitle:@"Auto" systemImage:@"sparkles.on.square" tag:2 active:self.autoQueueEnabled],
+        [self makeModePillWithTitle:@"Infinity" systemImage:@"infinity" tag:3 active:self.infinityEnabled],
+        [self makeModePillWithTitle:@"Sleep" systemImage:@"moon.zzz" tag:4 active:self.sleepTimerEnabled]
+    ]];
+    pillStack.axis = UILayoutConstraintAxisHorizontal;
+    pillStack.distribution = UIStackViewDistributionFillEqually;
+    pillStack.spacing = 6;
+    pillStack.translatesAutoresizingMaskIntoConstraints = NO;
+    _modePillRow = pillStack;
+    [self.view addSubview:_modePillRow];
+
+    _selectToggleButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_selectToggleButton setTitle:@"Select" forState:UIControlStateNormal];
+    [_selectToggleButton addTarget:self action:@selector(toggleQueueEditing) forControlEvents:UIControlEventTouchUpInside];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:_selectToggleButton];
+
     _table = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
     _table.translatesAutoresizingMaskIntoConstraints = NO;
     _table.backgroundColor = UIColor.clearColor;
     _table.dataSource = self;
     _table.delegate = self;
+    _table.dragDelegate = self;
+    _table.dropDelegate = self;
+    _table.dragInteractionEnabled = YES;
     _table.separatorColor = [UIColor colorWithWhite:1 alpha:0.08];
     _table.rowHeight = 66;
     if (@available(iOS 15.0, *)) _table.sectionHeaderTopPadding = 8;
     [_table registerClass:UITableViewCell.class forCellReuseIdentifier:@"queueTrack"];
     [self.view addSubview:_table];
+
+    _playbackDock = [[UIView alloc] init];
+    _playbackDock.translatesAutoresizingMaskIntoConstraints = NO;
+    _playbackDock.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.96];
+    [self.view addSubview:_playbackDock];
+
+    _progressSlider = [[UISlider alloc] init];
+    _progressSlider.translatesAutoresizingMaskIntoConstraints = NO;
+    _progressSlider.tintColor = UIColor.whiteColor;
+    [_playbackDock addSubview:_progressSlider];
+
+    _elapsedLabel = [[UILabel alloc] init];
+    _elapsedLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _elapsedLabel.text = @"0:00";
+    _elapsedLabel.textColor = [UIColor colorWithWhite:1 alpha:0.65];
+    _elapsedLabel.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightMedium];
+    [_playbackDock addSubview:_elapsedLabel];
+
+    _remainingLabel = [[UILabel alloc] init];
+    _remainingLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _remainingLabel.text = @"-0:00";
+    _remainingLabel.textColor = [UIColor colorWithWhite:1 alpha:0.65];
+    _remainingLabel.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightMedium];
+    [_playbackDock addSubview:_remainingLabel];
+
+    UIButton *prevButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [prevButton setImage:[UIImage systemImageNamed:@"backward.fill"] forState:UIControlStateNormal];
+    prevButton.tintColor = UIColor.whiteColor;
+
+    _playPauseButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_playPauseButton setImage:[UIImage systemImageNamed:@"play.fill"] forState:UIControlStateNormal];
+    _playPauseButton.tintColor = UIColor.whiteColor;
+
+    UIButton *nextButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [nextButton setImage:[UIImage systemImageNamed:@"forward.fill"] forState:UIControlStateNormal];
+    nextButton.tintColor = UIColor.whiteColor;
+
+    UIButton *timerButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [timerButton setImage:[UIImage systemImageNamed:@"timer"] forState:UIControlStateNormal];
+    timerButton.tintColor = UIColor.whiteColor;
+
+    UIStackView *transportRow = [[UIStackView alloc] initWithArrangedSubviews:@[prevButton, _playPauseButton, nextButton, timerButton]];
+    transportRow.axis = UILayoutConstraintAxisHorizontal;
+    transportRow.distribution = UIStackViewDistributionEqualSpacing;
+    transportRow.translatesAutoresizingMaskIntoConstraints = NO;
+    [_playbackDock addSubview:transportRow];
+
+    _volumeSlider = [[UISlider alloc] init];
+    _volumeSlider.translatesAutoresizingMaskIntoConstraints = NO;
+    _volumeSlider.value = 0.7;
+    _volumeSlider.tintColor = UIColor.whiteColor;
+    [_playbackDock addSubview:_volumeSlider];
+
+    UIButton *lyricsBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    [lyricsBtn setImage:[UIImage systemImageNamed:@"quote.bubble"] forState:UIControlStateNormal];
+    lyricsBtn.tintColor = [UIColor colorWithWhite:1 alpha:0.75];
+
+    UIButton *routeBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    [routeBtn setImage:[UIImage systemImageNamed:@"airplayaudio"] forState:UIControlStateNormal];
+    routeBtn.tintColor = [UIColor colorWithWhite:1 alpha:0.75];
+
+    UIButton *queueBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    [queueBtn setImage:[UIImage systemImageNamed:@"list.bullet"] forState:UIControlStateNormal];
+    queueBtn.tintColor = [UIColor colorWithRed:0.30 green:0.86 blue:0.56 alpha:1];
+
+    UIStackView *footerRow = [[UIStackView alloc] initWithArrangedSubviews:@[lyricsBtn, routeBtn, queueBtn]];
+    footerRow.axis = UILayoutConstraintAxisHorizontal;
+    footerRow.distribution = UIStackViewDistributionEqualSpacing;
+    footerRow.translatesAutoresizingMaskIntoConstraints = NO;
+    [_playbackDock addSubview:footerRow];
+
     [NSLayoutConstraint activateConstraints:@[
-        [_table.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [grabber.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:6],
+        [grabber.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [grabber.widthAnchor constraintEqualToConstant:36],
+        [grabber.heightAnchor constraintEqualToConstant:5],
+
+        [_headerCard.topAnchor constraintEqualToAnchor:grabber.bottomAnchor constant:12],
+        [_headerCard.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
+        [_headerCard.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
+        [_headerCard.heightAnchor constraintEqualToConstant:64],
+
+        [nowPlayingLabel.leadingAnchor constraintEqualToAnchor:_headerCard.leadingAnchor constant:14],
+        [nowPlayingLabel.centerYAnchor constraintEqualToAnchor:_headerCard.centerYAnchor],
+        [favoriteButton.trailingAnchor constraintEqualToAnchor:moreButton.leadingAnchor constant:-12],
+        [favoriteButton.centerYAnchor constraintEqualToAnchor:_headerCard.centerYAnchor],
+        [moreButton.trailingAnchor constraintEqualToAnchor:_headerCard.trailingAnchor constant:-14],
+        [moreButton.centerYAnchor constraintEqualToAnchor:_headerCard.centerYAnchor],
+
+        [_modePillRow.topAnchor constraintEqualToAnchor:_headerCard.bottomAnchor constant:10],
+        [_modePillRow.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
+        [_modePillRow.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
+
+        [_table.topAnchor constraintEqualToAnchor:_modePillRow.bottomAnchor constant:10],
         [_table.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_table.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_table.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
+        [_table.bottomAnchor constraintEqualToAnchor:_playbackDock.topAnchor],
+
+        [_playbackDock.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_playbackDock.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_playbackDock.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+
+        [_progressSlider.topAnchor constraintEqualToAnchor:_playbackDock.topAnchor constant:10],
+        [_progressSlider.leadingAnchor constraintEqualToAnchor:_playbackDock.leadingAnchor constant:16],
+        [_progressSlider.trailingAnchor constraintEqualToAnchor:_playbackDock.trailingAnchor constant:-16],
+
+        [_elapsedLabel.topAnchor constraintEqualToAnchor:_progressSlider.bottomAnchor constant:4],
+        [_elapsedLabel.leadingAnchor constraintEqualToAnchor:_progressSlider.leadingAnchor],
+        [_remainingLabel.topAnchor constraintEqualToAnchor:_progressSlider.bottomAnchor constant:4],
+        [_remainingLabel.trailingAnchor constraintEqualToAnchor:_progressSlider.trailingAnchor],
+
+        [transportRow.topAnchor constraintEqualToAnchor:_elapsedLabel.bottomAnchor constant:8],
+        [transportRow.leadingAnchor constraintEqualToAnchor:_playbackDock.leadingAnchor constant:28],
+        [transportRow.trailingAnchor constraintEqualToAnchor:_playbackDock.trailingAnchor constant:-28],
+
+        [_volumeSlider.topAnchor constraintEqualToAnchor:transportRow.bottomAnchor constant:10],
+        [_volumeSlider.leadingAnchor constraintEqualToAnchor:_playbackDock.leadingAnchor constant:16],
+        [_volumeSlider.trailingAnchor constraintEqualToAnchor:_playbackDock.trailingAnchor constant:-16],
+
+        [footerRow.topAnchor constraintEqualToAnchor:_volumeSlider.bottomAnchor constant:10],
+        [footerRow.leadingAnchor constraintEqualToAnchor:_playbackDock.leadingAnchor constant:48],
+        [footerRow.trailingAnchor constraintEqualToAnchor:_playbackDock.trailingAnchor constant:-48],
+        [footerRow.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8]
     ]];
 }
-- (void)done { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)toggleQueueEditing {
+    BOOL editing = !self.table.isEditing;
+    [self.table setEditing:editing animated:YES];
+    [_selectToggleButton setTitle:(editing ? @"Done" : @"Select") forState:UIControlStateNormal];
+}
+- (void)modePillTapped:(UIButton *)sender {
+    switch (sender.tag) {
+        case 0: self.shuffleEnabled = !self.shuffleEnabled; break;
+        case 1: self.repeatMode = (self.repeatMode + 1) % 3; break;
+        case 2: self.autoQueueEnabled = !self.autoQueueEnabled; break;
+        case 3: self.infinityEnabled = !self.infinityEnabled; break;
+        case 4: self.sleepTimerEnabled = !self.sleepTimerEnabled; break;
+        default: break;
+    }
+}
+- (NSArray<id<UIDragItem>> *)tableView:(UITableView *)tableView itemsForBeginningDragSession:(id<UIDragSession>)session atIndexPath:(NSIndexPath *)indexPath {
+    #pragma unused(tableView, session)
+    if (indexPath.section != 1 || indexPath.row >= self.tracks.count) return @[];
+    NSItemProvider *provider = [[NSItemProvider alloc] initWithObject:self.tracks[indexPath.row].trackTitle ?: @""];
+    UIDragItem *item = [[UIDragItem alloc] initWithItemProvider:provider];
+    item.localObject = self.tracks[indexPath.row];
+    return @[item];
+}
+- (void)tableView:(UITableView *)tableView performDropWithCoordinator:(id<UITableViewDropCoordinator>)coordinator {
+    #pragma unused(tableView)
+    NSIndexPath *destination = coordinator.destinationIndexPath;
+    if (!destination || destination.section != 1) return;
+    for (id<UITableViewDropProposalItem> item in coordinator.items) {
+        NSIndexPath *source = item.sourceIndexPath;
+        if (!source || source.section != 1 || source.row >= self.tracks.count) continue;
+        SPTPlayerTrack *track = self.tracks[source.row];
+        [self.tracks removeObjectAtIndex:source.row];
+        NSUInteger targetRow = MIN((NSUInteger)destination.row, self.tracks.count);
+        [self.tracks insertObject:track atIndex:targetRow];
+        [self.table reloadData];
+    }
+}
+- (BOOL)tableView:(UITableView *)tableView canMoveRowAtIndexPath:(NSIndexPath *)indexPath {
+    #pragma unused(tableView)
+    return indexPath.section == 1;
+}
+- (void)tableView:(UITableView *)tableView moveRowAtIndexPath:(NSIndexPath *)sourceIndexPath toIndexPath:(NSIndexPath *)destinationIndexPath {
+    #pragma unused(tableView)
+    if (sourceIndexPath.section != 1 || destinationIndexPath.section != 1) return;
+    if (sourceIndexPath.row >= self.tracks.count) return;
+    SPTPlayerTrack *track = self.tracks[sourceIndexPath.row];
+    [self.tracks removeObjectAtIndex:sourceIndexPath.row];
+    NSUInteger targetRow = MIN((NSUInteger)destinationIndexPath.row, self.tracks.count);
+    [self.tracks insertObject:track atIndex:targetRow];
+}
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
     #pragma unused(tableView)
     return 2;
