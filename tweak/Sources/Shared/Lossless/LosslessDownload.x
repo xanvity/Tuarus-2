@@ -8,6 +8,7 @@
 // The single download row is installed in the context-menu footer by SGLosslessFooter.h.
 // Finished files are listed in the Downloads page (SLDownloadsPage.h): Mod Settings > Downloads, the Downloads
 // tab of the tab bar, or "Open Downloads" in the alert that ends a download.
+#import <objc/message.h>
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
