@@ -817,6 +817,80 @@ static UIViewController *modSettingsPage(void) {
         flashlightSync,
         coloredPageRow(@"AirPods gestures", @"airpods.pro", teal, ^UIViewController *{ return SGHeadGesturesSettingsPage(); }),
     ]];
+    if (@available(iOS 17.0, *)) {
+        SGModRow *liveActivity = coloredPageRow(@"Live Activity", @"platter.filled.top.iphone", gold, ^UIViewController *{ return SGLiveActivitySettingsPage(); });
+        liveActivity.value = ^NSString *{ return SGLiveActivitySummary(); };
+        [connectivityRows addObject:liveActivity];
+    }
+    [sections addObject:SGSection(@"Output & Integrations", connectivityRows)];
+
+    [sections addObject:SGSection(@"Device", @[
+        coloredPageRow(@"Lock screen", @"lock.iphone", blue, ^UIViewController *{ return SGLockScreenSettingsPage(); }),
+        coloredPageRow(@"Vibrations", @"iphone.radiowaves.left.and.right", green, ^UIViewController *{ return SGVibrationsSettingsPage(); }),
+        coloredPageRow(@"Privacy & clutter", @"hand.raised", blue, ^UIViewController *{ return SGAdsSettingsPage(); }),
+    ])];
+
+    [sections addObject:SGSection(@"Advanced", @[
+        coloredPageRow(@"Labs", @"testtube.2", green, ^UIViewController *{ return SGLabsPage(); }),
+        coloredPageRow(@"All flags", @"flag", brown, ^UIViewController *{ return SGAllFlagsPage(); }),
+        coloredPageRow(@"Misc", @"ellipsis.circle", teal, ^UIViewController *{ return miscSettingsPage(); }),
+    ])];
+
+    SGModRow *inspectElement = SGActionRow(
+        @"Inspect Element",
+        @"Select and inspect live Spotify and Taurus interface elements on your iPhone",
+        ^{
+            SGInspectElementPresent();
+        }
+    );
+    inspectElement.symbol = @"viewfinder";
+    inspectElement.color = SGGreen();
+
+    [sections addObject:SGSection(@"Developer Tools", @[inspectElement])];
+
+    NSMutableArray<SGModRow *> *bottomRows = [NSMutableArray array];
+    SGModRow *tutorial = SGActionRow(
+        @"Replay Taurus tutorial",
+        @"Take a quick tour of Taurus features",
+        ^{
+            [TaurusOnboarding showReplay];
+        }
+    );
+    tutorial.symbol = @"sparkles";
+    tutorial.color = SGGreen();
+    [bottomRows addObject:tutorial];
+
+    SGModRow *updates = coloredPageRow(@"Updates", @"arrow.down.circle", SGGreen(), ^UIViewController *{
+        return SGUpdatesPage();
+    });
+    updates.subtitle = @"Release notes and version history";
+    updates.value = ^NSString *{
+        if (SGUpdateVersion()) return @"Update available";
+        return SGUpdateNewestRelease() ? @"Up to date" : @"Checking";
+    };
+    updates.refreshOn = SGUpdateCheckedNotification;
+    [bottomRows addObject:updates];
+
+    SGModRow *discord = SGLinkRow(@"Join the Discord", @"Release pings, help and previews", SGDiscordURL);
+    discord.image = SGDiscordIcon();
+    discord.color = SGDiscordColor();
+    discord.visible = ^BOOL { return !SGFlag(SGKeyHideDiscordBanner, NO); };
+    [bottomRows addObject:discord];
+
+    SGModRow *mod = coloredPageRow(@"Mod", @"info.circle", blue, ^UIViewController *{ return SGAboutPage(); });
+    mod.value = ^NSString *{ return @(SG_VERSION); };
+    [bottomRows addObject:mod];
+
+    SGModRow *signing = SGSigningWarningRow();
+    if (signing) {
+        signing.visible = ^BOOL { return !SGFlag(SGKeyHideSigningWarning, NO); };
+        [bottomRows addObject:signing];
+    }
+    [sections addObject:SGSection(@"Taurus", bottomRows)];
+
+    return [[SGTaurusSettingsPage alloc] initWithSections:sections];
+}
+
 %ctor {
     %init;
 }
