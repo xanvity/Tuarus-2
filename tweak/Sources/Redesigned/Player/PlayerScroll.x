@@ -11,27 +11,14 @@
 
 static NSString *const kListIdentifier = @"scrolling_npv_collection_view_accessibility_identifier";
 
-static __weak UIScrollView *sg_loggedList;
+static NSString *const kListIdentifier = @"scrolling_npv_collection_view_accessibility_identifier";
 
-// Nothing scrolls under the header, which is in the list itself: the top edge's blur only blurs it. Set from the
-// list's own layout, since the first scroll waits for a finger.
+// Keep Spotify's native pull-to-dismiss gesture intact. The queue and player share
+// Spotify's native sheet interaction, so never clamp the NPV list's content offset.
 static void hideTopEdge(UIScrollView *list) {
     if (@available(iOS 26.0, *)) {
         if (!list.topEdgeEffect.hidden && [list.accessibilityIdentifier isEqualToString:kListIdentifier]) list.topEdgeEffect.hidden = YES;
     }
-}
-
-static void holdAtTop(UIScrollView *list) {
-    if (![list.accessibilityIdentifier isEqualToString:kListIdentifier]) return;
-    CGFloat top = -list.adjustedContentInset.top;
-    CGPoint offset = list.contentOffset;
-    if (offset.y <= top) return;
-    CGFloat past = offset.y - top;
-    list.contentOffset = CGPointMake(offset.x, top);
-
-    if (sg_loggedList == list) return;
-    sg_loggedList = list;
-    SGLog(@"redesign player: scroll held at the top, %.0fpt up taken back (%@)", past, list.isDragging ? @"drag" : @"no finger");
 }
 
 %hook UICollectionView
@@ -43,13 +30,6 @@ static void holdAtTop(UIScrollView *list) {
 - (void)layoutSubviews {
     %orig;
     hideTopEdge(self);
-}
-%end
-
-%hook _TtC21NowPlaying_ScrollImpl23NPVScrollViewController
-- (void)scrollViewDidScroll:(UIScrollView *)list {
-    holdAtTop(list);
-    %orig;
 }
 %end
 
