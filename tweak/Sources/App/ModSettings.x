@@ -40,6 +40,7 @@
 #import "Shared/CustomBackgrounds/CustomBackgrounds.h"
 #import "Shared/TaurusIntro/TaurusOnboarding.h"
 #import "Shared/AppTranslator/SGAppTranslator.h"
+#import "Shared/BackgroundStickers/BackgroundStickers.h"
 
 static const CGFloat kRowHeight = 56;
 static char kInsetKey, kRowKey, kSettingsRowGlassKey;
@@ -734,6 +735,10 @@ static UIViewController *modSettingsPage(void) {
     playlistMotion.value = ^NSString *{ return SGPlaylistMotionEnabled() ? @"On" : @"Off"; };
     playlistMotion.refreshOn = SGPlaylistMotionDidChangeNotification;
 
+    SGModRow *backgroundStickers = coloredPageRow(@"Background Stickers", @"sparkles.rectangle.stack", pink, ^UIViewController *{ return SGBackgroundStickersSettingsPage(); });
+    backgroundStickers.value = ^NSString *{ return SGBackgroundStickersSummary(); };
+    backgroundStickers.refreshOn = SGBackgroundStickersDidChangeNotification;
+
     SGModRow *airPlay = coloredPageRow(@"TV / AirPlay", @"airplayvideo", teal, ^UIViewController *{ return SGAirPlaySettingsPage(); });
     airPlay.value = ^NSString *{ return SGAirPlayOutputActive() ? @"Connected" : @"Settings"; };
     airPlay.refreshOn = SGAirPlayRouteDidChangeNotification;
@@ -775,6 +780,7 @@ static UIViewController *modSettingsPage(void) {
         gameMode,
         titleColor,
         playlistMotion,
+        backgroundStickers,
         playerEffects,
         airPlay,
         carPlay,
