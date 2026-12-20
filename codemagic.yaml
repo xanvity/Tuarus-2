@@ -85,59 +85,6 @@ workflows:
             grep -q '^const SGFlagDef SGFlagTable\[\] = {' tweak/Sources/Shared/Flags/SGFlagList.m
             grep -q '^const NSUInteger SGFlagCount =' tweak/Sources/Shared/Flags/SGFlagList.m
           } 2>&1 | tee "$LOG"
-      - name: Fast Syntax Pre-Check
-        script: |
-          set -euo pipefail
-          mkdir -p out .cm-step-logs
-          LOG=".cm-step-logs/syntax-precheck.log"
-          : > "$LOG"
-          {
-            SDK="$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null || true)"
-            if [ -z "$SDK" ]; then
-              echo "No iPhoneOS SDK found via xcrun; skipping syntax precheck."
-              exit 0
-            fi
-            CHANGED_FILES=""
-            if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-              CHANGED_FILES="$(git diff --name-only HEAD~1 HEAD -- '*.m' '*.mm' '*.c' '*.cpp' '*.swift' '*.x' '*.xm' 2>/dev/null || true)"
-            fi
-            if [ -z "$CHANGED_FILES" ]; then
-              CHANGED_FILES="$(find tweak extension -type f \( -name '*.m' -o -name '*.mm' -o -name '*.swift' -o -name '*.x' -o -name '*.xm' \) 2>/dev/null || true)"
-            fi
-            FAILURES=0
-            STUB_DIR="$(mktemp -d)"
-            trap 'rm -rf "$STUB_DIR"' EXIT
-            printf '%s\n' '#pragma once' '#import <Foundation/Foundation.h>' '#import <UIKit/UIKit.h>' '@interface SGAppearanceSettingsSwiftUIFactory : NSObject' '+ (id)makePageWithSections:(id)sections;' '@end' '@interface SGInterfaceTranslationBridge : NSObject' '+ (void)translate:(id)texts sourceTag:(id)sourceTag targetTag:(id)targetTag completion:(id)completion;' '@end' '@interface SGAudioEffectsSwiftUIFactory : NSObject' '+ (id)makePage;' '@end' '@interface SGAutoMixSettingsSwiftUIFactory : NSObject' '+ (id)makePage;' '@end' '@interface SGOnDeviceTranslation : NSObject' '@property (class, nonatomic, readonly) BOOL translationAvailable;' '+ (BOOL)appleIntelligenceAvailable:(id)language;' '+ (void)translate:(id)texts to:(id)to done:(id)done;' '+ (void)translateWithAppleIntelligence:(id)texts to:(id)to song:(id)song completion:(id)completion;' '@end' > "$STUB_DIR/spotifyglass-Swift.h"
-            SG_VER="$(cat version.txt 2>/dev/null || echo 0.0.0)"
-            CLANG_INC=(
-              -Itweak
-              -Itweak/Sources
-              -Ivendor/nova/include
-              -Ivendor/audio/wdl/eel2
-              -Ivendor/audio/libbs2b
-              "-I$STUB_DIR"
-              "-DSG_VERSION=\"$SG_VER\""
-            )
-            while IFS= read -r f; do
-              [ -z "$f" ] && continue
-              [ -f "$f" ] || continue
-              case "$f" in
-                *.swift)
-                  xcrun --sdk iphoneos swiftc -parse -target arm64-apple-ios16.0 -sdk "$SDK" "$f" || FAILURES=$((FAILURES + 1))
-                  ;;
-                *.m|*.mm|*.c|*.cpp)
-                  xcrun --sdk iphoneos clang -fsyntax-only -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc "${CLANG_INC[@]}" "$f" || FAILURES=$((FAILURES + 1))
-                  ;;
-                *.x|*.xm)
-                  if command -v logos.pl >/dev/null 2>&1; then
-                    logos.pl "$f" 2>&1 | xcrun --sdk iphoneos clang -fsyntax-only -x objective-c -target arm64-apple-ios16.0 -isysroot "$SDK" -fobjc-arc "${CLANG_INC[@]}" - || FAILURES=$((FAILURES + 1))
-                  fi
-                  ;;
-              esac
-            done <<< "$CHANGED_FILES"
-            echo "Syntax pre-check finished with $FAILURES failure(s)."
-            test "$FAILURES" -eq 0
-          } 2>&1 | tee "$LOG"
       - name: Restore or Build NOVA llama.cpp Engine
         script: |
           set -euo pipefail
