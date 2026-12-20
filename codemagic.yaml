@@ -93,18 +93,15 @@ workflows:
           : > "$LOG"
           {
             LLAMA_URL="https://github.com/ggml-org/llama.cpp.git"
-            REMOTE_HEAD="$(git ls-remote "$LLAMA_URL" HEAD | awk 'NR == 1 { print $1 }')"
-            test -n "$REMOTE_HEAD"
-
             CACHE_MARKER="vendor/nova/.llama-commit"
             if [ -s vendor/nova/libnova.a ] \
               && [ -d vendor/nova/include ] \
-              && [ -n "$(find vendor/nova/include -type f -print -quit)" ] \
-              && [ -f "$CACHE_MARKER" ] \
-              && [ "$(cat "$CACHE_MARKER")" = "$REMOTE_HEAD" ]; then
-              echo "NOVA engine cache hit for llama.cpp $REMOTE_HEAD; skipping native rebuild."
+              && [ -n "$(find vendor/nova/include -type f -print -quit)" ]; then
+              echo "NOVA engine cache hit; reusing cached libnova.a and headers."
             else
-              echo "NOVA engine cache miss or upstream changed; rebuilding."
+              REMOTE_HEAD="$(git ls-remote "$LLAMA_URL" HEAD | awk 'NR == 1 { print $1 }')"
+              test -n "$REMOTE_HEAD"
+              echo "NOVA engine cache miss; building llama.cpp $REMOTE_HEAD."
               rm -rf vendor/llama.cpp vendor/nova
               mkdir -p vendor
               git clone --depth 1 --recursive "$LLAMA_URL" vendor/llama.cpp
