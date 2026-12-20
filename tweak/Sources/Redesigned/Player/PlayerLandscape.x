@@ -113,6 +113,15 @@ static UIWindowScene *SGActiveWindowScene(void) {
 static void SGApplyLandscapeSceneOrientation(BOOL landscape) {
     UIWindowScene *scene = SGActiveWindowScene();
     if (!scene) return;
+    // The unfolded Duo inner display is regular-width even in portrait. Use its available
+    // width for the two-column lyrics layout instead of forcing a device rotation.
+    if (scene.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassRegular) {
+        for (UIWindow *window in scene.windows) {
+            [window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
+            [window.rootViewController.view setNeedsLayout];
+        }
+        return;
+    }
     if (@available(iOS 16.0, *)) {
         UIInterfaceOrientationMask mask = landscape ? UIInterfaceOrientationMaskLandscape : UIInterfaceOrientationMaskPortrait;
         UIWindowSceneGeometryPreferencesIOS *prefs = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:mask];

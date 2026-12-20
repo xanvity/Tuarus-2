@@ -118,6 +118,28 @@ struct SGSleepTimerIntent: AppIntent {
 }
 
 @available(iOS 17.0, *)
+struct SGReshuffleQueueIntent: AppIntent {
+    static let title: LocalizedStringResource = "Reshuffle Queue"
+    static let description = IntentDescription("Shuffles upcoming Spotify context tracks without changing the current song.")
+    init() {}
+    func perform() async throws -> some IntentResult {
+        NotificationCenter.default.post(name: SGShortcutActionNotification, object: "reshuffle")
+        return .result()
+    }
+}
+
+@available(iOS 17.0, *)
+struct SGShowLyricsIntent: AppIntent {
+    static let title: LocalizedStringResource = "Show Lyrics"
+    static let description = IntentDescription("Opens lyrics for the song currently playing.")
+    init() {}
+    func perform() async throws -> some IntentResult {
+        NotificationCenter.default.post(name: SGShortcutActionNotification, object: "lyrics")
+        return .result()
+    }
+}
+
+@available(iOS 17.0, *)
 struct SGAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: SGLikeIntent(), phrases: [
@@ -142,5 +164,13 @@ struct SGAppShortcuts: AppShortcutsProvider {
             "Set a sleep timer in \(.applicationName)",
             "Sleep timer \(\.$length) in \(.applicationName)",
         ], shortTitle: "Sleep Timer", systemImageName: "moon.zzz")
+        AppShortcut(intent: SGReshuffleQueueIntent(), phrases: [
+            "Reshuffle the queue in \\(.applicationName)",
+            "Shuffle upcoming songs in \\(.applicationName)",
+        ], shortTitle: "Reshuffle Queue", systemImageName: "shuffle")
+        AppShortcut(intent: SGShowLyricsIntent(), phrases: [
+            "Show lyrics in \\(.applicationName)",
+            "Open lyrics in \\(.applicationName)",
+        ], shortTitle: "Show Lyrics", systemImageName: "quote.bubble")
     }
 }

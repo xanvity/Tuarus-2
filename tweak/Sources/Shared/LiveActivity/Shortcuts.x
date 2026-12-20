@@ -6,6 +6,7 @@
 #import "Headers/SPTPlayer.h"
 #import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Lyrics/Lyrics.h"
+#import "Redesigned/Player/Player.h"
 #import "Shared/Player/SleepTimer.h"
 #import "Shared/Sing/SGSingController.h"
 
@@ -29,6 +30,20 @@ static void runShortcut(NSString *action) {
     } else if ([name isEqualToString:@"sleep"]) {
         NSInteger minutes = parts.count > 1 ? parts[1].integerValue : 0;
         SGSetSleepTimer(SGSleepTimerAtTime, minutes > 0 ? minutes * 60 : 30 * 60);
+    } else if ([name isEqualToString:@"reshuffle"]) {
+        if ([player respondsToSelector:@selector(setShufflingContext:)]) {
+            BOOL wasShuffling = state ? state.options.shufflingContext : NO;
+            if (wasShuffling) {
+                [player setShufflingContext:NO];
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    [player setShufflingContext:YES];
+                });
+            } else {
+                [player setShufflingContext:YES];
+            }
+        }
+    } else if ([name isEqualToString:@"lyrics"]) {
+        if (SGRPlayerLyricsAvailable()) SGRPlayerToggleLyrics();
     } else {
         SGLog(@"shortcut: unknown action %@", action);
         return;
