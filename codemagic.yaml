@@ -228,13 +228,16 @@ workflows:
                 echo ""
               fi
               if [ -f "out/build-diagnostics.txt" ]; then
+                echo "--- All Errors By File ---"
+                grep -n -E ':(error|fatal error):' "out/pipeline-build.log" 2>/dev/null | sort -u || true
+                echo ""
                 echo "--- out/build-diagnostics.txt ---"
                 cat "out/build-diagnostics.txt"
                 echo ""
               fi
               if [ -f "out/pipeline-build.log" ]; then
-                echo "--- out/pipeline-build.log Tail (last 120 lines) ---"
-                tail -n 120 "out/pipeline-build.log"
+                echo "--- out/pipeline-build.log Tail (last 400 lines) ---"
+                tail -n 400 "out/pipeline-build.log"
                 echo ""
               fi
             } > "$SUMMARY"

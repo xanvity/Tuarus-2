@@ -117,10 +117,10 @@ DIAGNOSTICS="$ROOT/out/build-diagnostics.txt"
 set +e
 if [ "${TAURUS_INCREMENTAL_BUILD:-0}" = "1" ]; then
   echo "    using cached Theos objects for an incremental build"
-  env -u MAKELEVEL gmake -C "$ROOT/tweak" package 2>&1 | tee "$BUILD_LOG"
+  env -u MAKELEVEL gmake -k -C "$ROOT/tweak" package 2>&1 | tee "$BUILD_LOG"
   BUILD_STATUS=${PIPESTATUS[0]}
 else
-  env -u MAKELEVEL gmake -C "$ROOT/tweak" clean package V=1 messages=yes 2>&1 | tee "$BUILD_LOG"
+  env -u MAKELEVEL gmake -k -C "$ROOT/tweak" clean package V=1 messages=yes 2>&1 | tee "$BUILD_LOG"
   BUILD_STATUS=${PIPESTATUS[0]}
 fi
 set -e
@@ -128,11 +128,16 @@ set -e
   echo
   echo "Theos build exit status: $BUILD_STATUS"
   echo
+  echo "=== ALL ERRORS BY FILE ==="
+  grep -n -E ':(error|fatal error):' "$BUILD_LOG" | sort -u || true
+  echo
   echo "Swift/compiler errors:"
   grep -n -B 8 -A 12 -E '(^|: )(error:|fatal error:)|SwiftCompile|swift-frontend' "$BUILD_LOG" || true
 } >> "$DIAGNOSTICS"
 if [ "$BUILD_STATUS" -ne 0 ]; then
-  echo "Theos build failed. Full compiler output follows:"
+  echo "Theos build failed. All errors by file:"
+  grep -n -E ':(error|fatal error):' "$BUILD_LOG" | sort -u || true
+  echo "Full compiler output follows:"
   cat "$BUILD_LOG"
   echo "Compiler diagnostics saved to $DIAGNOSTICS"
   exit "$BUILD_STATUS"
