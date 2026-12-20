@@ -205,150 +205,164 @@ static void layoutHeader(UIViewController *page) {
     if (!findHeader(view)) return;
     if ([objc_getAssociatedObject(page, &kLayoutKey) boolValue]) return;
     objc_setAssociatedObject(page, &kLayoutKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    UIView *header = sg_header;
-    UIStackView *stack = sg_stack;
-    __weak UIViewController *weakPage = page;
-    if (!objc_getAssociatedObject(stack, &kStackWatchedKey)) {
-        objc_setAssociatedObject(stack, &kStackWatchedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        SGRObserveLayout(stack, ^(UIView *laidOut) {
-            UIViewController *owner = weakPage;
-            if (owner && [laidOut isDescendantOfView:owner.viewIfLoaded]) layoutHeader(owner);
-        });
-    }
-    vanish(sg_scrim);
-
-    // The avatar by its side drawer button's id: Spotify renamed the button's class from
-    // AdaptiveFaceContainer in 9.1.90, and the id (a11y "Your profile and settings") is Spotify's own.
-    __block UIView *face = SGRFindByIdentifier(stack, @"Components.UI.SideDrawerButton", nil);
-    // Spotify has changed this control's class and, on some builds, its identifier. Fall back to
-    // the stable accessibility label instead of silently losing the profile entry on Home.
-    if (!face) {
-        SGForEachView(stack, ^(UIView *candidate) {
-            if (face || ![candidate isKindOfClass:UIControl.class]) return;
-            NSString *label = candidate.accessibilityLabel ?: @"";
-            NSString *identifier = candidate.accessibilityIdentifier ?: @"";
-            if ([label localizedCaseInsensitiveContainsString:@"profile"] ||
-                [identifier localizedCaseInsensitiveContainsString:@"profile"] ||
-                [identifier localizedCaseInsensitiveContainsString:@"sidedrawer"]) face = candidate;
-        });
-    }
-    // The profile button is the first arranged view in Spotify's Home header stack.
-    // If Spotify removes both its identifier and accessibility label, keep that native
-    // control instead of treating it as an unknown header decoration and hiding it below.
-    if (!face) {
-        for (UIView *part in stack.arrangedSubviews) {
-            __block BOOL containsPills = NO;
-            SGForEachView(part, ^(UIView *candidate) {
-                if ([NSStringFromClass(candidate.class) containsString:@"PillScrollView"]) containsPills = YES;
+    @try {
+        UIView *header = sg_header;
+        UIStackView *stack = sg_stack;
+        __weak UIViewController *weakPage = page;
+        if (!objc_getAssociatedObject(stack, &kStackWatchedKey)) {
+            objc_setAssociatedObject(stack, &kStackWatchedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            SGRObserveLayout(stack, ^(UIView *laidOut) {
+                UIViewController *owner = weakPage;
+                if (owner && [laidOut isDescendantOfView:owner.viewIfLoaded]) layoutHeader(owner);
             });
-            if (containsPills) continue;
-            __block UIView *fallbackControl = nil;
-            SGForEachView(part, ^(UIView *candidate) {
-                if (!fallbackControl && [candidate isKindOfClass:UIControl.class]) fallbackControl = candidate;
-            });
-            face = fallbackControl ?: part;
-            SGLog(@"redesign home: profile button used first non-filter header view fallback (%@)", NSStringFromClass(face.class));
-            break;
         }
-    }
-    UIView *facePart = nil;
-    // Everything else in the stack goes; a part that holds the avatar stays.
-    for (UIView *part in stack.arrangedSubviews) {
-        if (face && [face isDescendantOfView:part]) facePart = part;
-        if (face && [face isDescendantOfView:part]) continue;
-        {
-            __block BOOL holdsPills = NO;
-            SGForEachView(part, ^(UIView *view) {
-                if ([NSStringFromClass(view.class) containsString:@"PillScrollView"]) holdsPills = YES;
+        vanish(sg_scrim);
+
+        // The avatar by its side drawer button's id: Spotify renamed the button's class from
+        // AdaptiveFaceContainer in 9.1.90, and the id (a11y "Your profile and settings") is Spotify's own.
+        __block UIView *face = SGRFindByIdentifier(stack, @"Components.UI.SideDrawerButton", nil);
+        if (!face && header) face = SGRFindByIdentifier(header, @"Components.UI.SideDrawerButton", nil);
+        // Spotify has changed this control's class and, on some builds, its identifier. Fall back to
+        // the stable accessibility label instead of silently losing the profile entry on Home.
+        if (!face) {
+            UIView *searchRoot = header ?: stack;
+            SGForEachView(searchRoot, ^(UIView *candidate) {
+                if (face || ![candidate isKindOfClass:UIControl.class]) return;
+                NSString *label = candidate.accessibilityLabel ?: @"";
+                NSString *identifier = candidate.accessibilityIdentifier ?: @"";
+                if ([label localizedCaseInsensitiveContainsString:@"profile"] ||
+                    [identifier localizedCaseInsensitiveContainsString:@"profile"] ||
+                    [identifier localizedCaseInsensitiveContainsString:@"sidedrawer"]) face = candidate;
             });
-            if (holdsPills) {
-                if (showHomeFilters()) {
-                    part.hidden = NO;
-                    part.alpha = 1;
-                    part.userInteractionEnabled = YES;
-                    part.accessibilityElementsHidden = NO;
-                } else {
-                    vanish(part);
-                }
-                continue;
+        }
+        // The profile button is the first arranged view in Spotify's Home header stack.
+        // If Spotify removes both its identifier and accessibility label, keep that native
+        // control instead of treating it as an unknown header decoration and hiding it below.
+        if (!face) {
+            for (UIView *part in stack.arrangedSubviews) {
+                __block BOOL containsPills = NO;
+                SGForEachView(part, ^(UIView *candidate) {
+                    if ([NSStringFromClass(candidate.class) containsString:@"PillScrollView"]) containsPills = YES;
+                });
+                if (containsPills) continue;
+                __block UIView *fallbackControl = nil;
+                SGForEachView(part, ^(UIView *candidate) {
+                    if (!fallbackControl && [candidate isKindOfClass:UIControl.class]) fallbackControl = candidate;
+                });
+                face = fallbackControl ?: part;
+                SGLog(@"redesign home: profile button used first non-filter header view fallback (%@)", NSStringFromClass(face.class));
+                break;
             }
         }
-        vanish(part);
-    }
-    SGRNavbarSetProfilePhotoVisible(face);
-    if (face) {
-        BOOL profileVisible = SGFlag(SGRKeyNavbarProfilePhoto, YES);
-        face.hidden = !profileVisible;
-        face.alpha = profileVisible ? 1 : 0;
-        face.userInteractionEnabled = profileVisible;
-        face.accessibilityElementsHidden = !profileVisible;
-    }
-    NSNumber *savedSpacing = objc_getAssociatedObject(stack, &kHomeStackSpacingKey);
-    if (!savedSpacing) {
-        savedSpacing = @(stack.spacing);
-        objc_setAssociatedObject(stack, &kHomeStackSpacingKey, savedSpacing, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    // Keep the filter pills tucked closer to the visible avatar instead of leaving a wide empty slot.
-    CGFloat desiredSpacing = face && SGFlag(SGRKeyNavbarProfilePhoto, YES) ? 6.0 : savedSpacing.doubleValue;
-    if (fabs(stack.spacing - desiredSpacing) > 0.5) stack.spacing = desiredSpacing;
-    if (stack.semanticContentAttribute != UISemanticContentAttributeForceLeftToRight) {
-        stack.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
-        [stack setNeedsLayout];
-    }
-    [stack layoutIfNeeded];
+        UIView *facePart = nil;
+        // Everything else in the stack goes; a part that holds the avatar stays.
+        for (UIView *part in stack.arrangedSubviews) {
+            if (face && [face isDescendantOfView:part]) facePart = part;
+            if (face && [face isDescendantOfView:part]) continue;
+            {
+                __block BOOL holdsPills = NO;
+                SGForEachView(part, ^(UIView *view) {
+                    if ([NSStringFromClass(view.class) containsString:@"PillScrollView"]) holdsPills = YES;
+                });
+                if (holdsPills) {
+                    if (showHomeFilters()) {
+                        part.hidden = NO;
+                        part.alpha = 1;
+                        part.userInteractionEnabled = YES;
+                        part.accessibilityElementsHidden = NO;
+                    } else {
+                        vanish(part);
+                    }
+                    continue;
+                }
+            }
+            vanish(part);
+        }
+        if (face) {
+            // Un-hide any ancestor wrappers between `face` and `stack` that may have been vanished on an earlier pass.
+            for (UIView *ancestor = face.superview; ancestor && ancestor != stack; ancestor = ancestor.superview) {
+                ancestor.hidden = NO;
+                ancestor.alpha = 1;
+                ancestor.userInteractionEnabled = YES;
+                ancestor.accessibilityElementsHidden = NO;
+            }
+        }
+        SGRNavbarSetProfilePhotoVisible(face);
+        if (face) {
+            BOOL profileVisible = SGFlag(SGRKeyNavbarProfilePhoto, YES);
+            face.hidden = !profileVisible;
+            face.alpha = profileVisible ? 1 : 0;
+            face.userInteractionEnabled = profileVisible;
+            face.accessibilityElementsHidden = !profileVisible;
+        }
+        NSNumber *savedSpacing = objc_getAssociatedObject(stack, &kHomeStackSpacingKey);
+        if (!savedSpacing) {
+            savedSpacing = @(stack.spacing);
+            objc_setAssociatedObject(stack, &kHomeStackSpacingKey, savedSpacing, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        // Keep the filter pills tucked closer to the visible avatar instead of leaving a wide empty slot.
+        CGFloat desiredSpacing = face && SGFlag(SGRKeyNavbarProfilePhoto, YES) ? 6.0 : savedSpacing.doubleValue;
+        if (fabs(stack.spacing - desiredSpacing) > 0.5) stack.spacing = desiredSpacing;
+        if (stack.semanticContentAttribute != UISemanticContentAttributeForceLeftToRight) {
+            stack.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
+            [stack setNeedsLayout];
+        }
+        [stack layoutIfNeeded];
 
-    // Apple Music's Listen Now header places its profile control at the trailing edge and its large
-    // editorial title at the leading edge. Spotify still owns the button and its side-drawer action.
-    if (appleMusicHome() && facePart) {
-        CGFloat dx = header.bounds.size.width - SGRSideMargin - CGRectGetMaxX(facePart.frame);
-        facePart.transform = CGAffineTransformMakeTranslation(dx, 0);
-    } else if (facePart) {
-        facePart.transform = CGAffineTransformIdentity;
-    }
+        // Apple Music's Listen Now header places its profile control at the trailing edge and its large
+        // editorial title at the leading edge. Spotify still owns the button and its side-drawer action.
+        if (appleMusicHome() && facePart) {
+            CGFloat dx = header.bounds.size.width - SGRSideMargin - CGRectGetMaxX(facePart.frame);
+            facePart.transform = CGAffineTransformMakeTranslation(dx, 0);
+        } else if (facePart) {
+            facePart.transform = CGAffineTransformIdentity;
+        }
 
-    UILabel *title = titleIn(header);
-    NSString *text = appleMusicHome() ? @"Listen Now" : tabName(header.window);
-    if (![title.text isEqualToString:text]) {
-        title.text = text;
-        title.accessibilityLabel = text;
-    }
-    UIFont *font = SGRFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
-    if (![title.font isEqual:font]) title.font = font;
+        UILabel *title = titleIn(header);
+        NSString *text = appleMusicHome() ? @"Listen Now" : tabName(header.window);
+        if (![title.text isEqualToString:text]) {
+            title.text = text;
+            title.accessibilityLabel = text;
+        }
+        UIFont *font = SGRFont(UIFontTextStyleLargeTitle, UIFontWeightBold, UIContentSizeCategoryLarge);
+        if (![title.font isEqual:font]) title.font = font;
 
-    // The avatar keeps the leading edge, as in the Library header; the title starts after it.
-    CGFloat leading = face ? CGRectGetMaxX(SGFrameIn(face, header)) + SGRGrid : SGRSideMargin;
-    CGFloat height = ceil(font.lineHeight);
-    if (appleMusicHome()) leading = SGRSideMargin;
-    CGFloat trailing = SGRSideMargin;
-    if (appleMusicHome() && facePart) trailing = MAX(trailing, header.bounds.size.width - CGRectGetMinX(SGFrameIn(facePart, header)) + SGRGrid);
-    CGRect frame = CGRectMake(leading, round(CGRectGetMidY(stack.frame) - height / 2), MAX(0, header.bounds.size.width - leading - trailing), height);
-    if (!CGRectEqualToRect(title.frame, frame)) title.frame = frame;
+        // The avatar keeps the leading edge, as in the Library header; the title starts after it.
+        CGFloat leading = face ? CGRectGetMaxX(SGFrameIn(face, header)) + SGRGrid : SGRSideMargin;
+        CGFloat height = ceil(font.lineHeight);
+        if (appleMusicHome()) leading = SGRSideMargin;
+        CGFloat trailing = SGRSideMargin;
+        if (appleMusicHome() && facePart) trailing = MAX(trailing, header.bounds.size.width - CGRectGetMinX(SGFrameIn(facePart, header)) + SGRGrid);
+        CGRect frame = CGRectMake(leading, round(CGRectGetMidY(stack.frame) - height / 2), MAX(0, header.bounds.size.width - leading - trailing), height);
+        if (!CGRectEqualToRect(title.frame, frame)) title.frame = frame;
 
-    sg_title = title;
-    title.alpha = showHomeFilters() ? 0 : 1 - sg_scrollProgress;
-    sg_face = face;
-    UIView *wrapper = header.superview;
-    if (wrapper && SGRHomeGlassStyle()) {
-        UIVisualEffectView *bar = barIn(wrapper);
-        CGFloat bottom = CGRectGetMaxY([header convertRect:header.bounds toView:view]) + 28;
-        CGRect barFrame = [view convertRect:CGRectMake(0, 0, view.bounds.size.width, bottom) toView:wrapper];
-        if (bar.superview != wrapper) [wrapper insertSubview:bar belowSubview:header];
-        if (!CGRectEqualToRect(bar.frame, barFrame)) bar.frame = barFrame;
-        [CATransaction begin];
-        [CATransaction setDisableActions:YES];
-        sg_barMask.frame = bar.bounds;
-        sg_barTint.frame = bar.bounds;
-        [CATransaction commit];
-    }
+        sg_title = title;
+        title.alpha = showHomeFilters() ? 0 : 1 - sg_scrollProgress;
+        sg_face = face;
+        UIView *wrapper = header.superview;
+        if (wrapper && SGRHomeGlassStyle()) {
+            UIVisualEffectView *bar = barIn(wrapper);
+            CGFloat bottom = CGRectGetMaxY([header convertRect:header.bounds toView:view]) + 28;
+            CGRect barFrame = [view convertRect:CGRectMake(0, 0, view.bounds.size.width, bottom) toView:wrapper];
+            if (bar.superview != wrapper) [wrapper insertSubview:bar belowSubview:header];
+            if (!CGRectEqualToRect(bar.frame, barFrame)) bar.frame = barFrame;
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            sg_barMask.frame = bar.bounds;
+            sg_barTint.frame = bar.bounds;
+            [CATransaction commit];
+        }
 
-    static BOOL logged;
-    if (!logged && header.window && frame.size.width > 0 && header.bounds.size.height > 0) {
-        logged = YES;
-        SGLog(@"redesign home: header %@, avatar %@ in the stack %@, title %@, scrim %@", NSStringFromCGRect(header.frame),
-              face ? NSStringFromCGRect(face.frame) : @"not found", NSStringFromCGRect(stack.frame), NSStringFromCGRect(frame),
-              sg_scrim ? @"found" : @"not found");
+        static BOOL logged;
+        if (!logged && header.window && frame.size.width > 0 && header.bounds.size.height > 0) {
+            logged = YES;
+            SGLog(@"redesign home: header %@, avatar %@ in the stack %@, title %@, scrim %@", NSStringFromCGRect(header.frame),
+                  face ? NSStringFromCGRect(face.frame) : @"not found", NSStringFromCGRect(stack.frame), NSStringFromCGRect(frame),
+                  sg_scrim ? @"found" : @"not found");
+        }
+    } @finally {
+        objc_setAssociatedObject(page, &kLayoutKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    objc_setAssociatedObject(page, &kLayoutKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 // The page's own list is the one collection view with no other inside which it sits: the shelves are nested in it.
