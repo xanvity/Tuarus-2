@@ -658,7 +658,7 @@ static UIViewController *miscSettingsPage(void) {
 }
 
 __attribute__((unused))
-static UIViewController *modSettingsPage(void) {
+UIViewController *SGModSettingsPage(void) {
     SGCheckForUpdate();
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
 
