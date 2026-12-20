@@ -891,6 +891,5 @@ static UIViewController *modSettingsPage(void) {
     return [[SGTaurusSettingsPage alloc] initWithSections:sections];
 }
 
-%ctor {
-    %init;
-}
+__attribute__((constructor))
+static void SGModSettingsConstructor(void) {}
