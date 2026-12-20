@@ -219,7 +219,7 @@ static void layoutHeader(UIViewController *page) {
 
     // The avatar by its side drawer button's id: Spotify renamed the button's class from
     // AdaptiveFaceContainer in 9.1.90, and the id (a11y "Your profile and settings") is Spotify's own.
-    UIView *face = SGRFindByIdentifier(stack, @"Components.UI.SideDrawerButton", nil);
+    __block UIView *face = SGRFindByIdentifier(stack, @"Components.UI.SideDrawerButton", nil);
     // Spotify has changed this control's class and, on some builds, its identifier. Fall back to
     // the stable accessibility label instead of silently losing the profile entry on Home.
     if (!face) {
