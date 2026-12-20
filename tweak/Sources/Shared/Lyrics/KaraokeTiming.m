@@ -314,5 +314,17 @@ static NSArray<SGKaraokeLine *> *fromJSON(NSData *body) {
 
 NSArray<SGKaraokeLine *> *SGKaraokeLinesFromBody(NSData *body) {
     if (!body.length) return nil;
-    return ((const uint8_t *)body.bytes)[0] == '{' ? fromJSON(body) : fromProtobuf(body);
+
+    // The color-lyrics endpoint is requested as JSON, but some responses carry a UTF-8 BOM
+    // or leading whitespace. Do not mistake those valid JSON bodies for Spotify's protobuf.
+    const uint8_t *bytes = body.bytes;
+    NSUInteger offset = 0;
+    if (body.length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) offset = 3;
+    while (offset < body.length && (bytes[offset] == ' ' || bytes[offset] == '\\n'
+           || bytes[offset] == '\\r' || bytes[offset] == '\\t')) offset++;
+    if (offset < body.length && bytes[offset] == '{') {
+        NSData *json = offset ? [body subdataWithRange:NSMakeRange(offset, body.length - offset)] : body;
+        return fromJSON(json);
+    }
+    return fromProtobuf(body);
 }

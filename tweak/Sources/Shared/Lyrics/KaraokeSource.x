@@ -94,6 +94,7 @@ static void rememberHeaders(NSURLSession *session, NSURLRequest *request) {
         sg_spclientHeaders = headers;
         NSArray *waiting = sg_headersWaiting;
         sg_headersWaiting = nil;
+        SGLog(@"karaoke: captured Spotify spclient authorization; resuming %lu lyrics request(s)", (unsigned long)waiting.count);
         for (void (^waiter)(NSDictionary<NSString *, NSString *> *) in waiting) waiter(headers);
     });
 }
@@ -105,6 +106,7 @@ void SGSpclientHeaders(void (^use)(NSDictionary<NSString *, NSString *> *headers
     }
     if (!sg_headersWaiting) sg_headersWaiting = [NSMutableArray array];
     [sg_headersWaiting addObject:[use copy]];
+    SGLog(@"karaoke: waiting for Spotify spclient authorization (%lu waiter(s))", (unsigned long)sg_headersWaiting.count);
 }
 
 static SPTPlayerState *playerState(void);
@@ -316,9 +318,12 @@ static BOOL requestFromSpotify(NSString *trackID) {
         [[NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *body, NSURLResponse *response, NSError *error) {
             NSArray<SGKaraokeLine *> *lines = SGKaraokeLinesFromBody(body);
             NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
-            SGLog(@"karaoke: fetched lyrics for %@: status %ld, %lu lines (%@), error %@", trackID,
-                  (long)status, (unsigned long)lines.count,
-                  SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone ? @"untimed" : @"line timed", error);
+            NSString *contentType = [response isKindOfClass:NSHTTPURLResponse.class]
+                ? ((NSHTTPURLResponse *)response).allHeaderFields[@"Content-Type"] : nil;
+            SGLog(@"karaoke: fetched lyrics for %@: status %ld, %lu bytes, %lu lines (%@), type %@, error %@", trackID,
+                  (long)status, (unsigned long)body.length, (unsigned long)lines.count,
+                  SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone ? @"untimed" : @"line timed",
+                  contentType, error);
             // A refused authorization is lost too: the captured one may have expired, and Spotify's next
             // spclient request brings a fresh one.
             BOOL lost = SGLyricsReplyFailed(response, error) || status == 401 || status == 403;
