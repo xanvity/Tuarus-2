@@ -107,10 +107,7 @@ workflows:
             FAILURES=0
             STUB_DIR="$(mktemp -d)"
             trap 'rm -rf "$STUB_DIR"' EXIT
-            cat > "$STUB_DIR/spotifyglass-Swift.h" <<'STUB'
-#pragma once
-#import <Foundation/Foundation.h>
-STUB
+            printf '%s\n' '#pragma once' '#import <Foundation/Foundation.h>' > "$STUB_DIR/spotifyglass-Swift.h"
             SG_VER="$(cat version.txt 2>/dev/null || echo 0.0.0)"
             CLANG_INC=(
               -Itweak
