@@ -2,6 +2,7 @@
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Pages.h"
+#import "Settings/SGPageStyle.h"
 
 extern void SGAdoptFonts(UIView *source, UIView *target);
 extern void SGShowPage(UIViewController *host, UIViewController *page);
