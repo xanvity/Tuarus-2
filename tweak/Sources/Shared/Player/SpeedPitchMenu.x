@@ -465,7 +465,7 @@ static void postChanged(void) {
 #pragma mark - standalone panel
 
 UIView *SGSpeedPitchPanelMake(void) {
-    SGSpeedPitchView *panel = [[SGSpeedPitchView alloc] initWithFrame:CGRectMake(0, 0, 320, [SGSpeedPitchView heightOpen:YES])];
+    SGSpeedPitchView *panel = [[SGSpeedPitchView alloc] initWithFrame:CGRectMake(0, 0, 320, panelHeight())];
     panel.panelOnly = YES;
     return panel;
 }
