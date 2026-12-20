@@ -477,8 +477,6 @@ CGFloat SGSpeedPitchPanelHeight(void) {
 UIView *SGSpeedPitchPanelCreate(void) {
     return SGSpeedPitchPanelMake();
 }
-    return panel;
-}
 
 void SGSpeedPitchPanelRefresh(UIView *panel) {
     if ([panel isKindOfClass:SGSpeedPitchView.class]) [(SGSpeedPitchView *)panel refresh];
