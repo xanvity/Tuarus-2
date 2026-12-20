@@ -116,7 +116,7 @@ static void presentStyleSheet(UIViewController *owner) {
     SGModRow *effect = SGMenuRow(@"Word effect", effects, ^NSString *{ return effects[(NSUInteger)SGRLyricsWordEffectIndex()]; }, ^(NSInteger index) {
         SGRSetLyricsWordEffectIndex(index, sheetPage);
     });
-    effect.info = @"An optional finish on sung words. Neon adds a cool light; Chrome uses a restrained silver highlight. Off leaves the existing lyrics appearance unchanged.";
+    effect.info = @"An optional finish on sung words: Neon, Inferno, Hologram, Chrome, Blueprint, Split-flap, Frost or Liquid Gold. Each is rendered natively by Taurus and can be changed without altering lyric timing or animation.";
     rows = [rows arrayByAddingObjectsFromArray:@[font, import, animation, effect]];
     SGModRow *reset = SGActionRow(@"Reset to Hybrid", @"Taurus's combined cinematic, karaoke and Liquid Glass experience", ^{
         SGRResetLyricsLook(nil);   // the sheet and the page both read the look again

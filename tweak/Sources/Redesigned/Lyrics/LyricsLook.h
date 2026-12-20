@@ -62,7 +62,13 @@ NSArray<NSString *> *SGRLyricsAnimationNames(void);   // Wave, Glow, Bounce, Rip
 typedef NS_ENUM(NSInteger, SGRLyricsWordEffect) {
     SGRLyricsWordEffectOff = 0,
     SGRLyricsWordEffectNeon,
+    SGRLyricsWordEffectInferno,
+    SGRLyricsWordEffectHologram,
     SGRLyricsWordEffectChrome,
+    SGRLyricsWordEffectBlueprint,
+    SGRLyricsWordEffectSplitFlap,
+    SGRLyricsWordEffectFrost,
+    SGRLyricsWordEffectLiquidGold,
 };
 #define SGRKeyLyricsWordEffect @"spotifyglass.redesign.lyricsWordEffect"
 NSArray<NSString *> *SGRLyricsWordEffectNames(void);

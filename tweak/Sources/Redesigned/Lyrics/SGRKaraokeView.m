@@ -207,21 +207,79 @@ static UIView *letterHost(NSString *text, UIFont *font, CGRect bounds, NSArray<U
 
 - (void)applyWordEffect {
     if (_wordEffect == SGRLyricsWordEffectOff) return;
-    UIColor *ink = _wordEffect == SGRLyricsWordEffectNeon
-        ? [UIColor colorWithRed:0.34 green:0.88 blue:1.0 alpha:1.0]
-        : [UIColor colorWithRed:0.84 green:0.90 blue:0.96 alpha:1.0];
-    UIColor *glint = _wordEffect == SGRLyricsWordEffectNeon ? ink : UIColor.whiteColor;
+
+    UIColor *ink = UIColor.whiteColor;
+    UIColor *glow = UIColor.clearColor;
+    CGFloat radius = 0, opacity = 0;
+    UIColor *panel = UIColor.clearColor;
+    UIColor *edge = UIColor.clearColor;
+
+    switch (_wordEffect) {
+        case SGRLyricsWordEffectNeon:
+            ink = [UIColor colorWithRed:0.42 green:0.91 blue:1.0 alpha:1.0];
+            glow = [UIColor colorWithRed:0.12 green:0.72 blue:1.0 alpha:1.0];
+            radius = 10; opacity = 0.78;
+            break;
+        case SGRLyricsWordEffectInferno:
+            ink = [UIColor colorWithRed:1.0 green:0.48 blue:0.20 alpha:1.0];
+            glow = [UIColor colorWithRed:1.0 green:0.16 blue:0.035 alpha:1.0];
+            radius = 11; opacity = 0.72;
+            break;
+        case SGRLyricsWordEffectHologram:
+            ink = [UIColor colorWithRed:0.53 green:0.91 blue:1.0 alpha:1.0];
+            glow = [UIColor colorWithRed:0.43 green:0.42 blue:1.0 alpha:1.0];
+            radius = 8; opacity = 0.68;
+            break;
+        case SGRLyricsWordEffectChrome:
+            ink = [UIColor colorWithRed:0.88 green:0.93 blue:1.0 alpha:1.0];
+            glow = UIColor.whiteColor;
+            radius = 4; opacity = 0.48;
+            break;
+        case SGRLyricsWordEffectBlueprint:
+            ink = [UIColor colorWithRed:0.48 green:0.78 blue:1.0 alpha:1.0];
+            glow = [UIColor colorWithRed:0.12 green:0.48 blue:0.95 alpha:1.0];
+            radius = 3; opacity = 0.42;
+            edge = [UIColor colorWithRed:0.28 green:0.66 blue:1.0 alpha:0.72];
+            break;
+        case SGRLyricsWordEffectSplitFlap:
+            ink = [UIColor colorWithRed:0.96 green:0.96 blue:0.91 alpha:1.0];
+            panel = [UIColor colorWithWhite:0.10 alpha:1.0];
+            edge = [UIColor colorWithWhite:0.34 alpha:1.0];
+            break;
+        case SGRLyricsWordEffectFrost:
+            ink = [UIColor colorWithRed:0.80 green:0.96 blue:1.0 alpha:1.0];
+            glow = [UIColor colorWithRed:0.43 green:0.83 blue:1.0 alpha:1.0];
+            radius = 7; opacity = 0.62;
+            break;
+        case SGRLyricsWordEffectLiquidGold:
+            ink = [UIColor colorWithRed:1.0 green:0.82 blue:0.36 alpha:1.0];
+            glow = [UIColor colorWithRed:1.0 green:0.57 blue:0.08 alpha:1.0];
+            radius = 9; opacity = 0.66;
+            break;
+        default:
+            return;
+    }
+
     NSArray<UILabel *> *targets = _letters;
     if (!targets.count && [_lit isKindOfClass:UILabel.class]) targets = @[(UILabel *)_lit];
     for (UILabel *label in targets) {
         label.textColor = ink;
-        label.layer.shadowColor = glint.CGColor;
+        label.layer.shadowColor = glow.CGColor;
         label.layer.shadowOffset = CGSizeZero;
-        label.layer.shadowRadius = _wordEffect == SGRLyricsWordEffectNeon ? 10 : 3;
-        label.layer.shadowOpacity = _wordEffect == SGRLyricsWordEffectNeon ? 0.72 : 0.42;
-    }
-    if (_wordEffect == SGRLyricsWordEffectNeon && _letters.count) {
-        for (UILabel *label in _letters) label.layer.shadowRadius = 8;
+        label.layer.shadowRadius = radius;
+        label.layer.shadowOpacity = opacity;
+        if (_wordEffect == SGRLyricsWordEffectSplitFlap) {
+            label.backgroundColor = panel;
+            label.layer.cornerRadius = 3;
+            label.layer.borderWidth = 0.6;
+            label.layer.borderColor = edge.CGColor;
+            label.clipsToBounds = YES;
+        } else if (_wordEffect == SGRLyricsWordEffectBlueprint) {
+            label.layer.borderWidth = 0;
+            label.layer.shadowColor = edge.CGColor;
+            label.layer.shadowRadius = 2;
+            label.layer.shadowOpacity = 0.7;
+        }
     }
 }
 

@@ -119,16 +119,17 @@ static const SGRLyricsAnimation animations[] = {
 };
 
 NSArray<NSString *> *SGRLyricsWordEffectNames(void) {
-    return @[@"Off", @"Neon", @"Chrome"];
+    return @[@"Off", @"Neon", @"Inferno", @"Hologram", @"Chrome",
+             @"Blueprint", @"Split-flap", @"Frost", @"Liquid Gold"];
 }
 
 NSInteger SGRLyricsWordEffectIndex(void) {
     NSInteger index = [NSUserDefaults.standardUserDefaults integerForKey:SGRKeyLyricsWordEffect];
-    return index >= SGRLyricsWordEffectOff && index <= SGRLyricsWordEffectChrome ? index : SGRLyricsWordEffectOff;
+    return index >= SGRLyricsWordEffectOff && index <= SGRLyricsWordEffectLiquidGold ? index : SGRLyricsWordEffectOff;
 }
 
 void SGRSetLyricsWordEffectIndex(NSInteger index, id changer) {
-    index = MAX(SGRLyricsWordEffectOff, MIN(SGRLyricsWordEffectChrome, index));
+    index = MAX(SGRLyricsWordEffectOff, MIN(SGRLyricsWordEffectLiquidGold, index));
     [NSUserDefaults.standardUserDefaults setInteger:index forKey:SGRKeyLyricsWordEffect];
     [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsLookDidChangeNotification object:changer];
 }
