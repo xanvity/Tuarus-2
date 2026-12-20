@@ -467,7 +467,6 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
     mark.layer.shadowOffset = CGSizeZero;
     mark.translatesAutoresizingMaskIntoConstraints = NO;
     CAGradientLayer *markGradient = SGAquaGradient(CGRectMake(0, 0, 4, 34));
-    markGradient.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
     [mark.layer insertSublayer:markGradient atIndex:0];
     [header addSubview:mark];
 
