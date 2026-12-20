@@ -34,10 +34,10 @@ typedef struct {
 // and add restrained phase decorrelation. This is not object-based Atmos decoding.
 static void runSpatial(void *opaque, float *left, float *right, uint32_t frames) {
     SGDSPSpatialState *state = opaque;
-    const float width = 0.90f + state->width * 0.0050f;
-    const float depth = state->depth * 0.0018f;
+    const float width = 0.96f + state->width * 0.0085f;
+    const float depth = state->depth * 0.0036f;
     const float focus = 0.96f + state->focus * 0.0014f;
-    const float allpassAmount = 0.06f + depth * 0.28f;
+    const float allpassAmount = 0.11f + depth * 0.34f;
     for (uint32_t i = 0; i < frames; i++) {
         const float mid = (left[i] + right[i]) * 0.5f;
         const float side = (left[i] - right[i]) * 0.5f;
