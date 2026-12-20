@@ -59,18 +59,40 @@ static void SGReshuffleUpcomingTracks(void) {
 }
 @end
 
-static BOOL SGControllerHasHeaderActionOverlap(UIViewController *controller, CGRect candidateFrame) {
-    for (UIView *subview in controller.view.subviews) {
-        if (subview == objc_getAssociatedObject(controller, &kSGQueueReshuffleButtonKey)) continue;
+static BOOL SGViewHasOverlappingButton(UIView *view, UIView *container, UIButton *ignoreButton, CGRect candidateFrameInContainer) {
+    for (UIView *subview in view.subviews) {
+        if (subview == ignoreButton) continue;
         if ([subview isKindOfClass:UIButton.class] && !subview.hidden && subview.alpha > 0.01) {
-            if (CGRectIntersectsRect(subview.frame, candidateFrame)) return YES;
+            CGRect subviewFrame = [subview convertRect:subview.bounds toView:container];
+            if (CGRectIntersectsRect(subviewFrame, candidateFrameInContainer)) return YES;
         }
+        if (SGViewHasOverlappingButton(subview, container, ignoreButton, candidateFrameInContainer)) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+static BOOL SGControllerHasHeaderActionOverlap(UIViewController *controller, CGRect candidateFrame) {
+    UIButton *reshuffleButton = objc_getAssociatedObject(controller, &kSGQueueReshuffleButtonKey);
+    for (UIView *subview in controller.view.subviews) {
         if ([subview isKindOfClass:UINavigationBar.class] && !subview.hidden) {
             return YES;
         }
     }
     if (controller.navigationItem.rightBarButtonItems.count > 0 || controller.navigationItem.rightBarButtonItem != nil) {
         return YES;
+    }
+    if (SGViewHasOverlappingButton(controller.view, controller.view, reshuffleButton, candidateFrame)) {
+        return YES;
+    }
+    for (UIViewController *child in controller.childViewControllers) {
+        if (child.navigationItem.rightBarButtonItems.count > 0 || child.navigationItem.rightBarButtonItem != nil) {
+            return YES;
+        }
+        if (child.isViewLoaded && SGViewHasOverlappingButton(child.view, controller.view, reshuffleButton, candidateFrame)) {
+            return YES;
+        }
     }
     return NO;
 }
