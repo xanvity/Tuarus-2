@@ -437,7 +437,6 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
     header.backgroundColor = [UIColor colorWithRed:0.025 green:0.075 blue:0.12 alpha:1];
     CAGradientLayer *wash = [CAGradientLayer layer];
     wash.frame = header.bounds;
-    wash.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
     wash.colors = @[
         (id)[UIColor colorWithRed:0.07 green:0.27 blue:0.39 alpha:1].CGColor,
         (id)[UIColor colorWithRed:0.025 green:0.10 blue:0.17 alpha:1].CGColor,
@@ -448,7 +447,6 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
     [header.layer insertSublayer:wash atIndex:0];
     CAGradientLayer *sheen = [CAGradientLayer layer];
     sheen.frame = CGRectMake(0, 0, width, 42);
-    sheen.autoresizingMask = kCALayerWidthSizable;
     sheen.colors = @[
         (id)[UIColor colorWithWhite:1 alpha:0.13].CGColor,
         (id)[UIColor colorWithWhite:1 alpha:0.025].CGColor,
