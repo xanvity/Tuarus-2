@@ -33,7 +33,8 @@ static void sgGameModeRefreshNowPlayingInfo(void) {
     NSMutableDictionary *info = [center.nowPlayingInfo mutableCopy];
     if (!info.count) return;
     if (!info[MPNowPlayingInfoPropertyPlaybackRate]) {
-        info[MPNowPlayingInfoPropertyPlaybackRate] = @1.0;
+        double activeSpeed = SGPlayerSpeed();
+        info[MPNowPlayingInfoPropertyPlaybackRate] = @(activeSpeed > 0 ? activeSpeed : 1.0);
     }
     center.nowPlayingInfo = info;
 }
