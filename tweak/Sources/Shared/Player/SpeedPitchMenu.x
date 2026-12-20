@@ -1,4 +1,5 @@
 #import <objc/runtime.h>
+#import <CoreText/SFNTLayoutTypes.h>
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/AudioEffects/AudioEffects.h"
@@ -313,7 +314,7 @@ static NSString *summaryText(float speed, float pitch, float reverb) {
 - (void)refresh {
     float speed = (float)SGPlayerSpeed();
     float pitch = SGPlayerPitch();
-    float reverb = SGDSPReverbAmount();
+    float reverb = (float)SGDSPNumber(SGKeyDSPReverbAmount);
     BOOL follows = SGPlayerPitchFollowsSpeed();
     _speed.value = speed;
     _pitch.value = pitch;
@@ -497,7 +498,7 @@ void SGSpeedPitchApplyPreset(double speed, float semitones, float reverbAmount, 
     SGSetPlayerSpeed(speed);
     SGSetPlayerPitch(semitones);
     SGDSPSetReverbAmount(reverbAmount);
-    SGDSPSetEnabled(SGKeyDSPReverb, reverbEnabled);
+    SGDSPSetSwitch(SGKeyDSPReverb, reverbEnabled);
 }
 
 void SGSpeedPitchResetPreset(void) {
@@ -506,18 +507,19 @@ void SGSpeedPitchResetPreset(void) {
 
 void SGSpeedPitchSetReverb(float amount, BOOL enabled) {
     SGDSPSetReverbAmount(amount);
-    SGDSPSetEnabled(SGKeyDSPReverb, enabled);
+    SGDSPSetSwitch(SGKeyDSPReverb, enabled);
 }
 
 void SGSpeedPitchCurrentPreset(double *speed, float *semitones, float *reverbAmount, BOOL *reverbEnabled) {
     if (speed) *speed = SGPlayerSpeed();
     if (semitones) *semitones = SGPlayerPitch();
-    if (reverbAmount) *reverbAmount = SGDSPReverbAmount();
-    if (reverbEnabled) *reverbEnabled = SGDSPEnabled(SGKeyDSPReverb);
+    if (reverbAmount) *reverbAmount = (float)SGDSPNumber(SGKeyDSPReverbAmount);
+    if (reverbEnabled) *reverbEnabled = SGDSPSwitch(SGKeyDSPReverb);
 }
 
 void SGSpeedPitchSyncDSP(void) {
-    SGDSPApply(SGDSPNumber(SGKeyDSPReverbAmount), SGDSPSwitch(SGKeyDSPReverb));
+    SGDSPSetReverbAmount(SGDSPNumber(SGKeyDSPReverbAmount));
+    SGDSPSetSwitch(SGKeyDSPReverb, SGDSPSwitch(SGKeyDSPReverb));
 }
 
 #pragma mark - the player's more button
