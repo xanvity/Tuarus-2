@@ -29,7 +29,7 @@ Edits are limited to source, resources, documentation, harness, tests, extension
 
 In Google Cloud Console:
 1. Create or select a project.
-2. Enable Cloud Run, Cloud Build, Artifact Registry, and Firestore APIs.
+2. Enable Cloud Run, Cloud Build, Artifact Registry, Firestore, and Secret Manager APIs.
 3. Create a Firestore database in Native mode.
 4. Create or select a runtime service account for Cloud Run.
 5. Grant that service account Cloud Datastore User (roles/datastore.user) and Secret Manager Secret Accessor (roles/secretmanager.secretAccessor).
@@ -42,7 +42,12 @@ Create a Secret Manager secret named taurus-mcp-encryption-key and store the 64-
 
 ### 3. Deploy once to obtain the Cloud Run URL
 
-From the repository root, use Cloud Shell and run:
+Open Cloud Shell, clone the public Taurus 2 repository, and enter its root:
+
+    git clone https://gitlab.com/useriscoolb/taurus-3.git
+    cd taurus-3
+
+From the repository root, run:
 
     gcloud run deploy taurus-2-gemini-mcp \
       --source mcp \

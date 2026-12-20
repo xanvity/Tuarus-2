@@ -170,6 +170,7 @@ async function issueMcpAccessToken(gitlabToken, expiresIn, clientId) {
   const expiresAt = Date.now() + Math.max(60, Number(expiresIn || 7200) - 60) * 1000;
   await db.collection('oauth_access').doc(sha(token)).set({
     sealed: seal({ gitlabAccessToken: gitlabToken, clientId, expiresAt }),
+    clientId,
     expiresAt
   });
   return { access_token: token, token_type: 'Bearer', expires_in: Math.max(60, Math.floor((expiresAt - Date.now()) / 1000)) };
@@ -330,6 +331,7 @@ app.post('/oauth/token', async (req, res) => {
       const refreshToken = randomId(32);
       await db.collection('oauth_refresh').doc(sha(refreshToken)).set({
         sealed: seal({ clientId, gitlabRefreshToken: data.gitlabRefreshToken }),
+        clientId,
         createdAt: Date.now()
       });
       return res.json({ ...access, refresh_token: refreshToken, scope: 'gitlab' });
@@ -348,6 +350,7 @@ app.post('/oauth/token', async (req, res) => {
       const rotated = await refreshGitLabToken(refreshData.gitlabRefreshToken);
       await refreshRef.set({
         sealed: seal({ clientId, gitlabRefreshToken: rotated.refresh_token }),
+        clientId,
         createdAt: refreshSnapshot.data().createdAt || Date.now()
       });
       const access = await issueMcpAccessToken(rotated.access_token, rotated.expires_in || 7200, clientId);
@@ -363,10 +366,19 @@ app.post('/oauth/token', async (req, res) => {
 app.post('/oauth/revoke', async (req, res) => {
   const token = String(req.body?.token || '');
   if (token) {
-    await Promise.all([
-      db.collection('oauth_access').doc(sha(token)).delete().catch(() => {}),
-      db.collection('oauth_refresh').doc(sha(token)).delete().catch(() => {})
-    ]);
+    const accessRef = db.collection('oauth_access').doc(sha(token));
+    const refreshRef = db.collection('oauth_refresh').doc(sha(token));
+    const [accessSnapshot, refreshSnapshot] = await Promise.all([accessRef.get(), refreshRef.get()]);
+    const clientId = accessSnapshot.exists ? accessSnapshot.data().clientId : (refreshSnapshot.exists ? refreshSnapshot.data().clientId : null);
+    const removals = [accessRef.delete().catch(() => {}), refreshRef.delete().catch(() => {})];
+    if (clientId) {
+      const [accessTokens, refreshTokens] = await Promise.all([
+        db.collection('oauth_access').where('clientId', '==', clientId).get(),
+        db.collection('oauth_refresh').where('clientId', '==', clientId).get()
+      ]);
+      for (const document of [...accessTokens.docs, ...refreshTokens.docs]) removals.push(document.ref.delete().catch(() => {}));
+    }
+    await Promise.all(removals);
   }
   return res.status(200).json({});
 });
@@ -480,6 +492,7 @@ function createMcpServer(gitlabToken) {
     });
     if (existing && existing.encoding !== 'base64') throw new Error('Only text files can be edited.');
     const before = existing ? decodeGitLabFile(existing) : '';
+    if (before.length > 200000) throw new Error('The current file is too large to stage safely.');
     const proposalId = randomId(32);
     const proposal = {
       path, content, before, action: existing ? 'update' : 'create',
@@ -531,6 +544,7 @@ app.post('/approve/:proposalId', async (req, res) => {
   setSecureHeaders(res);
   if (req.body?.confirm !== 'approve') return res.status(400).send(page('Approval required', '<h1>Approval required</h1><p>Use the approval button to continue.</p>'));
   const ref = db.collection('pending_commits').doc(sha(req.params.proposalId));
+  let claimed = false;
   try {
     let proposal;
     await db.runTransaction(async (transaction) => {
@@ -539,6 +553,7 @@ app.post('/approve/:proposalId', async (req, res) => {
       proposal = unseal(snapshot.data().sealed);
       if (proposal.expiresAt < Date.now()) throw new Error('This proposal expired. Ask Gemini to prepare it again.');
       transaction.update(ref, { status: 'processing' });
+      claimed = true;
     });
 
     const current = await getRepositoryFile(proposal.gitlabAccessToken, proposal.path).catch((error) => {
@@ -568,7 +583,7 @@ app.post('/approve/:proposalId', async (req, res) => {
     return res.status(200).send(page('Taurus 2 commit created', body));
   } catch (error) {
     console.error('Approved commit failed:', error.message);
-    await ref.update({ status: 'failed' }).catch(() => {});
+    if (claimed) await ref.update({ status: 'failed' }).catch(() => {});
     return res.status(error.status === 401 ? 401 : 400).send(page('Commit not created', '<h1>Commit not created</h1><p>' +
       htmlEscape(error.message) + '</p><p>No successful commit was reported. Ask Gemini to reconnect or prepare the change again.</p>'));
   }
