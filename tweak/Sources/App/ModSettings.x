@@ -265,7 +265,7 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    self.tableView.backgroundColor = SGPageBackground();
+    self.tableView.backgroundColor = [UIColor colorWithRed:0.025 green:0.065 blue:0.10 alpha:1];
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
@@ -302,7 +302,7 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
         cell.textLabel.text = style;
         BOOL selected = [SGCurrentVisualizerStyle() isEqualToString:style];
         cell.accessoryType = selected ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
-        cell.tintColor = SGGreen() ?: UIColor.systemGreenColor;
+        cell.tintColor = SGAquaColor();
     } else if (indexPath.row == 0) {
         cell.textLabel.text = @"Preview sensitivity";
         cell.accessoryType = UITableViewCellAccessoryNone;
@@ -417,14 +417,58 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
 
 #pragma mark - Taurus Settings Page
 
+static UIColor *SGAquaColor(void) {
+    return [UIColor colorWithRed:0.20 green:0.76 blue:0.94 alpha:1];
+}
+static CAGradientLayer *SGAquaGradient(CGRect frame) {
+    CAGradientLayer *gradient = [CAGradientLayer layer];
+    gradient.frame = frame;
+    gradient.colors = @[
+        (id)[UIColor colorWithRed:0.48 green:0.91 blue:1 alpha:1].CGColor,
+        (id)[UIColor colorWithRed:0.12 green:0.60 blue:0.86 alpha:1].CGColor,
+        (id)[UIColor colorWithRed:0.035 green:0.25 blue:0.48 alpha:1].CGColor
+    ];
+    gradient.startPoint = CGPointMake(0.5, 0);
+    gradient.endPoint = CGPointMake(0.5, 1);
+    return gradient;
+}
 static UIView *SGTaurusBrandHeader(CGFloat width) {
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 108)];
-    header.backgroundColor = SGPageBackground();
-
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 116)];
+    header.backgroundColor = [UIColor colorWithRed:0.025 green:0.075 blue:0.12 alpha:1];
+    CAGradientLayer *wash = [CAGradientLayer layer];
+    wash.frame = header.bounds;
+    wash.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+    wash.colors = @[
+        (id)[UIColor colorWithRed:0.07 green:0.27 blue:0.39 alpha:1].CGColor,
+        (id)[UIColor colorWithRed:0.025 green:0.10 blue:0.17 alpha:1].CGColor,
+        (id)[UIColor colorWithRed:0.018 green:0.055 blue:0.09 alpha:1].CGColor
+    ];
+    wash.startPoint = CGPointMake(0.1, 0);
+    wash.endPoint = CGPointMake(0.9, 1);
+    [header.layer insertSublayer:wash atIndex:0];
+    CAGradientLayer *sheen = [CAGradientLayer layer];
+    sheen.frame = CGRectMake(0, 0, width, 42);
+    sheen.autoresizingMask = kCALayerWidthSizable;
+    sheen.colors = @[
+        (id)[UIColor colorWithWhite:1 alpha:0.13].CGColor,
+        (id)[UIColor colorWithWhite:1 alpha:0.025].CGColor,
+        (id)[UIColor clearColor].CGColor
+    ];
+    sheen.startPoint = CGPointMake(0.5, 0);
+    sheen.endPoint = CGPointMake(0.5, 1);
+    [header.layer addSublayer:sheen];
     UIView *mark = [UIView new];
-    mark.backgroundColor = SGGreen() ?: [UIColor colorWithRed:0.12 green:0.78 blue:0.36 alpha:1];
-    mark.layer.cornerRadius = 1.5;
+    mark.layer.cornerRadius = 2;
+    mark.layer.borderWidth = 0.7;
+    mark.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.35].CGColor;
+    mark.layer.shadowColor = SGAquaColor().CGColor;
+    mark.layer.shadowOpacity = 0.35;
+    mark.layer.shadowRadius = 5;
+    mark.layer.shadowOffset = CGSizeZero;
     mark.translatesAutoresizingMaskIntoConstraints = NO;
+    CAGradientLayer *markGradient = SGAquaGradient(CGRectMake(0, 0, 4, 34));
+    markGradient.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+    [mark.layer insertSublayer:markGradient atIndex:0];
     [header addSubview:mark];
 
     UILabel *title = [UILabel new];
@@ -450,8 +494,8 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
     [NSLayoutConstraint activateConstraints:@[
         [mark.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:20],
         [mark.centerYAnchor constraintEqualToAnchor:title.centerYAnchor],
-        [mark.widthAnchor constraintEqualToConstant:3],
-        [mark.heightAnchor constraintEqualToConstant:30],
+        [mark.widthAnchor constraintEqualToConstant:4],
+        [mark.heightAnchor constraintEqualToConstant:34],
         [title.leadingAnchor constraintEqualToAnchor:mark.trailingAnchor constant:12],
         [title.topAnchor constraintEqualToAnchor:header.topAnchor constant:24],
         [version.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-20],
@@ -486,9 +530,9 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
     self.navigationController.navigationBar.prefersLargeTitles = NO;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
 
-    self.tableView.backgroundColor = SGPageBackground();
+    self.tableView.backgroundColor = [UIColor colorWithRed:0.025 green:0.065 blue:0.10 alpha:1];
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
-    self.tableView.separatorColor = [UIColor colorWithWhite:1 alpha:0.075];
+    self.tableView.separatorColor = [UIColor colorWithRed:0.28 green:0.66 blue:0.79 alpha:0.16];
     _brandHeader = SGTaurusBrandHeader(self.tableView.bounds.size.width);
     self.tableView.tableHeaderView = _brandHeader;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
@@ -502,7 +546,7 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
     search.hidesNavigationBarDuringPresentation = NO;
     search.searchBar.placeholder = @"Search";
     search.searchBar.searchBarStyle = UISearchBarStyleMinimal;
-    search.searchBar.tintColor = SGGreen() ?: UIColor.systemGreenColor;
+    search.searchBar.tintColor = SGAquaColor();
     search.searchBar.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.navigationItem.searchController = search;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
@@ -519,17 +563,17 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationController.navigationBar.prefersLargeTitles = NO;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    self.tableView.backgroundColor = SGPageBackground();
+    self.tableView.backgroundColor = [UIColor colorWithRed:0.025 green:0.065 blue:0.10 alpha:1];
 }
 
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
     UIBackgroundConfiguration *background = [UIBackgroundConfiguration listGroupedCellConfiguration];
-    background.backgroundColor = [UIColor colorWithRed:0.105 green:0.112 blue:0.12 alpha:1];
+    background.backgroundColor = [UIColor colorWithRed:0.055 green:0.13 blue:0.19 alpha:1];
     cell.backgroundConfiguration = background;
     cell.backgroundView = nil;
     cell.backgroundColor = UIColor.clearColor;
     cell.contentView.backgroundColor = UIColor.clearColor;
-    cell.tintColor = SGGreen() ?: UIColor.systemGreenColor;
+    cell.tintColor = SGAquaColor();
 
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     if (content) {
@@ -560,7 +604,7 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
         if (![subview isKindOfClass:UILabel.class]) continue;
         UILabel *label = (UILabel *)subview;
         label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-        label.textColor = [UIColor colorWithWhite:1 alpha:0.52];
+        label.textColor = [UIColor colorWithRed:0.48 green:0.79 blue:0.89 alpha:0.82];
         label.frame = CGRectMake(20, 12, MAX(0, table.bounds.size.width - 40), 18);
     }
     return header;
@@ -576,7 +620,7 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
     SGInsetForBars(self.tableView);
     CGFloat width = self.tableView.bounds.size.width;
     if (_brandHeader && fabs(_brandHeader.bounds.size.width - width) > 0.5) {
-        _brandHeader.frame = CGRectMake(0, 0, width, 108);
+        _brandHeader.frame = CGRectMake(0, 0, width, 116);
         self.tableView.tableHeaderView = _brandHeader;
     }
 }
@@ -597,16 +641,16 @@ static UIViewController *modSettingsPage(void) {
     SGCheckForUpdate();
     NSMutableArray<SGModSection *> *sections = [NSMutableArray array];
 
-    UIColor *purple = SGGreen();
-    UIColor *blue = SGGreen();
-    UIColor *orange = SGGreen();
-    UIColor *red = SGRed();
-    UIColor *green = SGGreen();
-    UIColor *teal = SGGreen();
-    UIColor *magenta = SGGreen();
-    UIColor *gold = SGGreen();
-    UIColor *indigo = SGGreen();
-    UIColor *brown = SGGreen();
+    UIColor *purple = [UIColor colorWithRed:0.36 green:0.69 blue:0.91 alpha:1];
+    UIColor *blue = [UIColor colorWithRed:0.24 green:0.72 blue:0.91 alpha:1];
+    UIColor *orange = [UIColor colorWithRed:0.32 green:0.78 blue:0.88 alpha:1];
+    UIColor *red = [UIColor colorWithRed:0.30 green:0.66 blue:0.84 alpha:1];
+    UIColor *green = [UIColor colorWithRed:0.30 green:0.78 blue:0.82 alpha:1];
+    UIColor *teal = [UIColor colorWithRed:0.22 green:0.72 blue:0.78 alpha:1];
+    UIColor *magenta = [UIColor colorWithRed:0.42 green:0.68 blue:0.88 alpha:1];
+    UIColor *gold = [UIColor colorWithRed:0.48 green:0.77 blue:0.87 alpha:1];
+    UIColor *indigo = [UIColor colorWithRed:0.30 green:0.61 blue:0.86 alpha:1];
+    UIColor *brown = [UIColor colorWithRed:0.38 green:0.68 blue:0.78 alpha:1];
 
     SGModRow *redesignedUI = SGOptionRow(@"Redesigned UI", nil, SGKeyRedesign);
     redesignedUI.symbol = @"sparkles";
@@ -828,13 +872,26 @@ static UIViewController *modSettingsPage(void) {
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    _icon = SGSymbolView(@"gearshape.fill", 19, UIImageSymbolWeightRegular, 28);
+    _icon = SGSymbolView(@"drop.fill", 17, UIImageSymbolWeightSemibold, 24);
     _title = [UILabel new];
-    _title.text = @"Taurus Settings";
+    _title.text = @"Taurus";
     _title.textColor = UIColor.labelColor;
-    _icon.tintColor = UIColor.systemBlueColor;
+    _icon.tintColor = UIColor.whiteColor;
     _chevron = SGSymbolView(@"chevron.right", 11, UIImageSymbolWeightSemibold, 12);
     _chevron.tintColor = UIColor.tertiaryLabelColor;
+    UIView *iconPlate = [[UIView alloc] initWithFrame:CGRectZero];
+    iconPlate.tag = 72601;
+    iconPlate.layer.cornerRadius = 9;
+    iconPlate.layer.borderWidth = 0.8;
+    iconPlate.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.42].CGColor;
+    iconPlate.layer.shadowColor = SGAquaColor().CGColor;
+    iconPlate.layer.shadowOpacity = 0.32;
+    iconPlate.layer.shadowRadius = 5;
+    iconPlate.layer.shadowOffset = CGSizeMake(0, 2);
+    CAGradientLayer *plateGradient = SGAquaGradient(CGRectMake(0, 0, 30, 30));
+    plateGradient.name = @"TaurusAquaIconGradient";
+    [iconPlate.layer insertSublayer:plateGradient atIndex:0];
+    [self addSubview:iconPlate];
     for (UIView *v in @[_icon, _title, _chevron]) [self addSubview:v];
     [self addTarget:self action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
     return self;
@@ -850,10 +907,15 @@ static UIViewController *modSettingsPage(void) {
     }
     _title.font = [UIFont systemFontOfSize:17 weight:UIFontWeightRegular];
     _title.textColor = UIColor.labelColor;
-    _icon.tintColor = UIColor.systemBlueColor;
+    _icon.tintColor = UIColor.whiteColor;
     CGFloat width = self.bounds.size.width, height = self.bounds.size.height, lead = self.drawer ? 4 : 0;
+    UIView *iconPlate = [self viewWithTag:72601];
+    iconPlate.frame = CGRectMake(9 + lead, (height - 30) / 2, 30, 30);
+    for (CALayer *layer in iconPlate.layer.sublayers) {
+        if ([layer.name isEqualToString:@"TaurusAquaIconGradient"]) layer.frame = iconPlate.bounds;
+    }
     _icon.frame = CGRectMake(12 + lead, (height - 24) / 2, 24, 24);
-    _title.frame = CGRectMake(48 + lead, 0, width - 96, height);
+    _title.frame = CGRectMake(49 + lead, 0, width - 97, height);
     _chevron.frame = CGRectMake(width - 24, (height - 12) / 2, 12, 12);
     _chevron.hidden = self.drawer;
 }
