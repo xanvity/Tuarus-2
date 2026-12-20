@@ -162,7 +162,7 @@ static UIImage *SGChristmasSnowflakeImage(void) {
     gift.contentMode = UIViewContentModeScaleAspectFit;
     [hero addSubview:gift];
 
-    UILabel *title = [self label:@"Christmas\\nGiveaway" size:30 weight:UIFontWeightBold color:SGChristmasColor(0.97, 0.95, 0.87) alignment:NSTextAlignmentCenter];
+    UILabel *title = [self label:@"Christmas\nGiveaway" size:30 weight:UIFontWeightBold color:SGChristmasColor(0.97, 0.95, 0.87) alignment:NSTextAlignmentCenter];
     title.font = [UIFont systemFontOfSize:30 weight:UIFontWeightBold];
     [hero addSubview:title];
 
