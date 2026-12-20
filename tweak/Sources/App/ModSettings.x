@@ -34,7 +34,6 @@
 #import "Redesigned/Player/Player.h"
 #import "Redesigned/Playlist/PlaylistMotion.h"
 #import "Shared/AirPlay/AirPlay.h"
-#import "Shared/NOVA/NOVA.h"
 #import "Shared/PlayerEffects/PlayerEffects.h"
 #import "Shared/Ambient/SGAmbientAudio.h"
 #import "Shared/CustomBackgrounds/CustomBackgrounds.h"
@@ -715,12 +714,9 @@ UIViewController *SGModSettingsPage(void) {
     SGModRow *audioEffects = coloredPageRow(@"Audio effects", @"slider.vertical.3", red, ^UIViewController *{ return SGDSPSettingsPage(); });
     audioEffects.value = ^NSString *{ return SGDSPSummary(); };
 
-    SGModRow *nova = coloredPageRow(@"NOVA AI DJ", @"sparkles", purple, ^UIViewController *{ return SGNOVAPage(); });
-
     SGModRow *playerEffects = coloredPageRow(@"Player Effects", @"sparkles.rectangle.stack", green, ^UIViewController *{ return SGPlayerEffectsSettingsPage(); });
     playerEffects.value = ^NSString *{ return SGPlayerEffectsSummary(); };
     playerEffects.refreshOn = SGPlayerEffectsDidChangeNotification;
-    nova.value = ^NSString *{ return SGNOVASummary(); };
 
     SGModRow *autoMix = coloredPageRow(@"Mix Studio", @"waveform.path", magenta, ^UIViewController *{ return SGAutoMixSettingsPage(); });
     autoMix.value = ^NSString *{ return SGFlag(SGKeyAutoMix, NO) ? SGAutoMixStatus() : @"Off"; };
@@ -778,7 +774,6 @@ UIViewController *SGModSettingsPage(void) {
         downloads,
         visualizerStyle,
         audioEffects,
-        nova,
         autoMix,
         gameMode,
         titleColor,
