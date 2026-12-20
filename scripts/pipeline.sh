@@ -138,6 +138,12 @@ if [ "$BUILD_STATUS" -ne 0 ]; then
   echo "=== FIRST 50 ERROR / LINKER LINES ==="
   grep -n -E '(: (error|fatal error):|ld: |clang: error:|error: linker command failed|gmake\[[0-9]+\]: \*\*\*|Undefined symbols|duplicate symbol)' "$BUILD_LOG" | head -n 50 || true
   echo ""
+  echo "=== FIRST COMPILER / LINKER ERROR CONTEXT ==="
+  FIRST_ERR_LINE="$(grep -n -E '(: (error|fatal error):|ld: |clang: error:|error: linker command failed|Undefined symbols|duplicate symbol)' "$BUILD_LOG" | head -n 1 | cut -d: -f1 || true)"
+  if [ -n "$FIRST_ERR_LINE" ]; then
+    sed -n "$((FIRST_ERR_LINE > 12 ? FIRST_ERR_LINE - 12 : 1)),$((FIRST_ERR_LINE + 25))p" "$BUILD_LOG"
+  fi
+  echo ""
   echo "=== DIAGNOSTICS TAIL ==="
   tail -n 160 "$DIAGNOSTICS" 2>/dev/null || true
   echo ""
