@@ -8,7 +8,7 @@
 #define SGKeyBackgroundStickerScale @"spotifyglass.stickers.scale"
 #define SGKeyBackgroundStickerOpacity @"spotifyglass.stickers.opacity"
 
-extern NSNotificationName const SGBackgroundStickersDidChangeNotification;
+extern NSNotificationName _Nullable const SGBackgroundStickersDidChangeNotification;
 
 typedef NS_ENUM(NSInteger, SGBackgroundStickerSurface) {
     SGBackgroundStickerSurfaceHome = 0,
