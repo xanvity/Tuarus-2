@@ -137,8 +137,12 @@ set -e
 if [ "$BUILD_STATUS" -ne 0 ]; then
   echo "Theos build failed. All errors by file:"
   grep -n -E ':(error|fatal error):' "$BUILD_LOG" | sort -u || true
-  echo "Full compiler output follows:"
-  cat "$BUILD_LOG"
+  echo ""
+  echo "=== FIRST 120 ERROR / LINKER LINES ==="
+  grep -n -E '(: (error|fatal error):|ld: |clang: error:|error: linker command failed|gmake\[[0-9]+\]: \*\*\*)' "$BUILD_LOG" | head -n 120 || true
+  echo ""
+  echo "=== FULL COMPILER OUTPUT (TAIL 600 LINES) ==="
+  tail -n 600 "$BUILD_LOG"
   echo "Compiler diagnostics saved to $DIAGNOSTICS"
   exit "$BUILD_STATUS"
 fi
