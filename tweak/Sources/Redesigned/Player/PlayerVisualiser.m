@@ -8,15 +8,56 @@
 #import <math.h>
 #import <AVFoundation/AVFoundation.h>
 #import "Shared/Haptics/SGMusicAnalyzer.h"
-#import "Shared/NOVA/NOVA.h"
-#import "Shared/NOVA/NOVAConcertEngine.h"
-#import "Shared/NOVA/NOVAConcertDirector.h"
 #import "Shared/Lyrics/Lyrics.h"
 #import "Shared/Player/PlayerEvents.h"
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Player.h"
 #import "Shared/Audio/SGRSpectrum.h"
+
+static void SGNOVAStartSetup(void) {}
+static BOOL SGNOVAEngineIsModelLoaded(void) { return NO; }
+static BOOL SGNOVAEngineIsReady(void) { return NO; }
+static NSString *SGNOVAStatus(void) { return @"Unavailable (NOVA removed)"; }
+static float SGNOVADownloadProgress(void) { return 0.0f; }
+
+@interface SGNOVAConcertEngine : NSObject
+@property (nonatomic, readonly) BOOL generating;
+@property (nonatomic, readonly) NSUInteger completedRequests;
+@property (nonatomic, readonly) NSUInteger failedRequests;
++ (instancetype)sharedEngine;
+- (void)generatePrompt:(NSString *)prompt
+             maxTokens:(NSUInteger)maxTokens
+            completion:(void (^)(NSString *generated, NSTimeInterval elapsed, NSUInteger requestID))completion;
+@end
+
+@implementation SGNOVAConcertEngine
++ (instancetype)sharedEngine {
+    static SGNOVAConcertEngine *engine;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ engine = [[self alloc] init]; });
+    return engine;
+}
+- (void)generatePrompt:(NSString *)prompt
+             maxTokens:(NSUInteger)maxTokens
+            completion:(void (^)(NSString *generated, NSTimeInterval elapsed, NSUInteger requestID))completion {
+    if (completion) completion(@"", 0, 0);
+}
+@end
+
+@interface SGNOVAConcertDirector : NSObject
++ (NSUInteger)cueIndexForTimeline:(NSArray *)timeline position:(double)position duration:(double)duration;
++ (BOOL)shouldRefillTimeline:(NSArray *)timeline cueIndex:(NSUInteger)cueIndex nextBatchStart:(double)nextBatchStart;
+@end
+
+@implementation SGNOVAConcertDirector
++ (NSUInteger)cueIndexForTimeline:(NSArray *)timeline position:(double)position duration:(double)duration {
+    return NSNotFound;
+}
++ (BOOL)shouldRefillTimeline:(NSArray *)timeline cueIndex:(NSUInteger)cueIndex nextBatchStart:(double)nextBatchStart {
+    return NO;
+}
+@end
 
 enum { kBands = SGRSpectrumBands, kPoints = 2 * kBands - 1 };
 static const float kRange = 40, kPeakFall = 4, kPeakFloor = -60;
