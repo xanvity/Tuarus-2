@@ -23,13 +23,8 @@ static NSString *const kSGDuoStateKey = @"SGDuoPlaybackState";
     }
 
     NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
-    MPRemoteCommandCenter *rcc = MPRemoteCommandCenter.sharedCommandCenter;
-
     if ([action isEqualToString:@"play"]) {
         [nc postNotificationName:@"SGCommandPlayNotification" object:nil];
-        [rcc.playCommand.targets enumerateObjectsUsingBlock:^(id obj, NSUInteger idx, BOOL *stop) {
-            (void)obj; (void)idx; *stop = YES;
-        }];
         return YES;
     }
     if ([action isEqualToString:@"pause"]) {
