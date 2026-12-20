@@ -15,7 +15,7 @@ static NSString *currentOutputRouteIdentifier(void) {
     NSArray<AVAudioSessionPortDescription *> *outputs = AVAudioSession.sharedInstance.currentRoute.outputs;
     NSMutableArray<NSString *> *identifiers = [NSMutableArray arrayWithCapacity:outputs.count];
     for (AVAudioSessionPortDescription *output in outputs) {
-        NSString *identifier = output.portUID.length ? output.portUID : output.portType;
+        NSString *identifier = output.UID.length ? output.UID : output.portType;
         if (identifier.length) [identifiers addObject:identifier];
     }
     [identifiers sortUsingSelector:@selector(compare:)];
