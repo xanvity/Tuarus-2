@@ -59,6 +59,22 @@ static void SGReshuffleUpcomingTracks(void) {
 }
 @end
 
+static BOOL SGControllerHasHeaderActionOverlap(UIViewController *controller, CGRect candidateFrame) {
+    for (UIView *subview in controller.view.subviews) {
+        if (subview == objc_getAssociatedObject(controller, &kSGQueueReshuffleButtonKey)) continue;
+        if ([subview isKindOfClass:UIButton.class] && !subview.hidden && subview.alpha > 0.01) {
+            if (CGRectIntersectsRect(subview.frame, candidateFrame)) return YES;
+        }
+        if ([subview isKindOfClass:UINavigationBar.class] && !subview.hidden) {
+            return YES;
+        }
+    }
+    if (controller.navigationItem.rightBarButtonItems.count > 0 || controller.navigationItem.rightBarButtonItem != nil) {
+        return YES;
+    }
+    return NO;
+}
+
 static UIButton *SGMakeQueueReshuffleButton(void) {
     static SGQueueReshuffleTarget *target;
     if (!target) target = [SGQueueReshuffleTarget new];
@@ -68,12 +84,9 @@ static UIButton *SGMakeQueueReshuffleButton(void) {
         [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold];
     UIButtonConfiguration *configuration = [UIButtonConfiguration plainButtonConfiguration];
     configuration.image = [UIImage systemImageNamed:@"shuffle" withConfiguration:symbolConfig];
-    configuration.title = @"Reshuffle";
-    configuration.imagePadding = 6;
-    configuration.contentInsets = NSDirectionalEdgeInsetsMake(7, 10, 7, 10);
+    configuration.contentInsets = NSDirectionalEdgeInsetsMake(7, 8, 7, 8);
     button.configuration = configuration;
     button.tintColor = UIColor.labelColor;
-    button.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
     button.accessibilityLabel = @"Reshuffle upcoming tracks";
     button.accessibilityHint = @"Randomizes the upcoming context tracks without skipping the current song";
     [button addTarget:target action:@selector(reshuffle) forControlEvents:UIControlEventTouchUpInside];
@@ -93,10 +106,13 @@ static UIButton *SGMakeQueueReshuffleButton(void) {
     }
 
     CGFloat top = self.view.safeAreaInsets.top;
-    CGFloat width = 112;
-    button.frame = CGRectMake(MAX(12, self.view.bounds.size.width - width - 16),
+    CGFloat width = 36;
+    CGRect frame = CGRectMake(MAX(12, self.view.bounds.size.width - width - 16),
                               top + 4, width, 36);
-    button.hidden = SGUpcomingTrackCount(SGKaraokePlayer()) < 2;
+    button.frame = frame;
+    BOOL hasEnoughTracks = SGUpcomingTrackCount(SGKaraokePlayer()) >= 2;
+    BOOL collides = SGControllerHasHeaderActionOverlap((UIViewController *)self, frame);
+    button.hidden = !hasEnoughTracks || collides;
 }
 %end
 
