@@ -356,12 +356,9 @@ static NSHashTable<SGTaurusVisualizerLayer *> *sg_activeVisLayers;
 - (void)tick:(CADisplayLink *)link;
 @end
 
-@implementation SGTaurusVisDriver {
-    CADisplayLink *_link;
-    CFTimeInterval _last;
-}
-
 static UIColor *SGAquaColor(void);
+
+@implementation SGTaurusVisDriver {
 
 + (instancetype)shared {
     static SGTaurusVisDriver *d;
