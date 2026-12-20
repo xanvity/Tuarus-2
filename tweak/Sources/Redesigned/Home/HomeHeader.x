@@ -291,8 +291,8 @@ static void layoutHeader(UIViewController *page) {
         if (face) {
             BOOL profileVisible = SGFlag(SGRKeyNavbarProfilePhoto, YES);
             face.hidden = !profileVisible;
-            face.alpha = profileVisible ? 1 : 0;
-            face.userInteractionEnabled = profileVisible;
+            face.alpha = profileVisible ? (1 - sg_scrollProgress) : 0;
+            face.userInteractionEnabled = profileVisible && sg_scrollProgress < 0.5;
             face.accessibilityElementsHidden = !profileVisible;
         }
         NSNumber *savedSpacing = objc_getAssociatedObject(stack, &kHomeStackSpacingKey);
