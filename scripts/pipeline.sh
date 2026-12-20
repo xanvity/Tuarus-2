@@ -110,17 +110,22 @@ DIAGNOSTICS="$ROOT/out/build-diagnostics.txt"
   echo "Swift: $(xcrun --sdk iphoneos swiftc --version 2>&1 | head -1)"
   echo "Theos: $(git -C "$THEOS" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   echo "Incremental: ${TAURUS_INCREMENTAL_BUILD:-0}"
+  echo "Verbose: ${TAURUS_VERBOSE_BUILD:-0}"
 } > "$DIAGNOSTICS"
 
 # Theos builds its Swift support tools only at MAKELEVEL 0, and `make release` hands this script MAKELEVEL 1.
 # Preserve the existing incremental/clean selection, but never discard compiler output.
+EXTRA_MAKE_ARGS=()
+if [ "${TAURUS_VERBOSE_BUILD:-0}" = "1" ]; then
+  EXTRA_MAKE_ARGS=(V=1 messages=yes)
+fi
 set +e
 if [ "${TAURUS_INCREMENTAL_BUILD:-0}" = "1" ]; then
   echo "    using cached Theos objects for an incremental build"
-  env -u MAKELEVEL gmake -k -C "$ROOT/tweak" package 2>&1 | tee "$BUILD_LOG"
+  env -u MAKELEVEL gmake -k -C "$ROOT/tweak" package "${EXTRA_MAKE_ARGS[@]}" 2>&1 | tee "$BUILD_LOG"
   BUILD_STATUS=${PIPESTATUS[0]}
 else
-  env -u MAKELEVEL gmake -k -C "$ROOT/tweak" clean package V=1 messages=yes 2>&1 | tee "$BUILD_LOG"
+  env -u MAKELEVEL gmake -k -C "$ROOT/tweak" clean package "${EXTRA_MAKE_ARGS[@]}" 2>&1 | tee "$BUILD_LOG"
   BUILD_STATUS=${PIPESTATUS[0]}
 fi
 set -e
