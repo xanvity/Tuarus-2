@@ -23,7 +23,123 @@
 #import "Shared/Player/SGLastTrack.h"
 
 static const CGFloat kRowHeight = 56, kSideMargin = 16, kIconSide = 24;
-static char kRowKey, kDecidedKey;
+static char kRowKey, kDecidedKey, kTrackKey;
+
+@interface SGLosslessTrackContext : NSObject
+@property (nonatomic, copy) NSString *title;
+@property (nonatomic, copy) NSString *artist;
+@property (nonatomic, copy) NSString *album;
+@property (nonatomic, copy) NSString *uri;
+@property (nonatomic, assign) double duration;
+@end
+
+@implementation SGLosslessTrackContext
+@end
+
+static NSString *sg_cleanTrackLabel(NSString *value) {
+    if (![value isKindOfClass:NSString.class]) return nil;
+    NSString *trimmed = [value stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    return trimmed.length ? trimmed : nil;
+}
+
+static void sg_collectStringsFromObject(id obj, NSMutableArray<NSString *> *out, int depth) {
+    if (!obj || depth > 4) return;
+    if ([obj isKindOfClass:NSString.class]) {
+        NSString *s = sg_cleanTrackLabel(obj);
+        if (s) [out addObject:s];
+        return;
+    }
+    if ([obj isKindOfClass:NSArray.class]) {
+        for (id item in (NSArray *)obj) sg_collectStringsFromObject(item, out, depth + 1);
+        return;
+    }
+    if ([obj isKindOfClass:NSDictionary.class]) {
+        for (id key in @[@"title", @"name", @"trackTitle", @"artistName", @"artist", @"subtitle", @"albumName", @"album", @"uri", @"URI"]) {
+            id val = ((NSDictionary *)obj)[key];
+            if ([val isKindOfClass:NSString.class]) {
+                NSString *s = sg_cleanTrackLabel(val);
+                if (s) [out addObject:s];
+            }
+        }
+    }
+}
+
+static SGLosslessTrackContext *sg_extractTrackContextFromView(UIView *root, UIViewController *menu) {
+    NSMutableArray<NSString *> *labels = [NSMutableArray array];
+    __block NSString *uri = nil;
+    SGForEachView(root, ^(UIView *view) {
+        NSString *ident = view.accessibilityIdentifier;
+        if (!uri && [ident isKindOfClass:NSString.class] && [ident containsString:@"spotify:track:"]) {
+            NSRange r = [ident rangeOfString:@"spotify:track:"];
+            NSString *tail = [ident substringFromIndex:r.location];
+            NSString *clean = [[tail componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] firstObject];
+            if (clean.length) uri = clean;
+        }
+        if ([view isKindOfClass:UILabel.class] && !view.hidden && view.alpha > 0.01) {
+            NSString *text = sg_cleanTrackLabel(((UILabel *)view).text);
+            if (text && ![text isEqualToString:@"⋯"] && ![text isEqualToString:@"..."]) {
+                [labels addObject:text];
+            }
+        }
+    });
+
+    if (!uri && menu) {
+        for (NSString *selName in @[@"trackURI", @"entityURI", @"uri", @"itemURI", @"contextURI"]) {
+            SEL sel = NSSelectorFromString(selName);
+            if ([menu respondsToSelector:sel]) {
+                id val = ((id (*)(id, SEL))objc_msgSend)(menu, sel);
+                if ([val isKindOfClass:NSURL.class]) val = ((NSURL *)val).absoluteString;
+                if ([val isKindOfClass:NSString.class] && [(NSString *)val hasPrefix:@"spotify:track:"]) {
+                    uri = val;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (labels.count < 1 && !uri.length) return nil;
+    SGLosslessTrackContext *ctx = [SGLosslessTrackContext new];
+    ctx.title = labels.count > 0 ? labels[0] : nil;
+    if (labels.count > 1) {
+        NSString *second = labels[1];
+        NSArray<NSString *> *parts = [second componentsSeparatedByString:@" · "];
+        if (parts.count >= 2) {
+            ctx.artist = sg_cleanTrackLabel(parts[0]);
+            ctx.album = sg_cleanTrackLabel(parts[1]);
+        } else {
+            ctx.artist = second;
+        }
+    }
+    ctx.uri = uri;
+    return ctx;
+}
+
+static SGLosslessTrackContext *sg_resolveContextForMenu(UIViewController *menu) {
+    SGLosslessTrackContext *stored = objc_getAssociatedObject(menu, &kTrackKey);
+    if (stored.title.length || stored.uri.length) return stored;
+
+    UIView *root = menu.viewIfLoaded;
+    if (root) {
+        SGLosslessTrackContext *fromMenu = sg_extractTrackContextFromView(root, menu);
+        if (fromMenu.title.length || fromMenu.uri.length) {
+            objc_setAssociatedObject(menu, &kTrackKey, fromMenu, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            return fromMenu;
+        }
+    }
+
+    // Check active presenter / top VC for playlist, album, or search row context.
+    UIViewController *host = menu.presentingViewController;
+    if (host.viewIfLoaded) {
+        NSMutableArray<NSString *> *candidates = [NSMutableArray array];
+        sg_collectStringsFromObject(host.title, candidates, 0);
+        if (candidates.count) {
+            SGLosslessTrackContext *ctx = [SGLosslessTrackContext new];
+            ctx.album = candidates.firstObject;
+            return ctx;
+        }
+    }
+    return nil;
+}
 
 #pragma mark - the icon
 
@@ -129,22 +245,22 @@ static UIFont *rowFont(void) {
 - (void)open {
     UIViewController *menu = self.menu;
     if (!menu) return;
+    SGLosslessTrackContext *ctx = sg_resolveContextForMenu(menu);
     SPTPlayerState *state = SGPlayerState();
-    NSString *title = state.track.trackTitle;
-    NSString *artist = state.track.artistName;
-    double duration = state.duration;
+    NSString *title = ctx.title.length ? ctx.title : state.track.trackTitle;
+    NSString *artist = ctx.artist.length ? ctx.artist : state.track.artistName;
+    double duration = (ctx && !ctx.title.length) ? state.duration : 0;
     if (!title.length) {
         UIAlertController *none = [UIAlertController alertControllerWithTitle:@"Lossless"
-            message:@"Play the song first: the download takes the track that is playing." preferredStyle:UIAlertControllerStyleAlert];
+            message:@"Could not read the song from this menu. Try opening the song or playing it first." preferredStyle:UIAlertControllerStyleAlert];
         [none addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
         [menu presentViewController:none animated:YES completion:nil];
         return;
     }
-    // What the Downloads page will show for the file, taken now while this track is the one playing: the Spotify
-    // track it plays with, and its cover.
+    // What the Downloads page will show for the file, using the menu's song when available and falling back to the playing track.
     SGShownTrack *shown = SGShownTrackNow();
-    NSString *uri = shown.current ? shown.uri : SGURIString(state.track.URI);
-    NSString *album = shown.current ? shown.album : nil;
+    NSString *uri = ctx.uri.length ? ctx.uri : (shown.current ? shown.uri : SGURIString(state.track.URI));
+    NSString *album = ctx.album.length ? ctx.album : (shown.current ? shown.album : nil);
     // The search signs in with the Soulseek account saved in Mod Settings; without one the result says so.
     // The card goes up once Spotify's menu is gone; the song keeps playing and the app stays usable.
     [menu dismissViewControllerAnimated:YES completion:^{
@@ -231,7 +347,14 @@ static void install(UIViewController *menu) {
 %hook _TtC24ContextMenu_InternalImpl25ContextMenuViewController
 - (void)viewDidLayoutSubviews {
     %orig;
-    install((UIViewController *)self);
+    UIViewController *selfVC = (UIViewController *)self;
+    if (selfVC.viewIfLoaded && !objc_getAssociatedObject(selfVC, &kTrackKey)) {
+        SGLosslessTrackContext *ctx = sg_extractTrackContextFromView(selfVC.viewIfLoaded, selfVC);
+        if (ctx.title.length || ctx.uri.length) {
+            objc_setAssociatedObject(selfVC, &kTrackKey, ctx, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+    }
+    install(selfVC);
 }
 %end
 
