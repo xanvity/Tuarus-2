@@ -1,0 +1,608 @@
+import express from 'express';
+import { Firestore } from '@google-cloud/firestore';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { z } from 'zod';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+
+const PORT = Number(process.env.PORT || 8080);
+const BASE_URL = String(process.env.BASE_URL || '').replace(/\/+$/, '');
+const PROJECT_ID = String(process.env.GITLAB_PROJECT_ID || '89550765');
+const GITLAB_API = String(process.env.GITLAB_API_URL || 'https://gitlab.com/api/v4').replace(/\/+$/, '');
+const GITLAB_OAUTH_ID = process.env.GITLAB_OAUTH_CLIENT_ID || '';
+const GITLAB_OAUTH_SECRET = process.env.GITLAB_OAUTH_CLIENT_SECRET || '';
+const KEY_HEX = process.env.APP_ENCRYPTION_KEY || '';
+
+if (!BASE_URL.startsWith('https://')) throw new Error('BASE_URL must be the public HTTPS Cloud Run URL.');
+if (!GITLAB_OAUTH_ID || !GITLAB_OAUTH_SECRET) throw new Error('Set GITLAB_OAUTH_CLIENT_ID and GITLAB_OAUTH_CLIENT_SECRET.');
+if (!/^[a-fA-F0-9]{64}$/.test(KEY_HEX)) throw new Error('APP_ENCRYPTION_KEY must be 64 hexadecimal characters.');
+const ENCRYPTION_KEY = Buffer.from(KEY_HEX, 'hex');
+const db = new Firestore(process.env.GOOGLE_CLOUD_PROJECT ? { projectId: process.env.GOOGLE_CLOUD_PROJECT } : {});
+const app = express();
+
+app.disable('x-powered-by');
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: false, limit: '2mb' }));
+
+const sha = (value) => createHash('sha256').update(String(value)).digest('hex');
+const hmac = (value) => createHmac('sha256', ENCRYPTION_KEY).update(String(value)).digest('base64url');
+const randomId = (bytes = 32) => randomBytes(bytes).toString('base64url');
+
+function seal(value) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', ENCRYPTION_KEY, iv);
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64url');
+}
+
+function unseal(value) {
+  const raw = Buffer.from(String(value), 'base64url');
+  if (raw.length < 29) throw new Error('Invalid encrypted payload.');
+  const decipher = createDecipheriv('aes-256-gcm', ENCRYPTION_KEY, raw.subarray(0, 12));
+  decipher.setAuthTag(raw.subarray(12, 28));
+  return JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8'));
+}
+
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+function htmlEscape(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character]);
+}
+
+function page(title, body) {
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' +
+    htmlEscape(title) +
+    '</title><style>body{font:16px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;background:#111;color:#f5f5f5;margin:0;padding:24px}main{max-width:900px;margin:0 auto}h1{font-size:25px}p{line-height:1.5;color:#c8c8c8}.panel{background:#1c1c1c;border:1px solid #393939;border-radius:12px;padding:16px;margin:16px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto;background:#090909;padding:12px;border-radius:8px;font:13px ui-monospace,monospace}.warning{color:#ffd166}button{background:#1db954;color:#07150b;border:0;border-radius:999px;padding:14px 22px;font-weight:700;font-size:16px}button:focus{outline:3px solid #fff}a{color:#9ed6ff}</style></head><body><main>' +
+    body + '</main></body></html>';
+}
+
+function setSecureHeaders(res) {
+  res.set({
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+  });
+}
+
+function googleRedirectUriAllowed(uri) {
+  try {
+    const parsed = new URL(uri);
+    return parsed.protocol === 'https:' &&
+      /^oauth-redirect(?:-sandbox|-test)?\.googleusercontent\.com$/.test(parsed.hostname) &&
+      /^\/(?:r|a)\/[^/]+\/?$/.test(parsed.pathname);
+  } catch { return false; }
+}
+
+function clientSecret(clientId) {
+  return hmac('gemini-client:' + clientId);
+}
+
+function validateClient(clientId, secret, authMethod) {
+  if (typeof clientId !== 'string' || !/^taurus_[A-Za-z0-9_-]{20,}$/.test(clientId)) return false;
+  if (authMethod === 'none') return true;
+  return typeof secret === 'string' && safeEqual(clientSecret(clientId), secret);
+}
+
+function readClientCredentials(req) {
+  const header = String(req.headers.authorization || '');
+  if (header.startsWith('Basic ')) {
+    const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
+    const separator = decoded.indexOf(':');
+    if (separator >= 0) return { clientId: decoded.slice(0, separator), secret: decoded.slice(separator + 1), method: 'client_secret_basic' };
+  }
+  return {
+    clientId: String(req.body?.client_id || ''),
+    secret: String(req.body?.client_secret || ''),
+    method: String(req.body?.client_secret ? 'client_secret_post' : 'none')
+  };
+}
+
+async function gitlabRequest(accessToken, path, options = {}) {
+  const response = await fetch(GITLAB_API + path, {
+    ...options,
+    headers: {
+      Accept: 'application/json',
+      Authorization: 'Bearer ' + accessToken,
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.headers || {})
+    }
+  });
+  const text = await response.text();
+  let data;
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { message: text }; }
+  if (!response.ok) {
+    const message = typeof data.message === 'string' ? data.message : JSON.stringify(data.message || data);
+    const error = new Error('GitLab returned HTTP ' + response.status + ': ' + message.slice(0, 500));
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+async function exchangeGitLabCode(code) {
+  const body = new URLSearchParams({
+    client_id: GITLAB_OAUTH_ID,
+    client_secret: GITLAB_OAUTH_SECRET,
+    code,
+    grant_type: 'authorization_code',
+    redirect_uri: BASE_URL + '/oauth/gitlab/callback'
+  });
+  const response = await fetch('https://gitlab.com/oauth/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+    body
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token || !data.refresh_token) throw new Error('GitLab OAuth code exchange failed: ' + JSON.stringify(data).slice(0, 400));
+  return data;
+}
+
+async function refreshGitLabToken(refreshToken) {
+  const body = new URLSearchParams({
+    client_id: GITLAB_OAUTH_ID,
+    client_secret: GITLAB_OAUTH_SECRET,
+    refresh_token: refreshToken,
+    grant_type: 'refresh_token',
+    redirect_uri: BASE_URL + '/oauth/gitlab/callback'
+  });
+  const response = await fetch('https://gitlab.com/oauth/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+    body
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token || !data.refresh_token) throw new Error('GitLab token refresh failed. Reconnect the Taurus 2 MCP app.');
+  return data;
+}
+
+async function issueMcpAccessToken(gitlabToken, expiresIn, clientId) {
+  const token = randomId(32);
+  const expiresAt = Date.now() + Math.max(60, Number(expiresIn || 7200) - 60) * 1000;
+  await db.collection('oauth_access').doc(sha(token)).set({
+    sealed: seal({ gitlabAccessToken: gitlabToken, clientId, expiresAt }),
+    expiresAt
+  });
+  return { access_token: token, token_type: 'Bearer', expires_in: Math.max(60, Math.floor((expiresAt - Date.now()) / 1000)) };
+}
+
+function authChallenge(res) {
+  res.set('WWW-Authenticate', 'Bearer resource_metadata="' + BASE_URL + '/.well-known/oauth-protected-resource"');
+  return res.status(401).json({ error: 'unauthorized', error_description: 'Connect your GitLab account to Taurus 2 MCP.' });
+}
+
+async function getGitLabAccessToken(req, res) {
+  const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
+  if (!match) { authChallenge(res); return null; }
+  const snapshot = await db.collection('oauth_access').doc(sha(match[1])).get();
+  if (!snapshot.exists) { authChallenge(res); return null; }
+  const payload = unseal(snapshot.data().sealed);
+  if (payload.expiresAt <= Date.now()) {
+    await snapshot.ref.delete().catch(() => {});
+    authChallenge(res);
+    return null;
+  }
+  return payload.gitlabAccessToken;
+}
+
+app.get('/healthz', (_req, res) => res.status(200).json({ ok: true, service: 'taurus-2-gemini-mcp' }));
+app.get('/', (_req, res) => res.status(200).json({
+  name: 'Taurus 2 MCP',
+  endpoint: BASE_URL + '/mcp',
+  status: 'ready',
+  authentication: 'GitLab OAuth 2.1 with PKCE',
+  repository: 'useriscoolb/taurus-3'
+}));
+
+app.get('/.well-known/oauth-authorization-server', (_req, res) => res.json({
+  issuer: BASE_URL,
+  authorization_endpoint: BASE_URL + '/oauth/authorize',
+  token_endpoint: BASE_URL + '/oauth/token',
+  registration_endpoint: BASE_URL + '/oauth/register',
+  revocation_endpoint: BASE_URL + '/oauth/revoke',
+  response_types_supported: ['code'],
+  grant_types_supported: ['authorization_code', 'refresh_token'],
+  code_challenge_methods_supported: ['S256'],
+  token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
+  scopes_supported: ['gitlab']
+}));
+
+app.get('/.well-known/oauth-protected-resource', (_req, res) => res.json({
+  resource: BASE_URL + '/mcp',
+  authorization_servers: [BASE_URL],
+  scopes_supported: ['gitlab'],
+  bearer_methods_supported: ['header']
+}));
+
+app.post('/oauth/register', (req, res) => {
+  const input = req.body || {};
+  const redirects = Array.isArray(input.redirect_uris) ? input.redirect_uris : [];
+  if (!redirects.length || redirects.length > 10 || redirects.some((uri) => !googleRedirectUriAllowed(uri))) {
+    return res.status(400).json({ error: 'invalid_client_metadata', error_description: 'Only official Gemini OAuth redirect URIs are accepted.' });
+  }
+  const method = ['none', 'client_secret_post', 'client_secret_basic'].includes(input.token_endpoint_auth_method)
+    ? input.token_endpoint_auth_method : 'client_secret_post';
+  const clientId = 'taurus_' + randomId(24);
+  const result = {
+    client_id: clientId,
+    client_id_issued_at: Math.floor(Date.now() / 1000),
+    client_name: String(input.client_name || 'Gemini Taurus 2 MCP').slice(0, 100),
+    redirect_uris: redirects,
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
+    token_endpoint_auth_method: method
+  };
+  if (method !== 'none') {
+    result.client_secret = clientSecret(clientId);
+    result.client_secret_expires_at = 0;
+  }
+  return res.status(201).json(result);
+});
+
+app.get('/oauth/authorize', async (req, res) => {
+  const clientId = String(req.query.client_id || '');
+  const redirectUri = String(req.query.redirect_uri || '');
+  const state = String(req.query.state || '');
+  const challenge = String(req.query.code_challenge || '');
+  const method = String(req.query.code_challenge_method || '');
+  if (!validateClient(clientId, '', 'none') || !googleRedirectUriAllowed(redirectUri) ||
+      !state || state.length > 1024 || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge) ||
+      method !== 'S256' || req.query.response_type !== 'code') {
+    return res.status(400).send('Invalid OAuth authorization request.');
+  }
+  const stateId = randomId(24);
+  await db.collection('oauth_states').doc(stateId).set({
+    sealed: seal({ clientId, redirectUri, state, challenge, scope: String(req.query.scope || 'gitlab') }),
+    expiresAt: Date.now() + 10 * 60 * 1000
+  });
+  const url = new URL('https://gitlab.com/oauth/authorize');
+  url.searchParams.set('client_id', GITLAB_OAUTH_ID);
+  url.searchParams.set('redirect_uri', BASE_URL + '/oauth/gitlab/callback');
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('state', stateId);
+  url.searchParams.set('scope', 'api');
+  return res.redirect(302, url.toString());
+});
+
+app.get('/oauth/gitlab/callback', async (req, res) => {
+  try {
+    const stateId = String(req.query.state || '');
+    const stateRef = db.collection('oauth_states').doc(stateId);
+    const stateSnapshot = await stateRef.get();
+    if (!stateSnapshot.exists) return res.status(400).send('This sign-in link expired. Start the Gemini connection again.');
+    const state = unseal(stateSnapshot.data().sealed);
+    await stateRef.delete();
+    if (Number(stateSnapshot.data().expiresAt) < Date.now()) return res.status(400).send('This sign-in link expired. Start again.');
+    if (req.query.error) return res.status(400).send('GitLab authorization was cancelled.');
+    const tokens = await exchangeGitLabCode(String(req.query.code || ''));
+    const code = randomId(32);
+    await db.collection('oauth_codes').doc(sha(code)).set({
+      sealed: seal({
+        clientId: state.clientId,
+        redirectUri: state.redirectUri,
+        challenge: state.challenge,
+        gitlabAccessToken: tokens.access_token,
+        gitlabRefreshToken: tokens.refresh_token,
+        expiresIn: tokens.expires_in || 7200
+      }),
+      expiresAt: Date.now() + 5 * 60 * 1000
+    });
+    const redirect = new URL(state.redirectUri);
+    redirect.searchParams.set('code', code);
+    redirect.searchParams.set('state', state.state);
+    return res.redirect(302, redirect.toString());
+  } catch (error) {
+    console.error('GitLab OAuth callback failed:', error.message);
+    return res.status(500).send('GitLab sign-in failed. Return to Gemini and try connecting again.');
+  }
+});
+
+app.post('/oauth/token', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const credentials = readClientCredentials(req);
+    const grant = String(body.grant_type || '');
+    let clientId = credentials.clientId;
+    if (grant === 'authorization_code') {
+      const code = String(body.code || '');
+      const codeRef = db.collection('oauth_codes').doc(sha(code));
+      const codeSnapshot = await codeRef.get();
+      if (!codeSnapshot.exists) return res.status(400).json({ error: 'invalid_grant' });
+      const data = unseal(codeSnapshot.data().sealed);
+      if (Number(codeSnapshot.data().expiresAt) < Date.now() || data.clientId !== clientId ||
+          data.redirectUri !== String(body.redirect_uri || '') || !body.code_verifier ||
+          !safeEqual(createHash('sha256').update(String(body.code_verifier)).digest('base64url'), data.challenge)) {
+        return res.status(400).json({ error: 'invalid_grant' });
+      }
+      if (!validateClient(clientId, credentials.secret, credentials.method)) return res.status(401).json({ error: 'invalid_client' });
+      await codeRef.delete();
+      const access = await issueMcpAccessToken(data.gitlabAccessToken, data.expiresIn, clientId);
+      const refreshToken = randomId(32);
+      await db.collection('oauth_refresh').doc(sha(refreshToken)).set({
+        sealed: seal({ clientId, gitlabRefreshToken: data.gitlabRefreshToken }),
+        createdAt: Date.now()
+      });
+      return res.json({ ...access, refresh_token: refreshToken, scope: 'gitlab' });
+    }
+
+    if (grant === 'refresh_token') {
+      const refreshToken = String(body.refresh_token || '');
+      const refreshRef = db.collection('oauth_refresh').doc(sha(refreshToken));
+      const refreshSnapshot = await refreshRef.get();
+      if (!refreshSnapshot.exists) return res.status(400).json({ error: 'invalid_grant' });
+      const refreshData = unseal(refreshSnapshot.data().sealed);
+      clientId = credentials.clientId || refreshData.clientId;
+      if (refreshData.clientId !== clientId || !validateClient(clientId, credentials.secret, credentials.method)) {
+        return res.status(401).json({ error: 'invalid_client' });
+      }
+      const rotated = await refreshGitLabToken(refreshData.gitlabRefreshToken);
+      await refreshRef.set({
+        sealed: seal({ clientId, gitlabRefreshToken: rotated.refresh_token }),
+        createdAt: refreshSnapshot.data().createdAt || Date.now()
+      });
+      const access = await issueMcpAccessToken(rotated.access_token, rotated.expires_in || 7200, clientId);
+      return res.json({ ...access, refresh_token: refreshToken, scope: 'gitlab' });
+    }
+    return res.status(400).json({ error: 'unsupported_grant_type' });
+  } catch (error) {
+    console.error('OAuth token endpoint failed:', error.message);
+    return res.status(500).json({ error: 'server_error', error_description: 'OAuth token exchange failed.' });
+  }
+});
+
+app.post('/oauth/revoke', async (req, res) => {
+  const token = String(req.body?.token || '');
+  if (token) {
+    await Promise.all([
+      db.collection('oauth_access').doc(sha(token)).delete().catch(() => {}),
+      db.collection('oauth_refresh').doc(sha(token)).delete().catch(() => {})
+    ]);
+  }
+  return res.status(200).json({});
+});
+
+function allowedEditPath(path) {
+  if (typeof path !== 'string' || !path || path.length > 240 || path.startsWith('/') ||
+      path.includes('..') || path.includes('\\') || path.startsWith('mcp/') ||
+      path.startsWith('.') || /(?:^|\/)\.env(?:\.|$)/i.test(path) ||
+      /\.(?:p12|mobileprovision|ipa|deb|key|pem)$/i.test(path)) return false;
+  if (['.gitlab-ci.yml', 'codemagic.yaml', 'version.txt', '.release-please-manifest.json', 'Makefile'].includes(path)) return false;
+  return ['tweak/Sources/', 'tweak/Resources/', 'docs/', 'harness/', 'tests/', 'extension/', 'wallpapers/', 'scripts/']
+    .some((prefix) => path.startsWith(prefix));
+}
+
+async function getRepositoryFile(accessToken, path) {
+  const url = '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/files/' + encodeURIComponent(path) + '?ref=main';
+  return gitlabRequest(accessToken, url);
+}
+
+function decodeGitLabFile(file) {
+  return Buffer.from(String(file.content || ''), 'base64').toString('utf8');
+}
+
+function resultText(value) {
+  return { content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] };
+}
+
+function createMcpServer(gitlabToken) {
+  const server = new McpServer({
+    name: 'taurus-2-mcp',
+    version: '1.0.0',
+    instructions: 'You are connected to the Taurus 2 Spotify tweak repository useriscoolb/taurus-3 on main. Use search_taurus, list_files, read_file, and inspect_commits to understand the real code before proposing changes. Never guess file contents. To change code, call request_file_edit with complete proposed file content and a concise commit message. That tool only creates a pending review link; it does not commit. Present the approval_url and explain the diff. A human must open that link and press Approve commit to main before any GitLab commit is created. Never claim a change was committed until the approval page reports success.'
+  });
+
+  server.registerTool('search_taurus', {
+    title: 'Search Taurus 2 source',
+    description: 'Search tracked GitLab repository blobs for code, symbols, settings, selectors, and documentation. Read matching files before proposing edits.',
+    inputSchema: { query: z.string().min(2).max(200) },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ query }) => {
+    const results = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/search?scope=blobs&search=' + encodeURIComponent(query) + '&per_page=20');
+    return resultText(results.map((item) => ({
+      filename: item.filename, path: item.path, ref: item.ref,
+      startline: item.startline, data: String(item.data || '').slice(0, 4000)
+    })));
+  });
+
+  server.registerTool('list_files', {
+    title: 'List Taurus 2 files',
+    description: 'List repository files and directories on main. Optionally limit results to a repository folder path. Returns up to 300 entries.',
+    inputSchema: { path: z.string().max(200).optional() },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ path }) => {
+    const all = [];
+    for (let pageNumber = 1; pageNumber <= 3; pageNumber += 1) {
+      let url = '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/tree?ref=main&recursive=true&per_page=100&page=' + pageNumber;
+      if (path) url += '&path=' + encodeURIComponent(path);
+      const batch = await gitlabRequest(gitlabToken, url);
+      all.push(...batch);
+      if (batch.length < 100) break;
+    }
+    return resultText(all.slice(0, 300).map((item) => ({ type: item.type, path: item.path })));
+  });
+
+  server.registerTool('read_file', {
+    title: 'Read Taurus 2 file',
+    description: 'Read a text file from the main branch. Binary assets are not returned. Large files are truncated at 100,000 characters.',
+    inputSchema: { path: z.string().min(1).max(240) },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ path }) => {
+    if (path.startsWith('/') || path.includes('..') || /\.(?:p12|mobileprovision|ipa|deb|key|pem)$/i.test(path)) {
+      throw new Error('That path cannot be read through Taurus 2 MCP.');
+    }
+    const file = await getRepositoryFile(gitlabToken, path);
+    const content = decodeGitLabFile(file);
+    return resultText({
+      path: file.file_path, branch: 'main', last_commit_id: file.last_commit_id,
+      content: content.length > 100000 ? content.slice(0, 100000) + '\n\n[Truncated at 100,000 characters]' : content
+    });
+  });
+
+  server.registerTool('inspect_commits', {
+    title: 'Inspect Taurus 2 commits',
+    description: 'Inspect recent commit history on main, including SHA, message, author, and timestamp.',
+    inputSchema: { limit: z.number().int().min(1).max(20).optional() },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ limit = 10 }) => {
+    const commits = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/commits?ref_name=main&per_page=' + limit);
+    return resultText(commits.map((commit) => ({
+      id: commit.id, short_id: commit.short_id, title: commit.title, message: commit.message,
+      author_name: commit.author_name, committed_date: commit.committed_date, web_url: commit.web_url
+    })));
+  });
+
+  server.registerTool('request_file_edit', {
+    title: 'Prepare Taurus 2 file edit for approval',
+    description: 'Prepare a complete file replacement and create a private review link. This does not commit anything. The user must open the approval link and press Approve commit. Edits are limited to source, resource, docs, harness, tests, extension, wallpapers, and scripts folders; deployment, signing, version, and MCP files are protected.',
+    inputSchema: {
+      path: z.string().min(1).max(240),
+      content: z.string().max(200000),
+      commit_message: z.string().min(3).max(120)
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }
+  }, async ({ path, content, commit_message }) => {
+    if (!allowedEditPath(path)) throw new Error('This path is protected or outside the editable Taurus source folders.');
+    const existing = await getRepositoryFile(gitlabToken, path).catch((error) => {
+      if (error.status === 404) return null;
+      throw error;
+    });
+    if (existing && existing.encoding !== 'base64') throw new Error('Only text files can be edited.');
+    const before = existing ? decodeGitLabFile(existing) : '';
+    const proposalId = randomId(32);
+    const proposal = {
+      path, content, before, action: existing ? 'update' : 'create',
+      expectedLastCommitId: existing?.last_commit_id || null,
+      commitMessage: commit_message, gitlabAccessToken: gitlabToken,
+      createdAt: Date.now(), expiresAt: Date.now() + 15 * 60 * 1000
+    };
+    await db.collection('pending_commits').doc(sha(proposalId)).set({
+      sealed: seal(proposal), status: 'pending', expiresAt: proposal.expiresAt
+    });
+    return resultText({
+      status: 'awaiting_human_approval', path, action: proposal.action,
+      commit_message, approval_url: BASE_URL + '/approve/' + proposalId,
+      expires_in_minutes: 15,
+      note: 'No repository commit has been made. The human must open approval_url and press Approve commit to main.'
+    });
+  });
+
+  return server;
+}
+
+app.get('/approve/:proposalId', async (req, res) => {
+  setSecureHeaders(res);
+  try {
+    const snapshot = await db.collection('pending_commits').doc(sha(req.params.proposalId)).get();
+    if (!snapshot.exists || snapshot.data().status !== 'pending') {
+      return res.status(404).send(page('Proposal unavailable', '<h1>Proposal unavailable</h1><p>This review link is invalid, expired, or already used.</p>'));
+    }
+    const proposal = unseal(snapshot.data().sealed);
+    if (proposal.expiresAt < Date.now()) {
+      await snapshot.ref.delete();
+      return res.status(410).send(page('Proposal expired', '<h1>Proposal expired</h1><p>Ask Gemini to prepare the edit again.</p>'));
+    }
+    const body = '<h1>Review Taurus 2 change</h1><p>Nothing has been committed yet. Check the complete before and proposed versions below.</p>' +
+      '<section class="panel"><strong>File</strong><p>' + htmlEscape(proposal.path) + '</p><strong>Commit message</strong><p>' + htmlEscape(proposal.commitMessage) + '</p><p class="warning">This will commit directly to main after you approve.</p></section>' +
+      '<section class="panel"><h2>Current file</h2><pre>' + htmlEscape(proposal.before || '[New file]') + '</pre></section>' +
+      '<section class="panel"><h2>Proposed file</h2><pre>' + htmlEscape(proposal.content) + '</pre></section>' +
+      '<form method="post" action="/approve/' + encodeURIComponent(req.params.proposalId) + '">' +
+      '<button type="submit" name="confirm" value="approve">Approve commit to main</button></form>' +
+      '<p>Do not approve if you did not request this change.</p>';
+    return res.status(200).send(page('Review Taurus 2 change', body));
+  } catch (error) {
+    console.error('Approval preview failed:', error.message);
+    return res.status(500).send(page('Review error', '<h1>Could not load review</h1><p>Please ask Gemini to prepare the change again.</p>'));
+  }
+});
+
+app.post('/approve/:proposalId', async (req, res) => {
+  setSecureHeaders(res);
+  if (req.body?.confirm !== 'approve') return res.status(400).send(page('Approval required', '<h1>Approval required</h1><p>Use the approval button to continue.</p>'));
+  const ref = db.collection('pending_commits').doc(sha(req.params.proposalId));
+  try {
+    let proposal;
+    await db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(ref);
+      if (!snapshot.exists || snapshot.data().status !== 'pending') throw new Error('This proposal is invalid, expired, or already used.');
+      proposal = unseal(snapshot.data().sealed);
+      if (proposal.expiresAt < Date.now()) throw new Error('This proposal expired. Ask Gemini to prepare it again.');
+      transaction.update(ref, { status: 'processing' });
+    });
+
+    const current = await getRepositoryFile(proposal.gitlabAccessToken, proposal.path).catch((error) => {
+      if (error.status === 404) return null;
+      throw error;
+    });
+    if (proposal.action === 'update' && (!current || current.last_commit_id !== proposal.expectedLastCommitId)) {
+      await ref.update({ status: 'stale' });
+      return res.status(409).send(page('File changed', '<h1>File changed since review</h1><p>The main branch changed after this proposal was prepared. No commit was made. Ask Gemini to read the latest file and prepare a fresh edit.</p>'));
+    }
+    if (proposal.action === 'create' && current) {
+      await ref.update({ status: 'stale' });
+      return res.status(409).send(page('File already exists', '<h1>File already exists</h1><p>No commit was made. Ask Gemini to review the existing file.</p>'));
+    }
+
+    const action = { action: proposal.action, file_path: proposal.path, content: proposal.content, encoding: 'text' };
+    if (proposal.action === 'update') action.last_commit_id = proposal.expectedLastCommitId;
+    const commit = await gitlabRequest(proposal.gitlabAccessToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/commits', {
+        method: 'POST',
+        body: JSON.stringify({ branch: 'main', commit_message: proposal.commitMessage, actions: [action] })
+      });
+    await ref.update({ status: 'committed', commitId: commit.id, committedAt: Date.now() });
+    const body = '<h1>Commit created</h1><p>Your approval was recorded and the change was committed to main.</p><section class="panel"><strong>' +
+      htmlEscape(proposal.path) + '</strong><p>' + htmlEscape(commit.title || proposal.commitMessage) + '</p><p><a href="' +
+      htmlEscape(commit.web_url) + '">Open GitLab commit</a></p></section>';
+    return res.status(200).send(page('Taurus 2 commit created', body));
+  } catch (error) {
+    console.error('Approved commit failed:', error.message);
+    await ref.update({ status: 'failed' }).catch(() => {});
+    return res.status(error.status === 401 ? 401 : 400).send(page('Commit not created', '<h1>Commit not created</h1><p>' +
+      htmlEscape(error.message) + '</p><p>No successful commit was reported. Ask Gemini to reconnect or prepare the change again.</p>'));
+  }
+});
+
+app.options('/mcp', (_req, res) => res.status(204).set({
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, MCP-Protocol-Version, MCP-Session-Id'
+}).end());
+
+app.post('/mcp', async (req, res) => {
+  res.set({
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Expose-Headers': 'MCP-Session-Id, WWW-Authenticate'
+  });
+  try {
+    const gitlabToken = await getGitLabAccessToken(req, res);
+    if (!gitlabToken) return;
+    const server = createMcpServer(gitlabToken);
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    res.on('close', () => {
+      void transport.close().catch(() => {});
+      void server.close().catch(() => {});
+    });
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  } catch (error) {
+    console.error('MCP request failed:', error.message);
+    if (!res.headersSent) res.status(500).json({ error: 'MCP request failed.' });
+  }
+});
+
+app.all('/mcp', (_req, res) => res.status(405).json({ error: 'Use Streamable HTTP POST for MCP requests.' }));
+
+app.use((error, _req, res, _next) => {
+  console.error('Unhandled request error:', error.message);
+  if (!res.headersSent) res.status(500).json({ error: 'Internal server error.' });
+});
+
+app.listen(PORT, '0.0.0.0', () => console.log('Taurus 2 MCP listening on port ' + PORT));
