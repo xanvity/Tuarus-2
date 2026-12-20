@@ -110,7 +110,6 @@ workflows:
             cat > "$STUB_DIR/spotifyglass-Swift.h" <<'STUB'
 #pragma once
 #import <Foundation/Foundation.h>
-@class NSString;
 STUB
             SG_VER="$(cat version.txt 2>/dev/null || echo 0.0.0)"
             CLANG_INC=(
