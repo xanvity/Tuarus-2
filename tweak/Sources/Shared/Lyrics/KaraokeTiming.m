@@ -320,8 +320,8 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesFromBody(NSData *body) {
     const uint8_t *bytes = body.bytes;
     NSUInteger offset = 0;
     if (body.length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) offset = 3;
-    while (offset < body.length && (bytes[offset] == ' ' || bytes[offset] == '\\n'
-           || bytes[offset] == '\\r' || bytes[offset] == '\\t')) offset++;
+    while (offset < body.length && (bytes[offset] == ' ' || bytes[offset] == '\n'
+           || bytes[offset] == '\r' || bytes[offset] == '\t')) offset++;
     if (offset < body.length && bytes[offset] == '{') {
         NSData *json = offset ? [body subdataWithRange:NSMakeRange(offset, body.length - offset)] : body;
         return fromJSON(json);
