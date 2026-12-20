@@ -340,20 +340,38 @@ static void appleMusicFavoriteStar(UIView *host) {
     BOOL added = appleMusicControlSelected(button);
     SGRReadAddTo(button, &added);
     button.accessibilityLabel = added ? @"Remove from Favorites" : @"Add to Favorites";
-    SGRGlyphView *star = glyphFor(button, added ? @"star.fill" : @"star", 25.0);
+    SGRGlyphView *star = glyphFor(button, added ? @"star.fill" : @"star", 23.0);
     [star setSymbol:added ? @"star.fill" : @"star" animated:NO force:NO];
-    star.tintColor = SGRPrimary();
+    star.tintColor = added ? [UIColor colorWithRed:0.98 green:0.14 blue:0.24 alpha:1.0]
+                           : [UIColor colorWithWhite:1.0 alpha:0.78];
     // Draw in the information unit rather than inside Spotify's tiny button content view;
     // this prevents the star from being clipped by the nested icon container.
-    star.bounds = CGRectMake(0, 0, 32, 32);
+    star.bounds = CGRectMake(0, 0, 30, 30);
     star.contentMode = UIViewContentModeScaleAspectFit;
     star.clipsToBounds = NO;
     if (star.superview != host) [host addSubview:star];
-    star.center = [button convertPoint:CGPointMake(CGRectGetMidX(button.bounds), CGRectGetMidY(button.bounds)) toView:host];
+    CGRect buttonFrameInHost = [button convertRect:button.bounds toView:host];
+    CGFloat rightEdge = CGRectGetMaxX(host.bounds) - 8.0;
+    CGFloat starX = MIN(CGRectGetMidX(buttonFrameInHost), rightEdge - CGRectGetMidX(star.bounds));
+    star.center = CGPointMake(starX, CGRectGetMidY(buttonFrameInHost));
     star.hidden = NO;
     star.alpha = 1;
     star.userInteractionEnabled = NO;
     if (host.subviews.lastObject != star) [host bringSubviewToFront:star];
+
+    // Reserve right-side clearance on labels so long titles/artists never collide with the star.
+    CGFloat reserveWidth = MAX(36.0, CGRectGetMaxX(host.bounds) - (star.center.x - CGRectGetMidX(star.bounds)) + 10.0);
+    SGForEachView(host, ^(UIView *view) {
+        if (![view isKindOfClass:UILabel.class]) return;
+        UILabel *label = (UILabel *)view;
+        CGRect labelFrame = [label convertRect:label.bounds toView:host];
+        if (CGRectGetMaxX(labelFrame) > star.center.x - CGRectGetMidX(star.bounds) - 6.0) {
+            CGFloat targetWidth = MAX(40.0, label.bounds.size.width - reserveWidth * 0.35);
+            if (label.bounds.size.width > targetWidth) {
+                label.preferredMaxLayoutWidth = targetWidth;
+            }
+        }
+    });
 }
 
 static BOOL hasInteractiveToggleDescendant(UIView *view) {
@@ -401,9 +419,9 @@ static BOOL appleMusicShuffleActive(SPTPlayerState *state) {
 }
 
 static UIColor *appleMusicToggleTint(BOOL active) {
-    // Apple Music's active transport toggles use its signature red, not the
-    // artwork-derived Taurus accent. Inactive controls stay softly white.
-    return active ? (SGRAccentColor() ?: [UIColor colorWithRed:0.98 green:0.14 blue:0.24 alpha:1.0])
+    // Apple Music's active transport toggles use its signature red so they stay
+    // distinct from the artwork-derived accent and soft-white inactive state.
+    return active ? [UIColor colorWithRed:0.98 green:0.14 blue:0.24 alpha:1.0]
                   : [UIColor colorWithWhite:1.0 alpha:0.68];
 }
 
