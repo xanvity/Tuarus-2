@@ -47,28 +47,10 @@ static void SGReshuffleUpcomingTracks(void) {
     }
 }
 
-static UIButton *SGMakeQueueReshuffleButton(void) {
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-    UIImageSymbolConfiguration *symbolConfig =
-        [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold];
-    [button setImage:[UIImage systemImageNamed:@"shuffle" withConfiguration:symbolConfig]
-            forState:UIControlStateNormal];
-    [button setTitle:@"Reshuffle" forState:UIControlStateNormal];
-    button.tintColor = UIColor.labelColor;
-    button.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-    button.contentEdgeInsets = UIEdgeInsetsMake(7, 10, 7, 10);
-    button.imageEdgeInsets = UIEdgeInsetsMake(0, -3, 0, 3);
-    button.accessibilityLabel = @"Reshuffle upcoming tracks";
-    button.accessibilityHint = @"Randomizes the upcoming context tracks without skipping the current song";
-    [button addTarget:NSClassFromString(@"SGQueueReshuffleTarget").new
-               action:NSSelectorFromString(@"reshuffle")
-     forControlEvents:UIControlEventTouchUpInside];
-    return button;
-}
-
 @interface SGQueueReshuffleTarget : NSObject
 - (void)reshuffle;
 @end
+
 @implementation SGQueueReshuffleTarget
 - (void)reshuffle {
     UIImpactFeedbackGenerator *feedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
@@ -76,6 +58,24 @@ static UIButton *SGMakeQueueReshuffleButton(void) {
     SGReshuffleUpcomingTracks();
 }
 @end
+
+static UIButton *SGMakeQueueReshuffleButton(void) {
+    static SGQueueReshuffleTarget *target;
+    if (!target) target = [SGQueueReshuffleTarget new];
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    UIImageSymbolConfiguration *symbolConfig =
+        [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold];
+    [button setImage:[UIImage systemImageNamed:@"shuffle" withConfiguration:symbolConfig] forState:UIControlStateNormal];
+    [button setTitle:@"Reshuffle" forState:UIControlStateNormal];
+    button.tintColor = UIColor.labelColor;
+    button.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    button.contentEdgeInsets = UIEdgeInsetsMake(7, 10, 7, 10);
+    button.imageEdgeInsets = UIEdgeInsetsMake(0, -3, 0, 3);
+    button.accessibilityLabel = @"Reshuffle upcoming tracks";
+    button.accessibilityHint = @"Randomizes the upcoming context tracks without skipping the current song";
+    [button addTarget:target action:@selector(reshuffle) forControlEvents:UIControlEventTouchUpInside];
+    return button;
+}
 
 %hook UIViewController
 - (void)viewDidLayoutSubviews {
