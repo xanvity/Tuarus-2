@@ -42,7 +42,7 @@
 #import "Shared/AppTranslator/SGAppTranslator.h"
 
 static const CGFloat kRowHeight = 56;
-static char kInsetKey, kRowKey, kVisualizerLayerKey, kSettingsRowGlassKey;
+static char kInsetKey, kRowKey, kSettingsRowGlassKey;
 static __weak UIView *sg_drawerRoot;
 
 #define SGKeyHideDiscordBanner @"spotifyglass.hide.discordBanner"
