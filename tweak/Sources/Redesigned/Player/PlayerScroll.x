@@ -11,7 +11,7 @@
 
 static NSString *const kListIdentifier = @"scrolling_npv_collection_view_accessibility_identifier";
 
-static NSString *const kListIdentifier = @"scrolling_npv_collection_view_accessibility_identifier";
+
 
 // Keep Spotify's native pull-to-dismiss gesture intact. The queue and player share
 // Spotify's native sheet interaction, so never clamp the NPV list's content offset.
