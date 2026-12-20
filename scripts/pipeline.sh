@@ -135,15 +135,14 @@ set -e
   grep -n -B 8 -A 12 -E '(^|: )(error:|fatal error:)|SwiftCompile|swift-frontend' "$BUILD_LOG" || true
 } >> "$DIAGNOSTICS"
 if [ "$BUILD_STATUS" -ne 0 ]; then
-  echo "Theos build failed. All errors by file:"
-  grep -n -E ':(error|fatal error):' "$BUILD_LOG" | sort -u || true
+  echo "=== FIRST 50 ERROR / LINKER LINES ==="
+  grep -n -E '(: (error|fatal error):|ld: |clang: error:|error: linker command failed|gmake\[[0-9]+\]: \*\*\*|Undefined symbols|duplicate symbol)' "$BUILD_LOG" | head -n 50 || true
   echo ""
-  echo "=== FIRST 120 ERROR / LINKER LINES ==="
-  grep -n -E '(: (error|fatal error):|ld: |clang: error:|error: linker command failed|gmake\[[0-9]+\]: \*\*\*)' "$BUILD_LOG" | head -n 120 || true
+  echo "=== DIAGNOSTICS TAIL ==="
+  tail -n 160 "$DIAGNOSTICS" 2>/dev/null || true
   echo ""
-  echo "=== FULL COMPILER OUTPUT (TAIL 600 LINES) ==="
-  tail -n 600 "$BUILD_LOG"
-  echo "Compiler diagnostics saved to $DIAGNOSTICS"
+  echo "=== COMPILER OUTPUT TAIL (LAST 180 LINES) ==="
+  tail -n 180 "$BUILD_LOG"
   exit "$BUILD_STATUS"
 fi
 TWEAK_DEB="$(ls -t "$ROOT"/tweak/packages/*.deb | head -1)"
