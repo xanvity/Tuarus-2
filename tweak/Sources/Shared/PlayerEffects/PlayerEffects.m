@@ -64,6 +64,7 @@ static SCNMaterial *SGPEEmissiveMaterial(UIColor *color) {
     self.backgroundColor = UIColor.clearColor;
     self.opaque = NO;
     self.layer.backgroundColor = UIColor.clearColor.CGColor;
+    self.layer.zPosition = 250.0;
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
     self.autoenablesDefaultLighting = NO;
@@ -340,6 +341,18 @@ static __weak UIView *sg_playerEffectsField;
 static BOOL sg_playerEffectsVisualizerShowing;
 static CGRect sg_playerEffectsFrame;
 
+static CGRect SGPEFallbackFrameForField(UIView *field) {
+    CGSize bounds = field.bounds.size;
+    CGFloat height = field.window.bounds.size.height > 0 ? field.window.bounds.size.height : bounds.height;
+    CGFloat side = MIN(MAX(bounds.width - 32.0, 120.0), MAX(height * 0.48, 120.0));
+    CGFloat x = (bounds.width - side) * 0.5;
+    CGFloat y = (height - side) * 0.5;
+    if (bounds.height > height * 1.15) {
+        y = MAX(64.0, (height - side) * 0.34);
+    }
+    return CGRectMake(x, y, side, side);
+}
+
 void SGRPlayerEffectsUpdateForField(UIView *field, BOOL visualizerShowing, CGRect effectsFrame) {
     sg_playerEffectsField = field;
     sg_playerEffectsVisualizerShowing = visualizerShowing;
@@ -354,7 +367,8 @@ void SGRPlayerEffectsUpdate(void) {
             SGRPlayerEffectsUpdate();
         }];
     });
-    BOOL enabled = [[NSUserDefaults.standardUserDefaults objectForKey:SGPlayerEffectsEnabledKey] boolValue];
+    id enabledObj = [NSUserDefaults.standardUserDefaults objectForKey:SGPlayerEffectsEnabledKey];
+    BOOL enabled = enabledObj ? [enabledObj boolValue] : NO;
     SGPlayerEffectsStage *stage = sg_playerEffectsRetainedStage;
     UIView *field = sg_playerEffectsField;
     if (!enabled || !field) {
@@ -379,22 +393,24 @@ void SGRPlayerEffectsUpdate(void) {
 
     if (stage.superview != field) [field addSubview:stage];
     else if (field.subviews.lastObject != stage) [field bringSubviewToFront:stage];
+    stage.layer.zPosition = 250.0;
 
+    CGRect bounds = CGRectMake(0, 0, field.bounds.size.width, field.bounds.size.height);
     CGRect frame = sg_playerEffectsFrame;
-    if (CGRectIsNull(frame) || CGRectIsEmpty(frame)) {
-        CGFloat side = MIN(field.bounds.size.width - 32.0, (field.window.bounds.size.height ?: field.bounds.size.height) * 0.48);
-        frame = CGRectMake((field.bounds.size.width - side) * 0.5,
-                           ((field.window.bounds.size.height ?: field.bounds.size.height) - side) * 0.5,
-                           side, side);
+    if (CGRectIsNull(frame) || CGRectIsEmpty(frame) || frame.size.width < 40.0 || frame.size.height < 40.0) {
+        frame = SGPEFallbackFrameForField(field);
     }
-    frame = CGRectIntersection(frame, field.bounds);
-    if (CGRectIsNull(frame) || CGRectIsEmpty(frame)) {
-        stage.hidden = YES;
-        [stage setRenderingActive:NO];
-        return;
+    CGRect clipped = CGRectIntersection(frame, bounds);
+    if (CGRectIsNull(clipped) || CGRectIsEmpty(clipped) || clipped.size.width < 40.0 || clipped.size.height < 40.0) {
+        frame = SGPEFallbackFrameForField(field);
+        clipped = CGRectIntersection(frame, bounds);
     }
-    if (!CGRectEqualToRect(stage.frame, frame)) stage.frame = frame;
+    if (CGRectIsNull(clipped) || CGRectIsEmpty(clipped)) {
+        clipped = bounds;
+    }
+    if (!CGRectEqualToRect(stage.frame, clipped)) stage.frame = clipped;
     stage.hidden = NO;
+    stage.alpha = 1.0;
     [stage refreshPreferences];
     [stage refreshRenderingState];
 }

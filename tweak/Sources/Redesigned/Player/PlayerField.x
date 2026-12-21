@@ -164,13 +164,21 @@ static SGRArtworkField *fieldIn(UIView *plane) {
     field.artworkSuppressed = effectsOwnStage;
     SGRPlayerSetLiveVisualsCoverHidden(effectsOwnStage);
     CGRect effectsFrame = SGRPlayerCoverFrameIn(field);
-    if (CGRectIsNull(effectsFrame) || CGRectIsEmpty(effectsFrame)) {
-        CGFloat side = MIN(field.bounds.size.width - 32.0, (field.window.bounds.size.height ?: field.bounds.size.height) * 0.48);
-        effectsFrame = CGRectMake((field.bounds.size.width - side) * 0.5,
-                                  ((field.window.bounds.size.height ?: field.bounds.size.height) - side) * 0.5,
-                                  side, side);
+    CGFloat screenHeight = field.window.bounds.size.height > 0 ? field.window.bounds.size.height : plane.bounds.size.height;
+    CGFloat side = MIN(MAX(plane.bounds.size.width - 32.0, 120.0), MAX(screenHeight * 0.48, 120.0));
+    if (CGRectIsNull(effectsFrame) || CGRectIsEmpty(effectsFrame) || effectsFrame.size.width < 40.0 || effectsFrame.size.height < 40.0) {
+        CGFloat y = (screenHeight - side) * 0.5;
+        if (plane.bounds.size.height > screenHeight * 1.15) {
+            y = MAX(64.0, (screenHeight - side) * 0.34);
+        }
+        effectsFrame = CGRectMake((plane.bounds.size.width - side) * 0.5, y, side, side);
     }
-    SGRPlayerEffectsUpdateForField(field, SGRPlayerVisualiserShowing(), effectsFrame);
+    CGRect planeBounds = CGRectMake(0, 0, plane.bounds.size.width, plane.bounds.size.height);
+    CGRect clipped = CGRectIntersection(effectsFrame, planeBounds);
+    if (CGRectIsNull(clipped) || CGRectIsEmpty(clipped) || clipped.size.width < 40.0 || clipped.size.height < 40.0) {
+        clipped = CGRectMake((plane.bounds.size.width - side) * 0.5, MAX(64.0, (screenHeight - side) * 0.34), side, side);
+    }
+    SGRPlayerEffectsUpdateForField(field, SGRPlayerVisualiserShowing(), clipped);
 }
 
 - (void)backgroundViewModel:(id)model didChangeColor:(id)color playerState:(id)state {
