@@ -899,7 +899,7 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
     [self.tracks removeAllObjects];
     [self.table reloadData];
 }
-- (NSArray<id<UIDragItem>> *)tableView:(UITableView *)tableView itemsForBeginningDragSession:(id<UIDragSession>)session atIndexPath:(NSIndexPath *)indexPath {
+- (NSArray<UIDragItem *> *)tableView:(UITableView *)tableView itemsForBeginningDragSession:(id<UIDragSession>)session atIndexPath:(NSIndexPath *)indexPath {
     #pragma unused(tableView, session)
     if (indexPath.section != 0 || indexPath.row >= self.tracks.count) return @[];
     NSItemProvider *provider = [[NSItemProvider alloc] initWithObject:self.tracks[indexPath.row].trackTitle ?: @""];
