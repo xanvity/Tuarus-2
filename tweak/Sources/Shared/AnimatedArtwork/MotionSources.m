@@ -45,13 +45,26 @@ NSURL *SGMotionCanvasIn(NSDictionary *metadata) {
 }
 
 // What the service answered for each track this launch, its Canvas's address or NSNull for none, and the
-// askers waiting on an answer in flight. A request that failed is not kept, so the next walk asks again.
+// askers waiting on an answer in flight. Negative answers expire after kNegativeCacheTTL so a
+// temporary Canvas miss or VPN/header hiccup does not stick for the whole session.
+static const NSTimeInterval kNegativeCacheTTL = 120.0;
 static NSMutableDictionary<NSString *, id> *sg_answers;
+static NSMutableDictionary<NSString *, NSDate *> *sg_negativeExpiry;
 static NSMutableDictionary<NSString *, NSMutableArray *> *sg_asking;
 
 static void finishCanvasAsk(NSString *uri, NSString *address, BOOL answered) {
     if (!uri.length) return;
-    if (answered) sg_answers[uri] = address ?: (id)NSNull.null;
+    if (!sg_answers) sg_answers = [NSMutableDictionary dictionary];
+    if (!sg_negativeExpiry) sg_negativeExpiry = [NSMutableDictionary dictionary];
+    if (answered) {
+        if (address.length) {
+            sg_answers[uri] = address;
+            [sg_negativeExpiry removeObjectForKey:uri];
+        } else {
+            sg_answers[uri] = NSNull.null;
+            sg_negativeExpiry[uri] = [NSDate dateWithTimeIntervalSinceNow:kNegativeCacheTTL];
+        }
+    }
     NSArray *waiting = [sg_asking[uri] copy];
     [sg_asking removeObjectForKey:uri];
     NSURL *url = address.length ? [NSURL URLWithString:address] : nil;
@@ -69,8 +82,17 @@ static void canvasFromService(NSString *uri, void (^done)(NSURL *canvas)) {
     // Songs only: a local file, an episode or an ad has no Canvas to ask for.
     id answer = [uri hasPrefix:@"spotify:track:"] ? sg_answers[uri] : NSNull.null;
     if (answer) {
-        done([answer isKindOfClass:NSString.class] ? [NSURL URLWithString:answer] : nil);
-        return;
+        if ([answer isKindOfClass:NSString.class]) {
+            done([NSURL URLWithString:answer]);
+            return;
+        }
+        NSDate *expiry = sg_negativeExpiry[uri];
+        if (expiry && [expiry timeIntervalSinceNow] > 0) {
+            done(nil);
+            return;
+        }
+        [sg_answers removeObjectForKey:uri];
+        [sg_negativeExpiry removeObjectForKey:uri];
     }
     if (sg_asking[uri]) {
         [sg_asking[uri] addObject:[done copy]];
