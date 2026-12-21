@@ -1,8 +1,13 @@
 #import "SGLog.h"
+#import <execinfo.h>
+#import <signal.h>
 
 static const NSUInteger kLogLimit = 256 * 1024;
 static dispatch_queue_t sg_logQueue;
 static const void *sg_logQueueKey = &sg_logQueueKey;
+static NSSetUncaughtExceptionHandler *sg_prevExceptionHandler;
+static struct sigaction sg_prevSigActions[NSRT_MAX_SIGNALS];
+static BOOL sg_crashHandlersInstalled;
 
 static dispatch_queue_t logQueue(void) {
     static dispatch_once_t once;
@@ -89,7 +94,88 @@ static void appendLog(NSString *message) {
     }
 }
 
+static void appendCrashLineSync(NSString *message) {
+    NSString *text = message ?: @"(empty crash message)";
+    os_log_with_type(OS_LOG_DEFAULT, OS_LOG_TYPE_FAULT, "[spotifyglass] %{public}s", text.UTF8String);
+    static NSDateFormatter *formatter;
+    if (!formatter) {
+        formatter = [NSDateFormatter new];
+        formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+        formatter.dateFormat = @"yyyy-MM-dd HH:mm:ss.SSS";
+    }
+    NSString *line = [NSString stringWithFormat:@"%@ [spotifyglass] %@\n", [formatter stringFromDate:NSDate.date], text];
+    NSData *addition = [line dataUsingEncoding:NSUTF8StringEncoding];
+    NSURL *url = logFile();
+    [NSFileManager.defaultManager createDirectoryAtURL:url.URLByDeletingLastPathComponent
+                           withIntermediateDirectories:YES attributes:nil error:nil];
+    if (![NSFileManager.defaultManager fileExistsAtPath:url.path]) {
+        [NSFileManager.defaultManager createFileAtPath:url.path contents:nil attributes:nil];
+    }
+    NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:url.path];
+    if (!handle) return;
+    [handle seekToEndOfFile];
+    [handle writeData:addition];
+    [handle synchronizeFile];
+    [handle closeFile];
+}
+
+static NSString *formatStackSymbols(NSArray<NSString *> *symbols) {
+    if (!symbols.count) return @"";
+    NSUInteger limit = MIN(symbols.count, (NSUInteger)24);
+    NSArray<NSString *> *slice = [symbols subarrayWithRange:NSMakeRange(0, limit)];
+    return [slice componentsJoinedByString:@"\n  "];
+}
+
+static void handleUncaughtException(NSException *exception) {
+    NSString *detail = [NSString stringWithFormat:@"UNCAUGHT EXCEPTION %@: %@\n  %@",
+                        exception.name ?: @"NSException",
+                        exception.reason ?: @"(no reason)",
+                        formatStackSymbols(exception.callStackSymbols)];
+    appendCrashLineSync(detail);
+    if (sg_prevExceptionHandler) sg_prevExceptionHandler(exception);
+}
+
+static void handleFatalSignal(int sig, siginfo_t *info, void *context) {
+    (void)info;
+    (void)context;
+    void *frames[24];
+    int count = backtrace(frames, 24);
+    char **symbols = backtrace_symbols(frames, count);
+    NSMutableArray<NSString *> *lines = [NSMutableArray arrayWithCapacity:(NSUInteger)MAX(count, 0)];
+    for (int i = 0; i < count; i++) {
+        if (symbols && symbols[i]) [lines addObject:[NSString stringWithUTF8String:symbols[i]]];
+    }
+    if (symbols) free(symbols);
+    NSString *detail = [NSString stringWithFormat:@"FATAL SIGNAL %d (%s)\n  %@",
+                        sig, strsignal(sig), formatStackSymbols(lines)];
+    appendCrashLineSync(detail);
+    struct sigaction prev = sg_prevSigActions[sig];
+    sigaction(sig, &prev, NULL);
+    raise(sig);
+}
+
+static void installCrashHandlers(void) {
+    if (sg_crashHandlersInstalled) return;
+    sg_crashHandlersInstalled = YES;
+    sg_prevExceptionHandler = NSGetUncaughtExceptionHandler();
+    NSSetUncaughtExceptionHandler(&handleUncaughtException);
+
+    const int signals[] = {SIGABRT, SIGILL, SIGSEGV, SIGFPE, SIGBUS, SIGTRAP};
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = &handleFatalSignal;
+    sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+    sigemptyset(&sa.sa_mask);
+    for (size_t i = 0; i < sizeof(signals) / sizeof(signals[0]); i++) {
+        int s = signals[i];
+        if (s > 0 && s < NSRT_MAX_SIGNALS) {
+            sigaction(s, &sa, &sg_prevSigActions[s]);
+        }
+    }
+}
+
 void SGLogMessage(NSString *message) {
+    installCrashHandlers();
     NSString *text = message ?: @"(empty log message)";
     os_log_with_type(OS_LOG_DEFAULT, OS_LOG_TYPE_DEFAULT, "[spotifyglass] %{public}s", text.UTF8String);
     dispatch_async(logQueue(), ^{ appendLog(text); });
@@ -131,6 +217,7 @@ void SGLogLong(NSString *tag, NSString *text) {
 }
 
 void SGRequireClasses(NSArray<NSString *> *names) {
+    installCrashHandlers();
     for (NSString *name in names) {
         if (!NSClassFromString(name)) SGLog(@"class %@ not found, its hooks are inactive", name);
     }
