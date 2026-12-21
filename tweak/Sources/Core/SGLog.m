@@ -1,6 +1,8 @@
 #import "SGLog.h"
 #import <execinfo.h>
+#import <fcntl.h>
 #import <signal.h>
+#import <unistd.h>
 
 static const NSUInteger kLogLimit = 256 * 1024;
 static dispatch_queue_t sg_logQueue;
@@ -8,6 +10,8 @@ static const void *sg_logQueueKey = &sg_logQueueKey;
 static NSSetUncaughtExceptionHandler *sg_prevExceptionHandler;
 static struct sigaction sg_prevSigActions[NSRT_MAX_SIGNALS];
 static BOOL sg_crashHandlersInstalled;
+static int sg_signalLogFD = -1;
+static char sg_signalLogPath[PATH_MAX];
 
 static dispatch_queue_t logQueue(void) {
     static dispatch_once_t once;
@@ -135,20 +139,65 @@ static void handleUncaughtException(NSException *exception) {
     if (sg_prevExceptionHandler) sg_prevExceptionHandler(exception);
 }
 
+static void writeAllSignalFD(int fd, const char *buf, size_t len) {
+    if (fd < 0 || !buf || len == 0) return;
+    size_t written = 0;
+    while (written < len) {
+        ssize_t n = write(fd, buf + written, len - written);
+        if (n <= 0) break;
+        written += (size_t)n;
+    }
+}
+
+static void writeDecimalSignalFD(int fd, unsigned long val) {
+    char digits[32];
+    int i = 0;
+    do {
+        digits[i++] = (char)('0' + (val % 10));
+        val /= 10;
+    } while (val > 0 && i < (int)sizeof(digits));
+    char out[32];
+    for (int j = 0; j < i; j++) out[j] = digits[i - 1 - j];
+    writeAllSignalFD(fd, out, (size_t)i);
+}
+
+static void prepareSignalLogFD(NSURL *url) {
+    if (!url.path.length) return;
+    const char *path = url.path.fileSystemRepresentation;
+    if (!path) return;
+    strlcpy(sg_signalLogPath, path, sizeof(sg_signalLogPath));
+    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd >= 0) {
+        if (sg_signalLogFD >= 0 && sg_signalLogFD != fd) close(sg_signalLogFD);
+        sg_signalLogFD = fd;
+    }
+}
+
 static void handleFatalSignal(int sig, siginfo_t *info, void *context) {
     (void)info;
     (void)context;
-    void *frames[24];
-    int count = backtrace(frames, 24);
-    char **symbols = backtrace_symbols(frames, count);
-    NSMutableArray<NSString *> *lines = [NSMutableArray arrayWithCapacity:(NSUInteger)MAX(count, 0)];
-    for (int i = 0; i < count; i++) {
-        if (symbols && symbols[i]) [lines addObject:[NSString stringWithUTF8String:symbols[i]]];
+    int fd = sg_signalLogFD;
+    if (fd < 0 && sg_signalLogPath[0] != '\0') {
+        fd = open(sg_signalLogPath, O_WRONLY | O_CREAT | O_APPEND, 0644);
     }
-    if (symbols) free(symbols);
-    NSString *detail = [NSString stringWithFormat:@"FATAL SIGNAL %d (%s)\n  %@",
-                        sig, strsignal(sig), formatStackSymbols(lines)];
-    appendCrashLineSync(detail);
+    if (fd >= 0) {
+        static const char kPrefix[] = "\n[spotifyglass] FATAL SIGNAL ";
+        writeAllSignalFD(fd, kPrefix, sizeof(kPrefix) - 1);
+        writeDecimalSignalFD(fd, (unsigned long)(sig > 0 ? sig : 0));
+        static const char kMid[] = " (";
+        writeAllSignalFD(fd, kMid, sizeof(kMid) - 1);
+        const char *name = strsignal(sig);
+        if (name) writeAllSignalFD(fd, name, strlen(name));
+        static const char kEnd[] = ")\n";
+        writeAllSignalFD(fd, kEnd, sizeof(kEnd) - 1);
+
+        void *frames[24];
+        int count = backtrace(frames, 24);
+        if (count > 0) {
+            backtrace_symbols_fd(frames, count, fd);
+        }
+        fsync(fd);
+    }
     struct sigaction prev = sg_prevSigActions[sig];
     sigaction(sig, &prev, NULL);
     raise(sig);
@@ -157,6 +206,11 @@ static void handleFatalSignal(int sig, siginfo_t *info, void *context) {
 static void installCrashHandlers(void) {
     if (sg_crashHandlersInstalled) return;
     sg_crashHandlersInstalled = YES;
+    NSURL *url = logFile();
+    NSError *error = nil;
+    [NSFileManager.defaultManager createDirectoryAtURL:url.URLByDeletingLastPathComponent
+                           withIntermediateDirectories:YES attributes:nil error:&error];
+    prepareSignalLogFD(url);
     sg_prevExceptionHandler = NSGetUncaughtExceptionHandler();
     NSSetUncaughtExceptionHandler(&handleUncaughtException);
 
