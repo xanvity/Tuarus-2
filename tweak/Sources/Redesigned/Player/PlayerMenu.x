@@ -910,7 +910,7 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
     #pragma unused(tableView)
     NSIndexPath *destination = coordinator.destinationIndexPath;
     if (!destination || destination.section != 0) return;
-    for (id<UITableViewDropProposalItem> item in coordinator.items) {
+    for (id<UITableViewDropItem> item in coordinator.items) {
         NSIndexPath *source = item.sourceIndexPath;
         if (!source || source.section != 0 || source.row >= self.tracks.count) continue;
         SPTPlayerTrack *track = self.tracks[source.row];
