@@ -36,11 +36,6 @@ NSArray *SGLockScreenMotionRows(void) {
             SGKeyLockScreenExclusiveLyrics);
         exclusiveLyrics.changed = ^(BOOL on) { SGLockScreenLyricsExclusivityChanged(on); };
         exclusiveLyrics.visible = ^BOOL { return SGLockScreenLyricsViewEnabled(); };
-        SGModRow *star = SGOptionRow(@"Switch with the star", @"Cycle through the ordered lock-screen artwork views",
-                                     SGKeyLockScreenStar);
-        star.changed = ^(BOOL on) {
-            if (!on) SGLockScreenStarEnsureView();
-        };
         SGModRow *starViews = SGLockScreenStarViewsRow();
         SGModRow *lowData = SGOptionRow(@"Download in Low Data Mode", @"Moving artwork, up to about 7 MB a song", SGKeyMotionLowData);
         lowData.visible = ^BOOL { return starViewOrderContains(kStarCanvas); };
@@ -58,7 +53,6 @@ NSArray *SGLockScreenMotionRows(void) {
             lyrics,
             style,
             exclusiveLyrics,
-            star,
             sources,
             lowData,
             coverSize,
