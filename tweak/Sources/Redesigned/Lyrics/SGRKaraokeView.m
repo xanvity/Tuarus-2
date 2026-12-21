@@ -1308,7 +1308,8 @@ typedef struct {
     // away rather than by the view going: see scheduleLink.
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scheduleLink) name:UIApplicationDidBecomeActiveNotification object:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scheduleLink) name:UIApplicationWillResignActiveNotification object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scheduleLink) name:NSProcessInfoThermalStateDidChangeNotification object:nil];
+    // The thermal state is announced on whatever thread noticed it, and the link belongs to the main one.
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(thermalStateChanged:) name:NSProcessInfoThermalStateDidChangeNotification object:nil];
     return self;
 }
 
@@ -1496,16 +1497,27 @@ typedef struct {
           (long)UIApplication.sharedApplication.applicationState, (long)NSProcessInfo.processInfo.thermalState);
     if (!self.window || _link) return;
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+    // A hot phone used to get no link at all, and with nothing ticking the card never picked up the
+    // track, its lines or the clock: the lyrics stood blank or frozen until the phone cooled and
+    // something else rescheduled the link. Heat now slows the card down instead of stopping it, so the
+    // lines still follow the song at a rate that costs next to nothing.
     NSProcessInfoThermalState thermal = NSProcessInfo.processInfo.thermalState;
-    if (thermal >= NSProcessInfoThermalStateSerious) return;
+    float targetFPS = 60.0f;
+    if (thermal >= NSProcessInfoThermalStateCritical) targetFPS = 10.0f;
+    else if (thermal == NSProcessInfoThermalStateSerious) targetFPS = 15.0f;
+    else if (thermal == NSProcessInfoThermalStateFair || NSProcessInfo.processInfo.lowPowerModeEnabled) targetFPS = 30.0f;
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(tick)];
-    float targetFPS = (thermal == NSProcessInfoThermalStateFair || NSProcessInfo.processInfo.lowPowerModeEnabled) ? 30.0f : 60.0f;
     _link.preferredFrameRateRange = CAFrameRateRangeMake(targetFPS, targetFPS, targetFPS);
     [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
 
 - (void)playerTransitionChanged:(NSNotification *)note {
     [self scheduleLink];
+}
+
+- (void)thermalStateChanged:(NSNotification *)note {
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf scheduleLink]; });
 }
 
 // The mask sits in the scroll view's own coordinates, which move with the content as it scrolls, so
