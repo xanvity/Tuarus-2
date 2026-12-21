@@ -716,6 +716,20 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
     [_table registerClass:UITableViewCell.class forCellReuseIdentifier:@"queueTrack"];
     [self.view addSubview:_table];
 
+    UIView *autoPlayFooter = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 56)];
+    autoPlayFooter.backgroundColor = UIColor.clearColor;
+    UILabel *autoPlayLabel = [[UILabel alloc] init];
+    autoPlayLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    autoPlayLabel.text = @"AutoPlay";
+    autoPlayLabel.textColor = [UIColor colorWithWhite:1 alpha:0.55];
+    autoPlayLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    [autoPlayFooter addSubview:autoPlayLabel];
+    [NSLayoutConstraint activateConstraints:@[
+        [autoPlayLabel.leadingAnchor constraintEqualToAnchor:autoPlayFooter.leadingAnchor constant:16],
+        [autoPlayLabel.centerYAnchor constraintEqualToAnchor:autoPlayFooter.centerYAnchor]
+    ]];
+    _table.tableFooterView = autoPlayFooter;
+
     _playbackDock = [[UIView alloc] init];
     _playbackDock.translatesAutoresizingMaskIntoConstraints = NO;
     _playbackDock.backgroundColor = [UIColor colorWithRed:0.08 green:0.12 blue:0.18 alpha:0.94];
@@ -881,9 +895,13 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
         default: break;
     }
 }
+- (void)clearQueueTracks {
+    [self.tracks removeAllObjects];
+    [self.table reloadData];
+}
 - (NSArray<id<UIDragItem>> *)tableView:(UITableView *)tableView itemsForBeginningDragSession:(id<UIDragSession>)session atIndexPath:(NSIndexPath *)indexPath {
     #pragma unused(tableView, session)
-    if (indexPath.section != 1 || indexPath.row >= self.tracks.count) return @[];
+    if (indexPath.section != 0 || indexPath.row >= self.tracks.count) return @[];
     NSItemProvider *provider = [[NSItemProvider alloc] initWithObject:self.tracks[indexPath.row].trackTitle ?: @""];
     UIDragItem *item = [[UIDragItem alloc] initWithItemProvider:provider];
     item.localObject = self.tracks[indexPath.row];
@@ -892,10 +910,10 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
 - (void)tableView:(UITableView *)tableView performDropWithCoordinator:(id<UITableViewDropCoordinator>)coordinator {
     #pragma unused(tableView)
     NSIndexPath *destination = coordinator.destinationIndexPath;
-    if (!destination || destination.section != 1) return;
+    if (!destination || destination.section != 0) return;
     for (id<UITableViewDropProposalItem> item in coordinator.items) {
         NSIndexPath *source = item.sourceIndexPath;
-        if (!source || source.section != 1 || source.row >= self.tracks.count) continue;
+        if (!source || source.section != 0 || source.row >= self.tracks.count) continue;
         SPTPlayerTrack *track = self.tracks[source.row];
         [self.tracks removeObjectAtIndex:source.row];
         NSUInteger targetRow = MIN((NSUInteger)destination.row, self.tracks.count);
@@ -905,11 +923,11 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
 }
 - (BOOL)tableView:(UITableView *)tableView canMoveRowAtIndexPath:(NSIndexPath *)indexPath {
     #pragma unused(tableView)
-    return indexPath.section == 1;
+    return indexPath.section == 0;
 }
 - (void)tableView:(UITableView *)tableView moveRowAtIndexPath:(NSIndexPath *)sourceIndexPath toIndexPath:(NSIndexPath *)destinationIndexPath {
     #pragma unused(tableView)
-    if (sourceIndexPath.section != 1 || destinationIndexPath.section != 1) return;
+    if (sourceIndexPath.section != 0 || destinationIndexPath.section != 0) return;
     if (sourceIndexPath.row >= self.tracks.count) return;
     SPTPlayerTrack *track = self.tracks[sourceIndexPath.row];
     [self.tracks removeObjectAtIndex:sourceIndexPath.row];
@@ -918,31 +936,59 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
     #pragma unused(tableView)
-    return 2;
+    return 1;
 }
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    #pragma unused(tableView)
-    return section == 0 ? (self.currentTrack ? 1 : 0) : self.tracks.count;
+    #pragma unused(tableView, section)
+    return self.tracks.count;
 }
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    #pragma unused(tableView)
-    return section == 0 ? @"NOW PLAYING" : @"UP NEXT";
+- (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
+    #pragma unused(section)
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, tableView.bounds.size.width, 36)];
+    header.backgroundColor = UIColor.clearColor;
+
+    UILabel *titleLabel = [[UILabel alloc] init];
+    titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    titleLabel.text = @"Queue";
+    titleLabel.textColor = UIColor.whiteColor;
+    titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
+    [header addSubview:titleLabel];
+
+    UIButton *clearButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    clearButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [clearButton setTitle:@"Clear" forState:UIControlStateNormal];
+    [clearButton setTitleColor:[UIColor colorWithRed:0.30 green:0.86 blue:0.56 alpha:1] forState:UIControlStateNormal];
+    clearButton.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    [clearButton addTarget:self action:@selector(clearQueueTracks) forControlEvents:UIControlEventTouchUpInside];
+    [header addSubview:clearButton];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [titleLabel.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:16],
+        [titleLabel.centerYAnchor constraintEqualToAnchor:header.centerYAnchor],
+        [clearButton.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-16],
+        [clearButton.centerYAnchor constraintEqualToAnchor:header.centerYAnchor]
+    ]];
+    return header;
+}
+- (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
+    #pragma unused(tableView, section)
+    return 36;
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"queueTrack" forIndexPath:indexPath];
-    SPTPlayerTrack *track = indexPath.section == 0 ? self.currentTrack : self.tracks[indexPath.row];
+    SPTPlayerTrack *track = self.tracks[indexPath.row];
     cell.backgroundColor = [UIColor colorWithWhite:1 alpha:0.045];
     cell.textLabel.textColor = UIColor.whiteColor;
     cell.textLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     cell.textLabel.text = track.trackTitle.length ? track.trackTitle : @"Unknown track";
-    cell.imageView.image = [UIImage systemImageNamed:indexPath.section == 0 ? @"waveform" : @"music.note"];
+    cell.imageView.image = [UIImage systemImageNamed:@"music.note"];
     cell.imageView.tintColor = [UIColor colorWithRed:0.30 green:0.86 blue:0.56 alpha:1];
-    cell.selectionStyle = indexPath.section == 1 ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     return cell;
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section != 1 || indexPath.row >= self.tracks.count) return;
+    if (indexPath.section != 0 || indexPath.row >= self.tracks.count) return;
     SPTPlayerTrack *track = self.tracks[indexPath.row];
     SEL selector = NSSelectorFromString(@"skipToNextTrackWithOptions:track:");
     if (![self.player respondsToSelector:selector]) {
