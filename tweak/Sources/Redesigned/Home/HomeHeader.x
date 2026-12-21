@@ -311,11 +311,20 @@ static void layoutHeader(UIViewController *page) {
 
         // Apple Music's Listen Now header places its profile control at the trailing edge and its large
         // editorial title at the leading edge. Spotify still owns the button and its side-drawer action.
+        //
+        // The shift is measured from where the stack lays the part out, never from its frame: the frame
+        // already carries the last pass's shift, so the next pass found the avatar at the edge, worked
+        // out a shift of nothing and sent it back to the leading edge, and every layout of the header
+        // flipped it from one side to the other. The center is the transform's fixed point here (it
+        // rotates and scales about it, and the stack places it), so center less half the bounds is the
+        // part's resting place whatever transform it holds.
         if (appleMusicHome() && facePart) {
-            CGFloat dx = header.bounds.size.width - SGRSideMargin - CGRectGetMaxX(facePart.frame);
-            CGFloat maxDx = MAX(0, header.bounds.size.width - SGRSideMargin - CGRectGetWidth(facePart.frame));
-            dx = MIN(dx, maxDx);
-            facePart.transform = CGAffineTransformMakeTranslation(dx, 0);
+            CGFloat width = CGRectGetWidth(facePart.bounds);
+            CGFloat restingMinX = facePart.center.x - width / 2;
+            CGFloat dx = header.bounds.size.width - SGRSideMargin - (restingMinX + width);
+            dx = MAX(0, dx);
+            CGAffineTransform shift = CGAffineTransformMakeTranslation(dx, 0);
+            if (!CGAffineTransformEqualToTransform(facePart.transform, shift)) facePart.transform = shift;
         } else if (facePart) {
             facePart.transform = CGAffineTransformIdentity;
         }
