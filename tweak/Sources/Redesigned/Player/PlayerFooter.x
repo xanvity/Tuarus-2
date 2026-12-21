@@ -321,6 +321,74 @@ static CGFloat bottomCardTopIn(UIView *player, UIView *stack) {
     return lowestAllowed;
 }
 
+static char kQueueTapGuardKey;
+static char kQueueInterceptorInstalledKey;
+
+FOUNDATION_EXPORT BOOL SGRPresentTaurusQueueFromPresenter(UIViewController *presenter) __attribute__((weak_import));
+
+@interface SGRQueueTapInterceptor : NSObject
+- (void)handleQueueTap:(UIControl *)sender forEvent:(UIEvent *)event;
+@end
+
+@implementation SGRQueueTapInterceptor
+- (void)handleQueueTap:(UIControl *)sender forEvent:(UIEvent *)event {
+    #pragma unused(event)
+    if (objc_getAssociatedObject(sender, &kQueueTapGuardKey)) return;
+    UIViewController *presenter = nil;
+    UIResponder *responder = sender.nextResponder;
+    while (responder) {
+        if ([responder isKindOfClass:UIViewController.class]) {
+            presenter = (UIViewController *)responder;
+            break;
+        }
+        responder = responder.nextResponder;
+    }
+    if (!SGRPresentTaurusQueueFromPresenter) return;
+    objc_setAssociatedObject(sender, &kQueueTapGuardKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    BOOL presented = SGRPresentTaurusQueueFromPresenter(presenter);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        objc_setAssociatedObject(sender, &kQueueTapGuardKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    });
+    if (presented) {
+        [sender cancelTrackingWithEvent:nil];
+        for (id target in sender.allTargets) {
+            if (target == self) continue;
+            NSArray<NSString *> *actions = [sender actionsForTarget:target forControlEvent:UIControlEventTouchUpInside];
+            for (NSString *actionName in actions) {
+                SEL sel = NSSelectorFromString(actionName);
+                if (sel && [target respondsToSelector:sel]) {
+                    [sender removeTarget:target action:sel forControlEvents:UIControlEventTouchUpInside];
+                }
+            }
+        }
+    }
+}
+@end
+
+static void installQueueButtonInterceptor(UIView *queue) {
+    if (!queue) return;
+    UIControl *control = [queue isKindOfClass:UIControl.class] ? (UIControl *)queue : nil;
+    if (!control) {
+        NSMutableArray<UIView *> *stack = [NSMutableArray arrayWithObject:queue];
+        while (stack.count && !control) {
+            UIView *v = stack.firstObject;
+            [stack removeObjectAtIndex:0];
+            if ([v isKindOfClass:UIControl.class]) {
+                control = (UIControl *)v;
+                break;
+            }
+            for (UIView *sub in v.subviews) [stack addObject:sub];
+        }
+    }
+    if (!control) return;
+    if (objc_getAssociatedObject(control, &kQueueInterceptorInstalledKey)) return;
+    static SGRQueueTapInterceptor *interceptor;
+    if (!interceptor) interceptor = [SGRQueueTapInterceptor new];
+    [control addTarget:interceptor action:@selector(handleQueueTap:forEvent:) forControlEvents:UIControlEventTouchUpInside];
+    objc_setAssociatedObject(control, &kQueueInterceptorInstalledKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 static void lowerRow(UIView *row) {
     UIView *stack = row.superview, *player = stack.superview;
     UIWindow *window = row.window;
@@ -418,6 +486,7 @@ static void lowerRow(UIView *row) {
 
     UIView *queue = SGRFindByIdentifier(host, @"QueueButtonNowPlaying", &kQueueKey);
     appleMusicQueueGlyph(queue);
+    installQueueButtonInterceptor(queue);
     if (SGAppearanceModeStored() == SGAppearanceModeAppleMusic) queue.accessibilityLabel = @"Play Queue";
     CGFloat queueFrom = moveTo(arrangedAround(queue, host), queue, CGPointMake(CGRectGetMidX(queue.bounds), CGRectGetMidY(queue.bounds)), host, round(width * (rtl ? kLeading : kTrailing)));
 

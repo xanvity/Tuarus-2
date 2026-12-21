@@ -571,6 +571,11 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
 @property (nonatomic, strong) UITableView *table;
 @property (nonatomic, strong) NSMutableArray<SPTPlayerTrack *> *tracks;
 @property (nonatomic, strong) SPTPlayerTrack *currentTrack;
+@property (nonatomic, strong) id player;
+@end
+
+FOUNDATION_EXPORT BOOL SGRPresentTaurusQueueFromPresenter(UIViewController *presenter);
+@property (nonatomic, strong) SPTPlayerTrack *currentTrack;
 @property (nonatomic, weak) id player;
 @property (nonatomic, strong) CAGradientLayer *backdropGradient;
 @property (nonatomic, strong) UIView *headerCard;
@@ -999,6 +1004,60 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
 }
 @end
 
+static UIViewController *SGActiveTopPresenter(UIViewController *preferred) {
+    UIViewController *presenter = preferred.presentingViewController;
+    if (presenter) return presenter;
+    UIWindow *window = preferred.view.window;
+    if (!window) {
+        for (UIWindowScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if (scene.activationState == UISceneActivationStateForegroundActive) {
+                for (UIWindow *candidate in scene.windows) {
+                    if (candidate.isKeyWindow) { window = candidate; break; }
+                }
+            }
+            if (window) break;
+        }
+    }
+    UIViewController *top = window.rootViewController;
+    while (top.presentedViewController) top = top.presentedViewController;
+    return top;
+}
+
+static BOOL SGRBuildAndPresentQueue(UIViewController *presenter) {
+    if (!presenter) return NO;
+    SPTPlayerState *state = SGPlayerState();
+    id player = SGLandscapeRegisteredPlayer ? SGLandscapeRegisteredPlayer() : nil;
+    if (!state || !player) {
+        SGLog(@"player queue: state or registered player unavailable");
+        return NO;
+    }
+    NSMutableArray<SPTPlayerTrack *> *upcoming = [NSMutableArray array];
+    id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
+    Class trackClass = objc_getClass("SPTPlayerTrack");
+    for (id value in [future isKindOfClass:NSArray.class] ? future : @[]) {
+        if (trackClass && [value isKindOfClass:trackClass] && ((SPTPlayerTrack *)value).trackTitle.length) {
+            [upcoming addObject:value];
+        }
+    }
+    SGRPlayerQueueController *queue = [SGRPlayerQueueController new];
+    queue.currentTrack = state.track;
+    queue.tracks = upcoming;
+    queue.player = player;
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:queue];
+    navigation.modalPresentationStyle = UIModalPresentationPageSheet;
+    [presenter presentViewController:navigation animated:YES completion:nil];
+    return YES;
+}
+
+BOOL SGRPresentTaurusQueueFromPresenter(UIViewController *presenter) {
+    UIViewController *target = SGActiveTopPresenter(presenter);
+    if (!target) {
+        SGLog(@"player queue: footer presenter unavailable");
+        return NO;
+    }
+    return SGRBuildAndPresentQueue(target);
+}
+
 static void presentTaurusQueue(SGRPlayerMenuTakeover *takeover) {
     SPTPlayerState *state = SGPlayerState();
     id player = SGLandscapeRegisteredPlayer ? SGLandscapeRegisteredPlayer() : nil;
@@ -1007,36 +1066,8 @@ static void presentTaurusQueue(SGRPlayerMenuTakeover *takeover) {
         reveal(takeover, @"the custom queue controller could not get the active player");
         return;
     }
-    NSMutableArray<SPTPlayerTrack *> *upcoming = [NSMutableArray array];
-    id future = [state respondsToSelector:@selector(future)] ? state.future : nil;
-    Class trackClass = objc_getClass("SPTPlayerTrack");
-    for (id value in [future isKindOfClass:NSArray.class] ? future : @[]) {
-        if (trackClass && [value isKindOfClass:trackClass] && ((SPTPlayerTrack *)value).trackTitle.length) [upcoming addObject:value];
-    }
-    SGRPlayerQueueController *queue = [SGRPlayerQueueController new];
-    queue.currentTrack = state.track;
-    queue.tracks = upcoming;
-    queue.player = player;
-    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:queue];
-    navigation.modalPresentationStyle = UIModalPresentationPageSheet;
     UIViewController *sheet = takeover.sheet;
-    UIViewController *presenter = sheet.presentingViewController;
-    if (!presenter) {
-        UIWindow *window = sheet.view.window;
-        if (!window) {
-            for (UIWindowScene *scene in UIApplication.sharedApplication.connectedScenes) {
-                if (scene.activationState == UISceneActivationStateForegroundActive) {
-                    for (UIWindow *candidate in scene.windows) {
-                        if (candidate.isKeyWindow) { window = candidate; break; }
-                    }
-                }
-                if (window) break;
-            }
-        }
-        UIViewController *top = window.rootViewController;
-        while (top.presentedViewController) top = top.presentedViewController;
-        presenter = top;
-    }
+    UIViewController *presenter = SGActiveTopPresenter(sheet);
     if (!presenter) {
         SGLog(@"player queue: presenter unavailable; restoring Spotify's menu");
         reveal(takeover, @"the queue presenter was unavailable; restoring Spotify's menu");
@@ -1044,7 +1075,9 @@ static void presentTaurusQueue(SGRPlayerMenuTakeover *takeover) {
     }
     closeCard(takeover);
     [sheet dismissViewControllerAnimated:NO completion:^{
-        [presenter presentViewController:navigation animated:YES completion:nil];
+        if (!SGRBuildAndPresentQueue(presenter)) {
+            SGLog(@"player queue: failed to present after dismissing menu sheet");
+        }
     }];
 }
 
