@@ -216,13 +216,12 @@ static UIViewPropertyAnimator *setBlurIntensity(UIVisualEffectView *view, UIView
     [self addSubview:_lyricsBlur];
 
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(blurOpacityChanged) name:SGRPlayerBlurOpacityDidChangeNotification object:nil];
-    SGPlayerStateAddObserver(self);
+    SGAddPlayerStateObserver(self);
     return self;
 }
 
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
-    SGPlayerStateRemoveObserver(self);
     [_player pause];
 }
 
@@ -231,8 +230,8 @@ static UIViewPropertyAnimator *setBlurIntensity(UIVisualEffectView *view, UIView
 }
 
 - (void)syncBlurAnimated:(BOOL)animated {
-    CGFloat seam = blurOpacity(SGRKeyPlayerMotionSeamBlur);
-    CGFloat lyrics = blurOpacity(SGRKeyPlayerMotionLyricsBlur);
+    CGFloat seam = blurOpacity(SGRKeyPlayerCanvasBlurOpacity);
+    CGFloat lyrics = blurOpacity(SGRKeyPlayerLyricsBlurOpacity);
     _seamBlurAnimator = setBlurIntensity(_seamBlur, _seamBlurAnimator, seam);
     _lyricsBlurAnimator = setBlurIntensity(_lyricsBlur, _lyricsBlurAnimator, lyrics);
     BOOL showSeam = _seamUp && seam > 0;
@@ -379,8 +378,9 @@ static UIViewPropertyAnimator *setBlurIntensity(UIVisualEffectView *view, UIView
 }
 
 - (void)syncPace {
-    BOOL playing = SGPlayerStateIsPlaying(SGPlayerState());
-    BOOL visible = self.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive && !SGRPlayerHeld();
+    SPTPlayerState *state = SGPlayerState();
+    BOOL playing = state != nil && !state.isPaused;
+    BOOL visible = self.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive && !SGRPlayerVisualiserShowing();
     if (playing && visible) [_player play];
     else [_player pause];
 }
