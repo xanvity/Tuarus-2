@@ -200,201 +200,189 @@ static UIViewPropertyAnimator *setBlurIntensity(UIVisualEffectView *view, UIView
 
     _dim = [CALayer layer];
     _dim.backgroundColor = UIColor.blackColor.CGColor;
-    _dim.opacity = kDimLeast;
+    _dim.opacity = 0;
     [_picture.layer addSublayer:_dim];
 
     _seamBlur = [[UIVisualEffectView alloc] initWithEffect:nil];
-    _seamBlur.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    UIView *mask = [UIView new];
+    _seamBlur.userInteractionEnabled = NO;
     _seamMask = [CAGradientLayer layer];
     _seamMask.colors = @[(id)UIColor.clearColor.CGColor, (id)UIColor.blackColor.CGColor];
-    [mask.layer addSublayer:_seamMask];
-    _seamBlur.maskView = mask;
+    _seamBlur.layer.mask = _seamMask;
     [self addSubview:_seamBlur];
 
     _lyricsBlur = [[UIVisualEffectView alloc] initWithEffect:nil];
-    _lyricsBlur.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    _lyricsBlur.userInteractionEnabled = NO;
+    _lyricsBlur.alpha = 0;
     [self addSubview:_lyricsBlur];
 
-    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    for (NSNotificationName name in @[UIApplicationDidBecomeActiveNotification, UIApplicationWillResignActiveNotification, NSProcessInfoPowerStateDidChangeNotification, UIAccessibilityReduceMotionStatusDidChangeNotification]) {
-        [center addObserver:self selector:@selector(updateMotionSoon) name:name object:nil];
-    }
-    [center addObserver:self selector:@selector(updateDim) name:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil];
-    [center addObserver:self selector:@selector(updateBlurOpacity) name:SGRPlayerBlurOpacityDidChangeNotification object:nil];
-    [self updateBlurOpacity];
-
-    SGRObservePlayerTransition(self, ^(id owner) { [owner updateMotion]; }, ^(id owner) { [owner updateMotion]; });
-    SGAddPlayerStateObserver(self);
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(blurOpacityChanged) name:SGRPlayerBlurOpacityDidChangeNotification object:nil];
+    SGPlayerStateAddObserver(self);
     return self;
-}
-
-- (void)updateBlurOpacity {
-    _seamBlurAnimator = setBlurIntensity(_seamBlur, _seamBlurAnimator, _seamUp ? blurOpacity(SGRKeyPlayerCanvasBlurOpacity) : 0);
-    _lyricsBlurAnimator = setBlurIntensity(_lyricsBlur, _lyricsBlurAnimator, _lyricsUp ? blurOpacity(SGRKeyPlayerLyricsBlurOpacity) : 0);
-}
-
-- (void)playerStateDidChange:(SPTPlayerState *)state {
-    NSString *track = currentLyricsBlurTrack() ?: SGURIString(state.track.URI);
-    if (track.length) refreshLyricsBlurForTrack(track);
-    [self updateMotion];
 }
 
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
+    SGPlayerStateRemoveObserver(self);
     [_player pause];
-    [_looper disableLooping];
 }
 
-- (void)setScreenHeight:(CGFloat)height {
-    if (height == _screenHeight) return;
-    _screenHeight = height;
-    [self setNeedsLayout];
+- (void)blurOpacityChanged {
+    [self syncBlurAnimated:YES];
+}
+
+- (void)syncBlurAnimated:(BOOL)animated {
+    CGFloat seam = blurOpacity(SGRKeyPlayerMotionSeamBlur);
+    CGFloat lyrics = blurOpacity(SGRKeyPlayerMotionLyricsBlur);
+    _seamBlurAnimator = setBlurIntensity(_seamBlur, _seamBlurAnimator, seam);
+    _lyricsBlurAnimator = setBlurIntensity(_lyricsBlur, _lyricsBlurAnimator, lyrics);
+    BOOL showSeam = _seamUp && seam > 0;
+    BOOL showLyrics = _lyricsUp && lyrics > 0;
+    void (^apply)(void) = ^{
+        self->_seamBlur.alpha = showSeam ? 1 : 0;
+        self->_lyricsBlur.alpha = showLyrics ? 1 : 0;
+    };
+    if (animated) [UIView animateWithDuration:SGRCrossfade animations:apply];
+    else apply();
+    [self refreshDim];
+}
+
+- (void)refreshDim {
+    if (!_luminances) return;
+    CGFloat luminance = brightEnd(_luminances);
+    BOOL contrast = UIAccessibilityDarkerSystemColorsEnabled();
+    CGFloat target = SGRPlayerClipDim(luminance, contrast, _lyricsUp);
+    [CATransaction begin];
+    [CATransaction setAnimationDuration:SGRCrossfade];
+    _dim.opacity = (float)target;
+    [CATransaction commit];
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGRect bounds = self.bounds;
-    CGFloat width = bounds.size.width, total = MAX(1, bounds.size.height);
-    CGFloat screen = _screenHeight > 0 ? _screenHeight : total;
-    CGFloat height = round(width * _aspect);
-    if (_aspect > kCanvasAspect) height = MAX(height, screen);
-    CGFloat seam = round(height * kFootFrom), blurFrom = MIN(seam, round(screen * kBlurByControls));
-
     _picture.frame = bounds;
-    if (_lyricsBlur) [self bringSubviewToFront:_lyricsBlur];
-    _seamBlur.frame = bounds;
-    _seamBlur.maskView.frame = bounds;
     _lyricsBlur.frame = bounds;
+    _dim.frame = bounds;
 
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    _still.frame = CGRectMake(0, 0, width, height);
+    BOOL tall = _aspect >= kCanvasAspect;
+    CGFloat clipHeight = tall ? bounds.size.height : bounds.size.width / MAX(_aspect, 0.5);
+    _still.frame = CGRectMake(0, 0, bounds.size.width, clipHeight);
     _clip.frame = _still.bounds;
     _clipMask.frame = _still.bounds;
-    _foot.frame = CGRectMake(0, seam, width, MAX(0, total - seam));
-    _dim.frame = bounds;
-    _seamMask.frame = bounds;
-    _seamMask.locations = @[@(MIN(1, blurFrom / total)), @(MIN(1, (blurFrom + kBlurRamp) / total))];
-    [CATransaction commit];
+
+    CGFloat footTop = CGRectGetMaxY(_still.frame) - 1;
+    _foot.frame = CGRectMake(0, footTop, bounds.size.width, MAX(0, bounds.size.height - footTop));
+
+    CGFloat screen = _screenHeight > 0 ? _screenHeight : bounds.size.height;
+    CGFloat seamTop = tall ? MAX(clipHeight, screen * kBlurByControls) : clipHeight;
+    _seamUp = seamTop < bounds.size.height - 1;
+    _seamBlur.frame = CGRectMake(0, seamTop, bounds.size.width, MAX(0, bounds.size.height - seamTop));
+    _seamMask.frame = _seamBlur.bounds;
+    CGFloat ramp = MIN(kBlurRamp, MAX(1, _seamBlur.bounds.size.height)) / MAX((CGFloat)1, _seamBlur.bounds.size.height);
+    _seamMask.locations = @[@0, @(ramp)];
+    [self syncBlurAnimated:NO];
 }
 
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster {
-    _aspect = (poster && poster.size.width > 0) ? (poster.size.height / poster.size.width) : (4.0 / 3.0);
-    CGFloat rows = MAX(kFootRows, 1 / MAX(1, poster.size.height * poster.scale));
-    CGImageRef foot = blurredFoot(poster.CGImage);
-    _foot.contents = foot ? (__bridge id)foot : (__bridge id)poster.CGImage;
-    if (foot) CGImageRelease(foot);
+    CGSize size = poster.size;
+    _aspect = size.height > 0 ? size.width / size.height : 1;
+    _luminances = [NSMutableData data];
+    if (poster.CGImage) {
+        addLuminances(poster.CGImage, _luminances);
+        CGFloat rowHeight = MAX(1, CGImageGetHeight(poster.CGImage) * kFootRows);
+        CGRect strip = CGRectMake(0, CGImageGetHeight(poster.CGImage) - rowHeight, CGImageGetWidth(poster.CGImage), rowHeight);
+        CGImageRef edge = CGImageCreateWithImageInRect(poster.CGImage, strip);
+        CGImageRef foot = blurredFoot(edge);
+        if (edge) CGImageRelease(edge);
+        if (foot) {
+            _foot.contents = (__bridge id)foot;
+            CGImageRelease(foot);
+        }
+    }
     _still.contents = (__bridge id)poster.CGImage;
-    _foot.contentsRect = CGRectMake(0, 1 - rows, 1, rows);
 
-    _player = [AVQueuePlayer new];
-    _player.muted = YES;
-    _player.preventsDisplaySleepDuringVideoPlayback = NO;
-    _looper = [AVPlayerLooper playerLooperWithPlayer:_player templateItem:[AVPlayerItem playerItemWithURL:file]];
-    _clip.player = _player;
-    [self setNeedsLayout];
-    [self updateMotion];
-    [self measure:file poster:poster];
+    AVAsset *asset = [AVAsset assetWithURL:file];
+    AVPlayerItem *item = [AVPlayerItem playerItemWithAsset:asset];
+    AVQueuePlayer *player = [AVQueuePlayer queuePlayerWithItems:@[item]];
+    player.muted = YES;
+    player.preventsDisplaySleepDuringVideoPlayback = NO;
+    _player = player;
+    _looper = [AVPlayerLooper playerLooperWithPlayer:player templateItem:item];
+    _clip.player = player;
+
+    [self measureAsset:asset];
+    [self syncPace];
+    [self armGiveUp];
 }
 
-- (void)measure:(NSURL *)file poster:(UIImage *)poster {
-    _luminances = [NSMutableData data];
-    addLuminances(poster.CGImage, _luminances);
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    [self updateDim];
-    [CATransaction commit];
-
-    AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:[AVURLAsset assetWithURL:file]];
-    generator.appliesPreferredTrackTransform = YES;
-    generator.maximumSize = CGSizeMake(64, 64);
-    __weak SGRPlayerMotionView *weakSelf = self;
-    NSMutableData *into = _luminances;
-    for (size_t i = 0; i < sizeof kMeasuredAt / sizeof *kMeasuredAt; i++) {
-        [generator generateCGImageAsynchronouslyForTime:CMTimeMakeWithSeconds(kMeasuredAt[i], 600) completionHandler:^(CGImageRef image, CMTime actual, NSError *error) {
-            if (!image) return;
-            NSMutableData *frame = [NSMutableData data];
-            addLuminances(image, frame);
+- (void)measureAsset:(AVAsset *)asset {
+    __weak typeof(self) weakSelf = self;
+    [asset loadValuesAsynchronouslyForKeys:@[@"tracks"] completionHandler:^{
+        AVAssetImageGenerator *generator = [AVAssetImageGenerator assetImageGeneratorWithAsset:asset];
+        generator.appliesPreferredTrackTransform = YES;
+        generator.maximumSize = CGSizeMake(64, 64);
+        NSMutableArray<NSValue *> *times = [NSMutableArray array];
+        for (size_t i = 0; i < sizeof kMeasuredAt / sizeof *kMeasuredAt; i++) {
+            [times addObject:[NSValue valueWithCMTime:CMTimeMakeWithSeconds(kMeasuredAt[i], 600)]];
+        }
+        [generator generateCGImagesAsynchronouslyForTimes:times completionHandler:^(CMTime requested, CGImageRef image, CMTime actual, AVAssetImageGeneratorResult result, NSError *error) {
+            if (result != AVAssetImageGeneratorSucceeded || !image) return;
             dispatch_async(dispatch_get_main_queue(), ^{
-                SGRPlayerMotionView *view = weakSelf;
-                if (!view || view->_luminances != into) return;
-                [into appendData:frame];
-                [view updateDim];
+                __strong typeof(self) strongSelf = weakSelf;
+                if (!strongSelf || !strongSelf->_luminances) return;
+                addLuminances(image, strongSelf->_luminances);
+                [strongSelf refreshDim];
             });
         }];
-    }
+    }];
 }
 
-- (void)updateDim {
-    CGFloat dim = SGRPlayerClipDim(brightEnd(_luminances), UIAccessibilityDarkerSystemColorsEnabled(), _lyricsUp);
-    _dim.opacity = (float)dim;
+- (void)armGiveUp {
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kGiveUp * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        __strong typeof(self) strongSelf = weakSelf;
+        if (!strongSelf || strongSelf->_timing) return;
+        if (strongSelf->_clip.readyForDisplay) return;
+        if (strongSelf.gaveUp) strongSelf.gaveUp();
+    });
 }
 
 - (void)appear:(BOOL)animated then:(void (^)(void))done {
-    _picture.alpha = 0;
-    void (^apply)(void) = ^{
-        self->_picture.alpha = 1;
-        self->_seamUp = YES;
-        self->_seamBlurAnimator = setBlurIntensity(self->_seamBlur, self->_seamBlurAnimator, blurOpacity(SGRKeyPlayerCanvasBlurOpacity));
-    };
-    if (animated) {
-        SGRAnimate(SGRMotionFade, apply, ^(BOOL finished) { if (finished && done) done(); });
-    } else {
-        apply();
-        if (done) done();
-    }
+    self.alpha = animated ? 0 : 1;
+    void (^finish)(void) = ^{ if (done) done(); };
+    if (!animated) return finish();
+    [UIView animateWithDuration:SGRCrossfade animations:^{ self.alpha = 1; } completion:^(BOOL _) { finish(); }];
 }
 
 - (void)disappear:(void (^)(void))done {
-    SGRAnimate(SGRMotionFade, ^{
-        self->_picture.alpha = 0;
-        self->_seamUp = NO;
-        self->_seamBlurAnimator = setBlurIntensity(self->_seamBlur, self->_seamBlurAnimator, 0);
-    }, ^(BOOL finished) { if (done) done(); });
+    _timing = YES;
+    [_player pause];
+    [UIView animateWithDuration:SGRCrossfade animations:^{ self.alpha = 0; } completion:^(BOOL _) {
+        [self->_looper disableLooping];
+        [self->_player replaceCurrentItemWithPlayerItem:nil];
+        if (done) done();
+    }];
 }
 
 - (void)setBlurred:(BOOL)blurred animated:(BOOL)animated {
-    if (_lyricsUp == blurred) return;
     _lyricsUp = blurred;
-    void (^apply)(void) = ^{
-        self->_lyricsBlurAnimator = setBlurIntensity(self->_lyricsBlur, self->_lyricsBlurAnimator, blurred ? blurOpacity(SGRKeyPlayerLyricsBlurOpacity) : 0);
-    };
-    [CATransaction begin];
-    [CATransaction setDisableActions:!animated];
-    [CATransaction setAnimationDuration:SGRCrossfade];
-    [self updateDim];
-    [CATransaction commit];
-    if (animated) SGRAnimate(SGRMotionFade, apply, nil);
-    else apply();
+    [self syncBlurAnimated:animated];
 }
 
-- (void)updateMotionSoon {
-    dispatch_async(dispatch_get_main_queue(), ^{ [self updateMotion]; });
-}
-
-- (void)updateMotion {
-    BOOL front = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
-    BOOL may = self.window && front && !SGRPlayerIsTransitioning() && !SGRReduceMotion() && !NSProcessInfo.processInfo.lowPowerModeEnabled && !SGPlayerState().isPaused;
-    if (may) [_player play];
-    else [_player pause];
-
-    if (_player && self.window && front && !_timing && !_clip.readyForDisplay) {
-        _timing = YES;
-        __weak SGRPlayerMotionView *weakSelf = self;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kGiveUp * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            SGRPlayerMotionView *view = weakSelf;
-            if (!view) return;
-            view->_timing = NO;
-            BOOL shown = view.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
-            if (shown && !view->_clip.readyForDisplay && view.gaveUp) view.gaveUp();
-        });
-    }
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    [self syncPace];
 }
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    [self updateMotion];
+    [self syncPace];
+}
+
+- (void)syncPace {
+    BOOL playing = SGPlayerStateIsPlaying(SGPlayerState());
+    BOOL visible = self.window && UIApplication.sharedApplication.applicationState == UIApplicationStateActive && !SGRPlayerHeld();
+    if (playing && visible) [_player play];
+    else [_player pause];
 }
 
 @end
@@ -543,7 +531,7 @@ UIView *SGRPlayerMotionPreview(void (^arrived)(void)) {
     sg_previewTrack = track;
     sg_previewFile = nil;
     sg_previewPoster = nil;
-    SGLog(@"redesign player: motion preview looks up the clip of %@%@", track, shown.current ? @"" : @", the last played");
+    SGLog(@"redesign player: motion preview looks up the clip of %@%@%@", track, shown.current ? @"" : @", the last played", @"");
     SGMotionClipFor(track, shown.canvasURL, shown.artist, shown.album, SGMotionTall, SGMotionPixels(), ^(NSURL *file, NSString *source) {
         if (![track isEqualToString:sg_previewTrack]) return;
         if (!file) {
@@ -714,6 +702,10 @@ static BOOL beginTrack(NSString *track) {
 
 static void restartAnimatedArtwork(void) {
     if (!sg_follower) return;
+    sg_previewTrack = nil;
+    sg_previewFile = nil;
+    sg_previewPoster = nil;
+    sg_previewArrived = nil;
     clear(YES);
     [sg_follower restart];
 }
