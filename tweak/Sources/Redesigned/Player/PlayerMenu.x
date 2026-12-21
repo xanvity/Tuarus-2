@@ -1270,7 +1270,7 @@ static void pass(SGRPlayerMenuTakeover *t) {
     hideSheet(t, container);
     if (!t.card) {
         t.catcher = [UIControl new];
-        t.catcher.backgroundColor = [UIColor colorWithWhite:0 alpha:kDimming];
+        t.catcher.backgroundColor = UIColor.clearColor;
         t.catcher.alpha = 0;
         t.catcher.isAccessibilityElement = NO;
         [t.catcher addTarget:t action:@selector(catcherTapped) forControlEvents:UIControlEventTouchDown];
