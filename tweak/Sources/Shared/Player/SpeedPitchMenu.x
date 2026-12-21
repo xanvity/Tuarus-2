@@ -337,8 +337,8 @@ NSString *SGSpeedPitchSummary(void) {
     _pitchName.alpha = _pitchValue.alpha = _pitch.alpha = follows ? 0 : 1;
     _pitch.userInteractionEnabled = !follows;
     _chevron.transform = sg_open ? CGAffineTransformMakeRotation((CGFloat)M_PI) : CGAffineTransformIdentity;
-    _panel.hidden = !sg_open;
-    _panel.alpha = sg_open ? 1 : 0;
+    _panel.hidden = !(sg_open || self.panelOnly);
+    _panel.alpha = sg_open || self.panelOnly ? 1 : 0;
     _row.accessibilityValue = _summary.text;
     [_panel setNeedsLayout];
     [_panel layoutIfNeeded];
