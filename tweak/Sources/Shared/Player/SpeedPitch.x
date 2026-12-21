@@ -18,6 +18,8 @@ static atomic_uint sg_gainBits;              // the output gain, 1 when normal, 
 
 static _Atomic(SGTimePitch *) sg_pull, sg_varispeed, sg_inPlace, sg_chain;
 static atomic_bool sg_engaged, sg_busy;
+static atomic_uint sg_appliedSpeedBits;
+static atomic_uint_fast64_t sg_lastSpeedChangeNs;
 static pthread_mutex_t sg_buildLock = PTHREAD_MUTEX_INITIALIZER;
 
 typedef struct {
@@ -75,6 +77,16 @@ static bool processPull(UInt32 frames, AudioBufferList *data, OSStatus *status) 
     SGTimePitch *unit = atomic_load(&sg_chain);
     bool handles = data && atomic_load(&sg_engaged) && unit && fitsUnit(data, frames, unit);
     if (handles) {
+        // Guard against 2x pull starvation: if the source queue has fewer frames
+        // buffered than requested, fall back cleanly instead of resetting/chopping.
+        UInt32 ahead = SGAudioPipelineSourceAheadFrames(frames);
+        if (ahead > 0 && ahead < frames) {
+            OSStatus fallbackStatus = SGAudioPipelinePull(frames, data, NULL);
+            if (fallbackStatus != noErr) zeroBufferList(data, frames);
+            if (status) *status = fallbackStatus;
+            atomic_store(&sg_busy, false);
+            return true;
+        }
         OSStatus renderStatus = SGTimePitchRender(unit, frames, data);
         if (renderStatus != noErr) {
             OSStatus fallbackStatus = SGAudioPipelinePull(frames, data, NULL);
@@ -321,7 +333,20 @@ static void apply(void) {
         if (!normal && logged++ < 3) SGLog(@"redesign speed: Spotify's output has not started, nothing to change yet");
         return;
     }
-    SGTimePitchSetRate(unit, tapped() ? sg_speed : 1);
+    float targetRate = tapped() ? sg_speed : 1;
+    float currentRate = loadFloat(&sg_appliedSpeedBits);
+    if (currentRate <= 0) currentRate = 1;
+    // Debounce rapid slider drags slightly and step rate changes to avoid
+    // starving the render thread or causing audible buffer resets at 2.00x.
+    uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    uint64_t last = atomic_load(&sg_lastSpeedChangeNs);
+    if (fabsf(targetRate - currentRate) > 0.25f && last != 0 && (now - last) < 40000000ULL) {
+        float step = targetRate > currentRate ? currentRate + 0.25f : currentRate - 0.25f;
+        targetRate = step;
+    }
+    atomic_store(&sg_lastSpeedChangeNs, now);
+    storeFloat(&sg_appliedSpeedBits, targetRate);
+    SGTimePitchSetRate(unit, targetRate);
     SGTimePitchSetSemitones(unit, sg_semitones);
     if (tapped() && atomic_load(&sg_chain) != unit) {
         // Pitch began or stopped following speed: the other unit takes the chain over, from silence.
@@ -405,6 +430,7 @@ void SGSetPlayerPitchFollowsSpeed(BOOL follows) {
 
 %ctor {
     storeFloat(&sg_speedBits, 1);
+    storeFloat(&sg_appliedSpeedBits, 1);
     storeFloat(&sg_gainBits, 1);
     sg_follows = SGFlag(SGKeyPitchFollowsSpeed, YES);
     static const SGAudioProcessor processor = {prepareOutput, rendered};
