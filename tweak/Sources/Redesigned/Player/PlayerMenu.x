@@ -891,7 +891,6 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
         case 1: self.repeatMode = (self.repeatMode + 1) % 3; break;
         case 2: self.autoQueueEnabled = !self.autoQueueEnabled; break;
         case 3: self.infinityEnabled = !self.infinityEnabled; break;
-        case 4: self.sleepTimerEnabled = !self.sleepTimerEnabled; break;
         default: break;
     }
 }
