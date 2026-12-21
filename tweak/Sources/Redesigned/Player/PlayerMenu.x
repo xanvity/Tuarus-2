@@ -572,11 +572,13 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
 @property (nonatomic, strong) NSMutableArray<SPTPlayerTrack *> *tracks;
 @property (nonatomic, strong) SPTPlayerTrack *currentTrack;
 @property (nonatomic, weak) id player;
+@property (nonatomic, strong) CAGradientLayer *backdropGradient;
 @property (nonatomic, strong) UIView *headerCard;
 @property (nonatomic, strong) UIView *modePillRow;
 @property (nonatomic, strong) UIView *playbackDock;
 @property (nonatomic, strong) UISlider *progressSlider;
 @property (nonatomic, strong) UISlider *volumeSlider;
+@property (nonatomic, strong) UILabel *mixingLabel;
 @property (nonatomic, strong) UILabel *elapsedLabel;
 @property (nonatomic, strong) UILabel *remainingLabel;
 @property (nonatomic, strong) UIButton *playPauseButton;
@@ -606,34 +608,67 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
     return button;
 }
 
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    _backdropGradient.frame = self.view.bounds;
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithWhite:0.035 alpha:1];
-    self.title = @"Queue";
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
-    self.navigationController.navigationBar.prefersLargeTitles = YES;
-    self.navigationController.navigationBar.tintColor = [UIColor colorWithRed:0.30 green:0.86 blue:0.56 alpha:1];
-    self.navigationController.navigationBar.titleTextAttributes = @{NSForegroundColorAttributeName: UIColor.whiteColor};
-    self.navigationController.navigationBar.largeTitleTextAttributes = @{NSForegroundColorAttributeName: UIColor.whiteColor};
+    self.navigationController.navigationBarHidden = YES;
+    self.navigationController.navigationBar.prefersLargeTitles = NO;
+    self.view.backgroundColor = [UIColor colorWithRed:0.11 green:0.17 blue:0.25 alpha:1];
+
+    CAGradientLayer *grad = [CAGradientLayer layer];
+    grad.colors = @[
+        (id)[UIColor colorWithRed:0.25 green:0.35 blue:0.48 alpha:1].CGColor,
+        (id)[UIColor colorWithRed:0.14 green:0.20 blue:0.29 alpha:1].CGColor,
+        (id)[UIColor colorWithRed:0.07 green:0.10 blue:0.15 alpha:1].CGColor
+    ];
+    grad.locations = @[@0.0, @0.55, @1.0];
+    grad.frame = self.view.bounds;
+    [self.view.layer insertSublayer:grad atIndex:0];
+    _backdropGradient = grad;
 
     UIView *grabber = [[UIView alloc] init];
     grabber.translatesAutoresizingMaskIntoConstraints = NO;
-    grabber.backgroundColor = [UIColor colorWithWhite:1 alpha:0.28];
+    grabber.backgroundColor = [UIColor colorWithWhite:1 alpha:0.35];
     grabber.layer.cornerRadius = 2.5;
     [self.view addSubview:grabber];
 
     _headerCard = [[UIView alloc] init];
     _headerCard.translatesAutoresizingMaskIntoConstraints = NO;
-    _headerCard.backgroundColor = [UIColor colorWithWhite:1 alpha:0.06];
+    _headerCard.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
     _headerCard.layer.cornerRadius = 16;
     [self.view addSubview:_headerCard];
 
+    UIImageView *artworkView = [[UIImageView alloc] init];
+    artworkView.translatesAutoresizingMaskIntoConstraints = NO;
+    artworkView.contentMode = UIViewContentModeScaleAspectFill;
+    artworkView.clipsToBounds = YES;
+    artworkView.layer.cornerRadius = 8;
+    artworkView.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12];
+    artworkView.image = [UIImage systemImageNamed:@"music.note"];
+    artworkView.tintColor = [UIColor colorWithWhite:1 alpha:0.7];
+    [_headerCard addSubview:artworkView];
+
+    UIStackView *titleStack = [[UIStackView alloc] init];
+    titleStack.axis = UILayoutConstraintAxisVertical;
+    titleStack.spacing = 2;
+    titleStack.translatesAutoresizingMaskIntoConstraints = NO;
+
     UILabel *nowPlayingLabel = [[UILabel alloc] init];
-    nowPlayingLabel.translatesAutoresizingMaskIntoConstraints = NO;
     nowPlayingLabel.textColor = UIColor.whiteColor;
-    nowPlayingLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+    nowPlayingLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     nowPlayingLabel.text = self.currentTrack.trackTitle.length ? self.currentTrack.trackTitle : @"Nothing Playing";
-    [_headerCard addSubview:nowPlayingLabel];
+    [titleStack addArrangedSubview:nowPlayingLabel];
+
+    UILabel *artistLabel = [[UILabel alloc] init];
+    artistLabel.textColor = [UIColor colorWithWhite:1 alpha:0.65];
+    artistLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
+    artistLabel.text = @"Queue";
+    [titleStack addArrangedSubview:artistLabel];
+    [_headerCard addSubview:titleStack];
 
     UIButton *favoriteButton = [UIButton buttonWithType:UIButtonTypeSystem];
     favoriteButton.translatesAutoresizingMaskIntoConstraints = NO;
@@ -643,30 +678,29 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
 
     UIButton *moreButton = [UIButton buttonWithType:UIButtonTypeSystem];
     moreButton.translatesAutoresizingMaskIntoConstraints = NO;
-    [moreButton setImage:[UIImage systemImageNamed:@"ellipsis.circle"] forState:UIControlStateNormal];
+    [moreButton setImage:[UIImage systemImageNamed:@"ellipsis"] forState:UIControlStateNormal];
     moreButton.tintColor = UIColor.whiteColor;
     [_headerCard addSubview:moreButton];
 
     UIStackView *pillStack = [[UIStackView alloc] initWithArrangedSubviews:@[
         [self makeModePillWithTitle:@"Shuffle" systemImage:@"shuffle" tag:0 active:self.shuffleEnabled],
         [self makeModePillWithTitle:@"Repeat" systemImage:@"repeat" tag:1 active:self.repeatMode != 0],
-        [self makeModePillWithTitle:@"Auto" systemImage:@"sparkles.on.square" tag:2 active:self.autoQueueEnabled],
         [self makeModePillWithTitle:@"Infinity" systemImage:@"infinity" tag:3 active:self.infinityEnabled],
-        [self makeModePillWithTitle:@"Sleep" systemImage:@"moon.zzz" tag:4 active:self.sleepTimerEnabled]
+        [self makeModePillWithTitle:@"AutoPlay" systemImage:@"sparkles" tag:2 active:self.autoQueueEnabled]
     ]];
     pillStack.axis = UILayoutConstraintAxisHorizontal;
     pillStack.distribution = UIStackViewDistributionFillEqually;
-    pillStack.spacing = 6;
+    pillStack.spacing = 8;
     pillStack.translatesAutoresizingMaskIntoConstraints = NO;
     _modePillRow = pillStack;
     [self.view addSubview:_modePillRow];
 
     _selectToggleButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_selectToggleButton setTitle:@"Select" forState:UIControlStateNormal];
-    [_selectToggleButton addTarget:self action:@selector(toggleQueueEditing) forControlEvents:UIControlEventTouchUpInside];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:_selectToggleButton];
+    [_selectToggleButton setTitle:@"Clear" forState:UIControlStateNormal];
+    [_selectToggleButton setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    [_selectToggleButton addTarget:self action:@selector(clearQueueTracks) forControlEvents:UIControlEventTouchUpInside];
 
-    _table = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
+    _table = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
     _table.translatesAutoresizingMaskIntoConstraints = NO;
     _table.backgroundColor = UIColor.clearColor;
     _table.dataSource = self;
@@ -674,15 +708,17 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
     _table.dragDelegate = self;
     _table.dropDelegate = self;
     _table.dragInteractionEnabled = YES;
-    _table.separatorColor = [UIColor colorWithWhite:1 alpha:0.08];
-    _table.rowHeight = 66;
-    if (@available(iOS 15.0, *)) _table.sectionHeaderTopPadding = 8;
+    _table.editing = YES;
+    _table.allowsSelectionDuringEditing = YES;
+    _table.separatorColor = [UIColor colorWithWhite:1 alpha:0.10];
+    _table.rowHeight = 62;
+    if (@available(iOS 15.0, *)) _table.sectionHeaderTopPadding = 6;
     [_table registerClass:UITableViewCell.class forCellReuseIdentifier:@"queueTrack"];
     [self.view addSubview:_table];
 
     _playbackDock = [[UIView alloc] init];
     _playbackDock.translatesAutoresizingMaskIntoConstraints = NO;
-    _playbackDock.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.96];
+    _playbackDock.backgroundColor = [UIColor colorWithRed:0.08 green:0.12 blue:0.18 alpha:0.94];
     [self.view addSubview:_playbackDock];
 
     _progressSlider = [[UISlider alloc] init];
@@ -697,6 +733,13 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
     _elapsedLabel.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightMedium];
     [_playbackDock addSubview:_elapsedLabel];
 
+    _mixingLabel = [[UILabel alloc] init];
+    _mixingLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    _mixingLabel.text = @"Mixing";
+    _mixingLabel.textColor = [UIColor colorWithWhite:1 alpha:0.55];
+    _mixingLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+    [_playbackDock addSubview:_mixingLabel];
+
     _remainingLabel = [[UILabel alloc] init];
     _remainingLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _remainingLabel.text = @"-0:00";
@@ -709,40 +752,50 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
     prevButton.tintColor = UIColor.whiteColor;
 
     _playPauseButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [_playPauseButton setImage:[UIImage systemImageNamed:@"play.fill"] forState:UIControlStateNormal];
+    [_playPauseButton setImage:[UIImage systemImageNamed:@"pause.fill"] forState:UIControlStateNormal];
     _playPauseButton.tintColor = UIColor.whiteColor;
 
     UIButton *nextButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [nextButton setImage:[UIImage systemImageNamed:@"forward.fill"] forState:UIControlStateNormal];
     nextButton.tintColor = UIColor.whiteColor;
 
-    UIButton *timerButton = [UIButton buttonWithType:UIButtonTypeSystem];
-    [timerButton setImage:[UIImage systemImageNamed:@"timer"] forState:UIControlStateNormal];
-    timerButton.tintColor = UIColor.whiteColor;
-
-    UIStackView *transportRow = [[UIStackView alloc] initWithArrangedSubviews:@[prevButton, _playPauseButton, nextButton, timerButton]];
+    UIStackView *transportRow = [[UIStackView alloc] initWithArrangedSubviews:@[prevButton, _playPauseButton, nextButton]];
     transportRow.axis = UILayoutConstraintAxisHorizontal;
     transportRow.distribution = UIStackViewDistributionEqualSpacing;
     transportRow.translatesAutoresizingMaskIntoConstraints = NO;
     [_playbackDock addSubview:transportRow];
 
+    UIImageView *volLow = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"speaker.fill"]];
+    volLow.tintColor = [UIColor colorWithWhite:1 alpha:0.7];
+    volLow.translatesAutoresizingMaskIntoConstraints = NO;
+
     _volumeSlider = [[UISlider alloc] init];
     _volumeSlider.translatesAutoresizingMaskIntoConstraints = NO;
     _volumeSlider.value = 0.7;
     _volumeSlider.tintColor = UIColor.whiteColor;
-    [_playbackDock addSubview:_volumeSlider];
+
+    UIImageView *volHigh = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"speaker.3.fill"]];
+    volHigh.tintColor = [UIColor colorWithWhite:1 alpha:0.7];
+    volHigh.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIStackView *volumeRow = [[UIStackView alloc] initWithArrangedSubviews:@[volLow, _volumeSlider, volHigh]];
+    volumeRow.axis = UILayoutConstraintAxisHorizontal;
+    volumeRow.alignment = UIStackViewAlignmentCenter;
+    volumeRow.spacing = 10;
+    volumeRow.translatesAutoresizingMaskIntoConstraints = NO;
+    [_playbackDock addSubview:volumeRow];
 
     UIButton *lyricsBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     [lyricsBtn setImage:[UIImage systemImageNamed:@"quote.bubble"] forState:UIControlStateNormal];
     lyricsBtn.tintColor = [UIColor colorWithWhite:1 alpha:0.75];
 
     UIButton *routeBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    [routeBtn setImage:[UIImage systemImageNamed:@"airplayaudio"] forState:UIControlStateNormal];
+    [routeBtn setImage:[UIImage systemImageNamed:@"hifispeaker"] forState:UIControlStateNormal];
     routeBtn.tintColor = [UIColor colorWithWhite:1 alpha:0.75];
 
     UIButton *queueBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     [queueBtn setImage:[UIImage systemImageNamed:@"list.bullet"] forState:UIControlStateNormal];
-    queueBtn.tintColor = [UIColor colorWithRed:0.30 green:0.86 blue:0.56 alpha:1];
+    queueBtn.tintColor = UIColor.whiteColor;
 
     UIStackView *footerRow = [[UIStackView alloc] initWithArrangedSubviews:@[lyricsBtn, routeBtn, queueBtn]];
     footerRow.axis = UILayoutConstraintAxisHorizontal;
@@ -751,7 +804,7 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
     [_playbackDock addSubview:footerRow];
 
     [NSLayoutConstraint activateConstraints:@[
-        [grabber.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:6],
+        [grabber.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8],
         [grabber.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [grabber.widthAnchor constraintEqualToConstant:36],
         [grabber.heightAnchor constraintEqualToConstant:5],
@@ -759,20 +812,27 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
         [_headerCard.topAnchor constraintEqualToAnchor:grabber.bottomAnchor constant:12],
         [_headerCard.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
         [_headerCard.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
-        [_headerCard.heightAnchor constraintEqualToConstant:64],
+        [_headerCard.heightAnchor constraintEqualToConstant:68],
 
-        [nowPlayingLabel.leadingAnchor constraintEqualToAnchor:_headerCard.leadingAnchor constant:14],
-        [nowPlayingLabel.centerYAnchor constraintEqualToAnchor:_headerCard.centerYAnchor],
+        [artworkView.leadingAnchor constraintEqualToAnchor:_headerCard.leadingAnchor constant:10],
+        [artworkView.centerYAnchor constraintEqualToAnchor:_headerCard.centerYAnchor],
+        [artworkView.widthAnchor constraintEqualToConstant:48],
+        [artworkView.heightAnchor constraintEqualToConstant:48],
+
+        [titleStack.leadingAnchor constraintEqualToAnchor:artworkView.trailingAnchor constant:12],
+        [titleStack.trailingAnchor constraintEqualToAnchor:favoriteButton.leadingAnchor constant:-10],
+        [titleStack.centerYAnchor constraintEqualToAnchor:_headerCard.centerYAnchor],
+
         [favoriteButton.trailingAnchor constraintEqualToAnchor:moreButton.leadingAnchor constant:-12],
         [favoriteButton.centerYAnchor constraintEqualToAnchor:_headerCard.centerYAnchor],
         [moreButton.trailingAnchor constraintEqualToAnchor:_headerCard.trailingAnchor constant:-14],
         [moreButton.centerYAnchor constraintEqualToAnchor:_headerCard.centerYAnchor],
 
-        [_modePillRow.topAnchor constraintEqualToAnchor:_headerCard.bottomAnchor constant:10],
+        [_modePillRow.topAnchor constraintEqualToAnchor:_headerCard.bottomAnchor constant:12],
         [_modePillRow.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
         [_modePillRow.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
 
-        [_table.topAnchor constraintEqualToAnchor:_modePillRow.bottomAnchor constant:10],
+        [_table.topAnchor constraintEqualToAnchor:_modePillRow.bottomAnchor constant:8],
         [_table.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_table.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [_table.bottomAnchor constraintEqualToAnchor:_playbackDock.topAnchor],
@@ -787,18 +847,20 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
 
         [_elapsedLabel.topAnchor constraintEqualToAnchor:_progressSlider.bottomAnchor constant:4],
         [_elapsedLabel.leadingAnchor constraintEqualToAnchor:_progressSlider.leadingAnchor],
+        [_mixingLabel.centerYAnchor constraintEqualToAnchor:_elapsedLabel.centerYAnchor],
+        [_mixingLabel.centerXAnchor constraintEqualToAnchor:_playbackDock.centerXAnchor],
         [_remainingLabel.topAnchor constraintEqualToAnchor:_progressSlider.bottomAnchor constant:4],
         [_remainingLabel.trailingAnchor constraintEqualToAnchor:_progressSlider.trailingAnchor],
 
-        [transportRow.topAnchor constraintEqualToAnchor:_elapsedLabel.bottomAnchor constant:8],
-        [transportRow.leadingAnchor constraintEqualToAnchor:_playbackDock.leadingAnchor constant:28],
-        [transportRow.trailingAnchor constraintEqualToAnchor:_playbackDock.trailingAnchor constant:-28],
+        [transportRow.topAnchor constraintEqualToAnchor:_elapsedLabel.bottomAnchor constant:10],
+        [transportRow.leadingAnchor constraintEqualToAnchor:_playbackDock.leadingAnchor constant:44],
+        [transportRow.trailingAnchor constraintEqualToAnchor:_playbackDock.trailingAnchor constant:-44],
 
-        [_volumeSlider.topAnchor constraintEqualToAnchor:transportRow.bottomAnchor constant:10],
-        [_volumeSlider.leadingAnchor constraintEqualToAnchor:_playbackDock.leadingAnchor constant:16],
-        [_volumeSlider.trailingAnchor constraintEqualToAnchor:_playbackDock.trailingAnchor constant:-16],
+        [volumeRow.topAnchor constraintEqualToAnchor:transportRow.bottomAnchor constant:12],
+        [volumeRow.leadingAnchor constraintEqualToAnchor:_playbackDock.leadingAnchor constant:16],
+        [volumeRow.trailingAnchor constraintEqualToAnchor:_playbackDock.trailingAnchor constant:-16],
 
-        [footerRow.topAnchor constraintEqualToAnchor:_volumeSlider.bottomAnchor constant:10],
+        [footerRow.topAnchor constraintEqualToAnchor:volumeRow.bottomAnchor constant:12],
         [footerRow.leadingAnchor constraintEqualToAnchor:_playbackDock.leadingAnchor constant:48],
         [footerRow.trailingAnchor constraintEqualToAnchor:_playbackDock.trailingAnchor constant:-48],
         [footerRow.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8]
