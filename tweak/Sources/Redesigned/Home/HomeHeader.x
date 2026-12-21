@@ -30,10 +30,12 @@
 // Tries at finding the tab's name before settling for the English one: a miss walks the window.
 static const NSUInteger kTitleTries = 8;
 
-static char kTitleKey, kTabKey, kStackWatchedKey, kLayoutKey;
+static char kTitleKey, kTabKey, kStackWatchedKey, kLayoutKey, kClockKey;
 static char kHomeStackSpacingKey;
 static __weak UILabel *sg_title;
 static __weak UIView *sg_face;
+static __weak UILabel *sg_clockLabel;
+static NSTimer *sg_clockTimer;
 static UIVisualEffectView *sg_bar;
 static CAGradientLayer *sg_barMask, *sg_barTint;
 static CGFloat sg_scrollProgress;
@@ -98,6 +100,64 @@ static UILabel *titleIn(UIView *header) {
     return title;
 }
 
+static NSString *formattedClockString(void) {
+    static NSDateFormatter *formatter;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        formatter = [NSDateFormatter new];
+        formatter.locale = [NSLocale currentLocale];
+        formatter.timeZone = [NSTimeZone localTimeZone];
+        formatter.dateFormat = @"h:mm:ss a";
+    });
+    return [formatter stringFromDate:[NSDate date]];
+}
+
+static void updateClockLabels(void) {
+    NSString *text = formattedClockString();
+    UILabel *active = sg_clockLabel;
+    if (active && active.window && ![active.text isEqualToString:text]) {
+        active.text = text;
+        active.accessibilityValue = text;
+    }
+}
+
+static void ensureClockTimer(void) {
+    if (sg_clockTimer) return;
+    NSTimer *timer = [NSTimer timerWithTimeInterval:1.0 repeats:YES block:^(NSTimer * _Nonnull t) {
+        updateClockLabels();
+    }];
+    timer.tolerance = 0.15;
+    [[NSRunLoop mainRunLoop] addTimer:timer forMode:NSRunLoopCommonModes];
+    sg_clockTimer = timer;
+}
+
+static UILabel *clockIn(UIView *header) {
+    UILabel *clock = objc_getAssociatedObject(header, &kClockKey);
+    if (!clock) {
+        clock = [UILabel new];
+        clock.userInteractionEnabled = NO;
+        clock.accessibilityLabel = @"Current time";
+        UIFont *base = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+        UIFontDescriptor *desc = [base.fontDescriptor fontDescriptorByAddingAttributes:@{
+            UIFontDescriptorFeatureSettingsAttribute: @[
+                @{
+                    UIFontFeatureTypeIdentifierKey: @(kNumberSpacingType),
+                    UIFontFeatureSelectorIdentifierKey: @(kMonospacedNumbersSelector)
+                }
+            ]
+        }];
+        clock.font = [UIFont fontWithDescriptor:desc size:12];
+        clock.textColor = [UIColor colorWithWhite:1.0 alpha:0.62];
+        clock.textAlignment = NSTextAlignmentLeft;
+        objc_setAssociatedObject(header, &kClockKey, clock, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (clock.superview != header) [header addSubview:clock];
+    sg_clockLabel = clock;
+    ensureClockTimer();
+    updateClockLabels();
+    return clock;
+}
+
 // The header's views, found once: the page lays out again as it appears, and the walk names classes.
 static __weak UIView *sg_header;
 static __weak UIStackView *sg_stack;
@@ -151,6 +211,10 @@ static void applyScroll(UIScrollView *list) {
     if (sg_title) {
         CGFloat titleAlpha = showHomeFilters() ? 0 : 1 - p;
         if (sg_title.alpha != titleAlpha) sg_title.alpha = titleAlpha;
+    }
+    if (sg_clockLabel) {
+        CGFloat clockAlpha = showHomeFilters() ? 0 : (1 - p) * 0.85;
+        if (sg_clockLabel.alpha != clockAlpha) sg_clockLabel.alpha = clockAlpha;
     }
     if (sg_face) {
         BOOL visible = SGFlag(SGRKeyNavbarProfilePhoto, YES);
@@ -344,11 +408,21 @@ static void layoutHeader(UIViewController *page) {
         if (appleMusicHome()) leading = SGRSideMargin;
         CGFloat trailing = SGRSideMargin;
         if (appleMusicHome() && facePart) trailing = MAX(trailing, header.bounds.size.width - CGRectGetMinX(SGFrameIn(facePart, header)) + SGRGrid);
-        CGRect frame = CGRectMake(leading, round(CGRectGetMidY(stack.frame) - height / 2), MAX(0, header.bounds.size.width - leading - trailing), height);
+        UILabel *clock = clockIn(header);
+        CGFloat clockHeight = ceil(clock.font.lineHeight);
+        CGFloat clockGap = 2;
+        CGFloat totalBlockHeight = height + clockGap + clockHeight;
+        CGFloat blockTop = round(CGRectGetMidY(stack.frame) - totalBlockHeight / 2);
+        CGRect frame = CGRectMake(leading, blockTop, MAX(0, header.bounds.size.width - leading - trailing), height);
         if (!CGRectEqualToRect(title.frame, frame)) title.frame = frame;
+
+        CGRect clockFrame = CGRectMake(leading, CGRectGetMaxY(frame) + clockGap,
+                                       MAX(0, header.bounds.size.width - leading - trailing), clockHeight);
+        if (!CGRectEqualToRect(clock.frame, clockFrame)) clock.frame = clockFrame;
 
         sg_title = title;
         title.alpha = appleMusicHome() ? (1 - sg_scrollProgress) : (showHomeFilters() ? 0 : 1 - sg_scrollProgress);
+        clock.alpha = appleMusicHome() ? (1 - sg_scrollProgress) : (showHomeFilters() ? 0 : (1 - sg_scrollProgress));
         sg_face = face;
         UIView *wrapper = header.superview;
         if (wrapper && SGRHomeGlassStyle()) {
