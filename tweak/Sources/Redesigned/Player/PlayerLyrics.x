@@ -825,6 +825,7 @@ static void refreshPlayerInfoLabels(void) {
   if ([artist isKindOfClass:UILabel.class] && artistText.length && ![artist.text isEqualToString:artistText]) artist.text = artistText;
 }
 
+#if 0 // duplicate definitions of the two functions above
 static void SGRAppendTrackLabelDiagnostics(UIView *view, NSMutableString *output, NSUInteger depth) {
   if (!view || depth > 12) return;
   if ([view isKindOfClass:UILabel.class]) {
