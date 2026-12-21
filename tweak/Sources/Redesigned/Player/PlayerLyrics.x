@@ -888,6 +888,7 @@ static void refreshPlayerInfoLabels(void) {
   if ([title isKindOfClass:UILabel.class] && titleText.length && ![title.text isEqualToString:titleText]) title.text = titleText;
   if ([artist isKindOfClass:UILabel.class] && artistText.length && ![artist.text isEqualToString:artistText]) artist.text = artistText;
 }
+#endif
 
 %hook UILabel
 
