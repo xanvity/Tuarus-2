@@ -27,7 +27,6 @@ static BOOL sg_resending;
 static dispatch_source_t sg_timer;
 static NSUInteger sg_tickCount;
 static BOOL sg_runtimeDisabled;
-static const NSUInteger kCrashGuardMinTicks = 300; // ~75s at 0.25s tick before treating as a 2-min crash window
 static BOOL artistLyricsOn(void);
 static void setTicking(BOOL on);
 
