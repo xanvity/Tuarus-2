@@ -12,6 +12,8 @@ static struct sigaction sg_prevSigActions[NSRT_MAX_SIGNALS];
 static BOOL sg_crashHandlersInstalled;
 static int sg_signalLogFD = -1;
 static char sg_signalLogPath[PATH_MAX];
+static void *sg_signalFrames[24];
+static int sg_signalFrameCount;
 
 static dispatch_queue_t logQueue(void) {
     static dispatch_once_t once;
@@ -224,10 +226,25 @@ static void handleFatalSignal(int sig, siginfo_t *info, void *context) {
         static const char kEnd[] = ")\n";
         writeAllSignalFD(fd, kEnd, sizeof(kEnd) - 1);
 
-        void *frames[24];
-        int count = backtrace(frames, 24);
+        int count = backtrace(sg_signalFrames, 24);
+        sg_signalFrameCount = count;
         if (count > 0) {
-            backtrace_symbols_fd(frames, count, fd);
+            for (int i = 0; i < count; i++) {
+                static const char kFramePrefix[] = "  frame #";
+                writeAllSignalFD(fd, kFramePrefix, sizeof(kFramePrefix) - 1);
+                writeDecimalSignalFD(fd, (unsigned long)i);
+                static const char kAddrPrefix[] = ": 0x";
+                writeAllSignalFD(fd, kAddrPrefix, sizeof(kAddrPrefix) - 1);
+                uintptr_t addr = (uintptr_t)sg_signalFrames[i];
+                char hex[2 * sizeof(uintptr_t)];
+                for (int b = (int)(2 * sizeof(uintptr_t)) - 1; b >= 0; b--) {
+                    unsigned nib = (unsigned)(addr & 0xF);
+                    hex[b] = (char)(nib < 10 ? ('0' + nib) : ('a' + (nib - 10)));
+                    addr >>= 4;
+                }
+                writeAllSignalFD(fd, hex, sizeof(hex));
+                writeAllSignalFD(fd, "\n", 1);
+            }
         }
         fsync(fd);
     }
@@ -244,7 +261,19 @@ static void installCrashHandlers(void) {
     [NSFileManager.defaultManager createDirectoryAtURL:url.URLByDeletingLastPathComponent
                            withIntermediateDirectories:YES attributes:nil error:&error];
     prepareSignalLogFD(url);
-    dispatch_async(logQueue(), ^{ trimLogFileOnQueueIfNeeded(); });
+    dispatch_async(logQueue(), ^{
+        trimLogFileOnQueueIfNeeded();
+        NSURL *logURL = logFile();
+        NSError *err = nil;
+        NSNumber *currentSize = nil;
+        if ([logURL getResourceValue:&currentSize forKey:NSURLFileSizeKey error:&err] &&
+            currentSize.unsignedIntegerValue > kLogLimit &&
+            sg_signalLogPath[0] != '\0') {
+            int truncFD = open(sg_signalLogPath, O_WRONLY | O_TRUNC, 0644);
+            if (truncFD >= 0) close(truncFD);
+            prepareSignalLogFD(logURL);
+        }
+    });
     sg_prevExceptionHandler = NSGetUncaughtExceptionHandler();
     NSSetUncaughtExceptionHandler(&handleUncaughtException);
 
