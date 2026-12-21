@@ -2188,6 +2188,13 @@ static BOOL lyricsAreForeign(NSArray<SGKaraokeLine *> *lines, NSString *language
         [self setNeedsLayout];
     }
     [self setShowing:_tops != nil && !(_compact && _plain)];
+    static CFTimeInterval diagnosedAt;
+    if (!_sample && CACurrentMediaTime() - diagnosedAt > 2) {
+        diagnosedAt = CACurrentMediaTime();
+        SGLog(@"karaoke diag: track %@, lines %lu, measured %lu, views %lu, size %.0fx%.0f, built width %.0f, hidden %d, stage alpha %.2f",
+              track, (unsigned long)_lines.count, (unsigned long)_tops.count, (unsigned long)_shown.count,
+              self.bounds.size.width, self.bounds.size.height, _builtWidth, self.hidden, self.superview.alpha);
+    }
     // The source is settled a moment after the lines are, so it is asked for until it answers.
     if (!_sample && _crediting && _lines && !_credit.text.length) [self creditTo:SGLyricsCreditFor(track)];
     if (!_tops) return;
