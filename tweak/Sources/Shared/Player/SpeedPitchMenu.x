@@ -83,6 +83,7 @@ NSNotificationName const SGSpeedPitchChangedNotification = @"SGSpeedPitchChanged
     float _shownSpeed, _shownPitch, _shownReverb;
     NSTimeInterval _speedSentAt;
     BOOL _speedPending;
+    NSUInteger _toggleGen;
 }
 
 static UIImage *symbol(NSString *name, CGFloat size, UIImageSymbolWeight weight) {
@@ -183,6 +184,7 @@ static void placeTick(UISlider *slider) {
     }
 
     _panel = [UIView new];
+    _panel.clipsToBounds = NO;
     [self addSubview:_panel];
     UIFont *nameFont = font(UIFontTextStyleSubheadline, UIFontWeightRegular, UIContentSizeCategoryExtraLarge);
     _speedName = makeLabel(nameFont, secondary());
@@ -448,23 +450,34 @@ static void postChanged(void) {
     self.frame = frame;
     if (self.panelOnly) {
         [self setNeedsLayout];
+        [self layoutIfNeeded];
         return;
     }
     if (!self.table) return;
     if (self.inFooter) self.table.tableFooterView = self;
     else self.table.tableHeaderView = self;
+    [self.table beginUpdates];
+    [self.table endUpdates];
     [self.table invalidateIntrinsicContentSize];
+    [self.table layoutIfNeeded];
 }
 
 - (void)toggle {
     sg_open = !sg_open;
+    NSUInteger gen = ++_toggleGen;
     _panel.hidden = NO;
+    if (sg_open) {
+        [_panel setNeedsLayout];
+        [_panel layoutIfNeeded];
+    }
     [self resize];
     animateOpen(^{
         self->_chevron.transform = sg_open ? CGAffineTransformMakeRotation((CGFloat)M_PI) : CGAffineTransformIdentity;
         self->_panel.alpha = sg_open ? 1 : 0;
     }, ^(BOOL finished) {
+        if (gen != self->_toggleGen) return;
         self->_panel.hidden = !sg_open;
+        self->_panel.alpha = sg_open ? 1 : 0;
     });
 }
 
