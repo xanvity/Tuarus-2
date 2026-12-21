@@ -311,6 +311,11 @@ static NSString *summaryText(float speed, float pitch, float reverb) {
     return parts.count ? [parts componentsJoinedByString:@" · "] : @"Normal";
 }
 
+// Public summary used by both player-menu implementations.
+NSString *SGSpeedPitchSummary(void) {
+    return summaryText((float)SGPlayerSpeed(), SGPlayerPitch(), (float)SGDSPNumber(SGKeyDSPReverbAmount));
+}
+
 - (void)refresh {
     float speed = (float)SGPlayerSpeed();
     float pitch = SGPlayerPitch();

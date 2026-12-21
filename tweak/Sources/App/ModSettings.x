@@ -889,5 +889,13 @@ UIViewController *SGModSettingsPage(void) {
     return [[SGTaurusSettingsPage alloc] initWithSections:sections];
 }
 
+// Entry point shared by tab-bar gestures, onboarding, and diagnostics.
+void SGOpenModSettings(UIView *source) {
+    (void)source;
+    UIViewController *owner = SGTopController();
+    if (!owner) return;
+    SGShowPage(owner, SGModSettingsPage());
+}
+
 __attribute__((constructor))
 static void SGModSettingsConstructor(void) {}
