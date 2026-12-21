@@ -228,6 +228,12 @@ static CGFloat panelHeight(void) {
     return kRowHeight + (open ? panelHeight() : 0);
 }
 
+- (void)setPanelOnly:(BOOL)panelOnly {
+    if (_panelOnly == panelOnly) return;
+    _panelOnly = panelOnly;
+    [self refresh];
+}
+
 - (CGFloat)desiredHeight {
     return [SGSpeedPitchView heightOpen:sg_open] + (self.accessoryView ? kRowHeight : 0);
 }
