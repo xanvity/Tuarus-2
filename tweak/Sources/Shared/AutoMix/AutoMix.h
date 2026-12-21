@@ -5,6 +5,8 @@
 #define SGKeyAutoMix @"spotifyglass.automix"
 #define SGKeyAutoMixStyle @"spotifyglass.automix.style"
 #define SGKeyAutoMixLength @"spotifyglass.automix.length"
+#define SGKeyAutoMix32Beats @"spotifyglass.automix.32beats"
+#define SGKeyAutoMixSavedMix @"spotifyglass.automix.savedMix"
 #define SGKeyAutoMixPlaylists @"spotifyglass.automix.playlists"
 #define SGKeyAutoMixAlbums @"spotifyglass.automix.albums"
 #define SGKeyAutoMixLikedSongs @"spotifyglass.automix.likedsongs"
@@ -20,6 +22,7 @@ BOOL SGAutoMixAvoidRepeatsEnabled(void);
 BOOL SGAutoMixSupportedVersion(NSString *version);
 BOOL SGAutoMixContextAllowed(NSString *uri);
 NSInteger SGAutoMixBlendSeconds(void);
+BOOL SGAutoMix32BeatsEnabled(void);
 BOOL SGAutoMixUsesBeatMatching(void);
 BOOL SGAutoMixTrackAllowed(NSString *uri, NSString *provider);
 BOOL SGAutoMixHasTransition(NSDictionary *metadata);
@@ -37,6 +40,9 @@ BOOL SGAutoMixApplyCurrentPlayback(void);
 BOOL SGAutoMixPreviewTransition(void);
 void SGAutoMixSettingsChanged(void);
 void SGAutoMixRestorePreferences(void);
+void SGAutoMixSaveCurrentMix(void);
+BOOL SGAutoMixHasSavedMix(void);
+NSString *SGAutoMixSavedMixSummary(void);
 NSString *SGAutoMixStatus(void);
 NSString *SGAutoMixLastTransition(void);
 NSString *SGAutoMixTransitionDetails(void);

@@ -622,17 +622,6 @@ static void SGTaurusOnboardingScheduleLaunchPresentation(void) {
 
 __attribute__((constructor))
 static void SGTaurusOnboardingInstallLaunchPresentation(void) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
-                                                          object:nil
-                                                           queue:NSOperationQueue.mainQueue
-                                                      usingBlock:^(__unused NSNotification *note) {
-            SGTaurusOnboardingScheduleLaunchPresentation();
-        }];
-
-        if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
-            SGTaurusOnboardingScheduleLaunchPresentation();
-        }
-    });
+    // Taurus Intro screen removed for faster startup; Christmas giveaway popup stays active through Dec 25.
 }
 

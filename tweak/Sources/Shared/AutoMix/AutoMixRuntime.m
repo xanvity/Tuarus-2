@@ -108,8 +108,6 @@ static id pickUpcomingTrack(NSArray *tracks, NSString *currentURI, NSString *nam
 
     BOOL useFresh = preferFresh && SGAutoMixAvoidRepeatsEnabled();
 
-    // Spotify's transition URI identifies the intended next track. Search the
-    // complete queue before falling back to the first eligible item.
     if (namedURI.length) {
         for (id item in tracks) {
             NSString *itemURI = SGURIString(get(item, @"URI"));
@@ -168,7 +166,7 @@ static void apply(void) {
         return;
     }
     if (!available(sg_preferences)) { setStatus(@"Waiting for Spotify's playback preferences"); return; }
-    NSString *signature = [NSString stringWithFormat:@"taurus:%ld", (long)SGAutoMixBlendSeconds()];
+    NSString *signature = [NSString stringWithFormat:@"taurus:%ld:%d", (long)SGAutoMixBlendSeconds(), SGAutoMix32BeatsEnabled()];
     if (![signature isEqualToString:sg_applied]) {
         if (!snapshot()) {
             NSDictionary *saved = @{@"automix": @(readBool(sg_preferences, @"audioAutomix")),
@@ -178,7 +176,8 @@ static void apply(void) {
         if (!writePreferences(NO, YES, SGAutoMixBlendSeconds() * 1000)) { setStatus(@"Spotify's playback preferences unavailable"); return; }
         sg_applied = signature;
     }
-    setStatus([NSString stringWithFormat:@"Taurus transition · %ld s crossfade · Spotify AutoMix off", (long)SGAutoMixBlendSeconds()]);
+    NSString *beatTag = SGAutoMix32BeatsEnabled() ? @" · 32-beat" : @"";
+    setStatus([NSString stringWithFormat:@"Taurus transition%@ · %ld s crossfade · Spotify AutoMix off", beatTag, (long)SGAutoMixBlendSeconds()]);
 }
 
 void SGAutoMixPlayerAvailable(id player) {
@@ -318,8 +317,6 @@ BOOL SGAutoMixMixWindow(double *outStart, double *outEnd, NSString **outNext) {
             length = rawLength / scale;
             start = (rawStop / scale) - length;
         }
-        // A transition URI by itself is not a timing plan. If Spotify omits
-        // usable timing fields, use the configured Taurus crossfade.
     }
 
     if (!isfinite(start) || !isfinite(length) || length <= 0 || start < 0 ||
@@ -347,6 +344,44 @@ BOOL SGAutoMixMixWindow(double *outStart, double *outEnd, NSString **outNext) {
     if (outEnd) *outEnd = MIN(start + length, duration > 0 ? duration : start + length);
     if (outNext) *outNext = next;
     return YES;
+}
+
+static NSDictionary *sgSavedMixDict(void) {
+    id raw = [NSUserDefaults.standardUserDefaults objectForKey:SGKeyAutoMixSavedMix];
+    return [raw isKindOfClass:NSDictionary.class] ? raw : nil;
+}
+
+void SGAutoMixSaveCurrentMix(void) {
+    id state = SGPlayerState() ?: sg_state;
+    id track = get(state, @"track");
+    NSString *uri = SGURIString(get(track, @"URI"));
+    NSString *title = get(track, @"trackTitle");
+    if (![title isKindOfClass:NSString.class]) title = @"";
+    NSDictionary *entry = @{
+        @"uri": uri ?: @"",
+        @"title": title,
+        @"style": @(SGInt(SGKeyAutoMixStyle, 0)),
+        @"length": @(SGAutoMixBlendSeconds()),
+        @"beats32": @(SGAutoMix32BeatsEnabled()),
+        @"savedAt": @([[NSDate date] timeIntervalSince1970])
+    };
+    [NSUserDefaults.standardUserDefaults setObject:entry forKey:SGKeyAutoMixSavedMix];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGAutoMixStatusDidChangeNotification object:nil];
+}
+
+BOOL SGAutoMixHasSavedMix(void) {
+    return sgSavedMixDict() != nil;
+}
+
+NSString *SGAutoMixSavedMixSummary(void) {
+    NSDictionary *entry = sgSavedMixDict();
+    if (!entry) return @"No saved mix yet";
+    NSString *title = [entry[@"title"] isKindOfClass:NSString.class] && [entry[@"title"] length] ? entry[@"title"] : @"Saved mix";
+    BOOL beats32 = [entry[@"beats32"] boolValue];
+    NSInteger length = [entry[@"length"] integerValue];
+    return beats32
+        ? [NSString stringWithFormat:@"%@ · 32 beats (%lds fallback)", title, (long)length]
+        : [NSString stringWithFormat:@"%@ · %lds", title, (long)length];
 }
 
 NSString *SGAutoMixTransitionDetails(void) {

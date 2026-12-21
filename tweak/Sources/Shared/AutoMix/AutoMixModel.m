@@ -25,6 +25,10 @@ NSInteger SGAutoMixBlendSeconds(void) {
     return MAX(1, MIN(12, SGInt(SGKeyAutoMixLength, 5)));
 }
 
+BOOL SGAutoMix32BeatsEnabled(void) {
+    return SGFlag(SGKeyAutoMix32Beats, NO);
+}
+
 static BOOL mixOrRecommendationContextAllowed(NSString *kind, NSArray<NSString *> *parts) {
     if ([kind isEqualToString:@"station"] || [kind isEqualToString:@"radio"] || [kind isEqualToString:@"artist"]) {
         return SGFlag(SGKeyAutoMixRadio, YES);
@@ -104,6 +108,7 @@ NSDictionary *SGAutoMixContextMetadata(NSString *uri, NSDictionary *metadata) {
     patched[@"automix.ignore_setting"] = @"true";
     patched[@"automix.queue"] = SGFlag(SGKeyAutoMixQueue, YES) ? @"true" : @"false";
     patched[@"automix.autoplay"] = SGFlag(SGKeyAutoMixAutoplay, YES) ? @"true" : @"false";
+    if (SGAutoMix32BeatsEnabled()) patched[@"automix.phrase_beats"] = @"32";
     return patched;
 }
 

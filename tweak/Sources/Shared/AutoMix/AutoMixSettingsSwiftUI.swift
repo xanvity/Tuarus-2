@@ -18,6 +18,7 @@ private struct MixStudioRootView: View {
     @State private var masterOn = SGFlag(SGKeyAutoMix, true)
     @State private var style = Int(SGInt(SGKeyAutoMixStyle, 0))
     @State private var duration = Double(SGAutoMixBlendSeconds())
+    @State private var beats32 = SGAutoMix32BeatsEnabled()
     @State private var showingRestart = false
     @State private var alertTitle = ""
     @State private var alertMessage = ""
@@ -147,6 +148,25 @@ private struct MixStudioRootView: View {
                 }.font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(.tertiary)
                 Text("Used when a native Spotify transition is unavailable.")
                     .font(.system(size: 10)).foregroundStyle(.secondary)
+                Rectangle().fill(.white.opacity(0.08)).frame(height: 1)
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("32-beat Automix").font(.system(size: 13, weight: .semibold))
+                        Text("Prefer 32-beat phrasing for transitions when available")
+                            .font(.system(size: 10)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle("32-beat Automix", isOn: Binding(
+                        get: { beats32 },
+                        set: { beats32 = $0; SGSetEnabled(SGKeyAutoMix32Beats, $0); SGAutoMixSettingsChanged(); revision &+= 1 }
+                    ))
+                    .labelsHidden().tint(accent).disabled(!masterOn)
+                }
+                actionButton("Save current mix", detail: SGAutoMixSavedMixSummary(), symbol: "bookmark.fill") {
+                    SGAutoMixSaveCurrentMix()
+                    revision &+= 1
+                    show("Mix saved", SGAutoMixSavedMixSummary())
+                }
             }
         }
         .padding(16)
