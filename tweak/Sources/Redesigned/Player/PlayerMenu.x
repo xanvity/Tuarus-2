@@ -1022,6 +1022,23 @@ static void presentTaurusQueue(SGRPlayerMenuTakeover *takeover) {
     UIViewController *sheet = takeover.sheet;
     UIViewController *presenter = sheet.presentingViewController;
     if (!presenter) {
+        UIWindow *window = sheet.view.window;
+        if (!window) {
+            for (UIWindowScene *scene in UIApplication.sharedApplication.connectedScenes) {
+                if (scene.activationState == UISceneActivationStateForegroundActive) {
+                    for (UIWindow *candidate in scene.windows) {
+                        if (candidate.isKeyWindow) { window = candidate; break; }
+                    }
+                }
+                if (window) break;
+            }
+        }
+        UIViewController *top = window.rootViewController;
+        while (top.presentedViewController) top = top.presentedViewController;
+        presenter = top;
+    }
+    if (!presenter) {
+        SGLog(@"player queue: presenter unavailable; restoring Spotify's menu");
         reveal(takeover, @"the queue presenter was unavailable; restoring Spotify's menu");
         return;
     }
