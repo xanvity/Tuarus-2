@@ -24,7 +24,7 @@
 #import "Home.h"
 
 static char kTitleKey, kShowAllKey, kHeldKey, kTriesKey;
-static BOOL sg_preferNewReleasesHeading;
+static BOOL sg_preferNewReleasesHeading = YES;
 
 // How often a heading with no title yet is looked at again.
 static const NSUInteger kTries = 4;
