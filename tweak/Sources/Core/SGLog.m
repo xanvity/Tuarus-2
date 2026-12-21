@@ -139,6 +139,18 @@ static void handleUncaughtException(NSException *exception) {
     if (sg_prevExceptionHandler) sg_prevExceptionHandler(exception);
 }
 
+static const char *signalNameLiteral(int sig) {
+    switch (sig) {
+        case SIGABRT: return "SIGABRT";
+        case SIGILL:  return "SIGILL";
+        case SIGSEGV: return "SIGSEGV";
+        case SIGFPE:  return "SIGFPE";
+        case SIGBUS:  return "SIGBUS";
+        case SIGTRAP: return "SIGTRAP";
+        default:      return "SIGNAL";
+    }
+}
+
 static void writeAllSignalFD(int fd, const char *buf, size_t len) {
     if (fd < 0 || !buf || len == 0) return;
     size_t written = 0;
@@ -173,6 +185,27 @@ static void prepareSignalLogFD(NSURL *url) {
     }
 }
 
+static void trimLogFileOnQueueIfNeeded(void) {
+    NSURL *url = logFile();
+    NSError *error = nil;
+    NSNumber *size = nil;
+    if (![url getResourceValue:&size forKey:NSURLFileSizeKey error:&error]) return;
+    if (size.unsignedIntegerValue <= kLogLimit) return;
+    NSMutableData *data = [[NSData dataWithContentsOfURL:url options:0 error:&error] mutableCopy];
+    if (!data || data.length <= kLogLimit) return;
+    NSUInteger discard = data.length - kLogLimit;
+    const uint8_t *bytes = data.bytes;
+    while (discard < data.length && bytes[discard] != '\n') discard++;
+    if (discard < data.length) {
+        discard++;
+    } else {
+        discard = data.length - kLogLimit;
+        while (discard < data.length && (bytes[discard] & 0xC0) == 0x80) discard++;
+    }
+    [data replaceBytesInRange:NSMakeRange(0, discard) withBytes:NULL length:0];
+    [data writeToURL:url options:NSDataWritingAtomic error:&error];
+}
+
 static void handleFatalSignal(int sig, siginfo_t *info, void *context) {
     (void)info;
     (void)context;
@@ -186,8 +219,8 @@ static void handleFatalSignal(int sig, siginfo_t *info, void *context) {
         writeDecimalSignalFD(fd, (unsigned long)(sig > 0 ? sig : 0));
         static const char kMid[] = " (";
         writeAllSignalFD(fd, kMid, sizeof(kMid) - 1);
-        const char *name = strsignal(sig);
-        if (name) writeAllSignalFD(fd, name, strlen(name));
+        const char *name = signalNameLiteral(sig);
+        writeAllSignalFD(fd, name, strlen(name));
         static const char kEnd[] = ")\n";
         writeAllSignalFD(fd, kEnd, sizeof(kEnd) - 1);
 
@@ -211,6 +244,7 @@ static void installCrashHandlers(void) {
     [NSFileManager.defaultManager createDirectoryAtURL:url.URLByDeletingLastPathComponent
                            withIntermediateDirectories:YES attributes:nil error:&error];
     prepareSignalLogFD(url);
+    dispatch_async(logQueue(), ^{ trimLogFileOnQueueIfNeeded(); });
     sg_prevExceptionHandler = NSGetUncaughtExceptionHandler();
     NSSetUncaughtExceptionHandler(&handleUncaughtException);
 
