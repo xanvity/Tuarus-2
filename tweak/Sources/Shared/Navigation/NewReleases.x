@@ -82,6 +82,7 @@ static void advanceNewReleases(UIWindow *window) {
     [following sendActionsForControlEvents:UIControlEventTouchUpInside];
     sg_newReleasesPhase = 0;
     [[NSNotificationCenter defaultCenter] postNotificationName:SGHomeRevealFilterPillsNotification object:@NO];
+    [[NSNotificationCenter defaultCenter] postNotificationName:@"SGRNewReleasesHeadingOverrideNotification" object:@YES];
 }
 
 void SGOpenNewReleasesTab(void) {

@@ -24,6 +24,7 @@
 #import "Home.h"
 
 static char kTitleKey, kShowAllKey, kHeldKey, kTriesKey;
+static BOOL sg_preferNewReleasesHeading;
 
 // How often a heading with no title yet is looked at again.
 static const NSUInteger kTries = 4;
@@ -115,8 +116,13 @@ static void restyle(UIView *button) {
     mine.hidden = NO;
 
     UIFont *font = SGRFont(UIFontTextStyleTitle2, UIFontWeightBold, UIContentSizeCategoryLarge);
+    NSString *headingText = theirs.text;
+    if (sg_preferNewReleasesHeading && ([headingText caseInsensitiveCompare:@"Following"] == NSOrderedSame ||
+                                        [headingText caseInsensitiveCompare:@"Music"] == NSOrderedSame)) {
+        headingText = @"New releases for you";
+    }
     if (![mine.font isEqual:font]) mine.font = font;
-    if (![mine.text isEqualToString:theirs.text]) mine.text = theirs.text;
+    if (![mine.text isEqualToString:headingText]) mine.text = headingText;
     if (![mine.textColor isEqual:theirs.textColor]) mine.textColor = theirs.textColor;
     if (theirs.alpha != 0) theirs.alpha = 0;
 
@@ -173,6 +179,12 @@ static void restyleWhenReady(UIView *button) {
 
 %ctor {
     if (!SGRedesignedUI()) return;
+    [[NSNotificationCenter defaultCenter] addObserverForName:@"SGRNewReleasesHeadingOverrideNotification"
+                                                        object:nil
+                                                         queue:[NSOperationQueue mainQueue]
+                                                    usingBlock:^(NSNotification *note) {
+        sg_preferNewReleasesHeading = [note.object boolValue];
+    }];
     %init;
     SGRequireClasses(@[@"_TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton"]);
 }
