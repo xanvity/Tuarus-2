@@ -571,11 +571,6 @@ FOUNDATION_EXPORT id SGLandscapeRegisteredPlayer(void) __attribute__((weak_impor
 @property (nonatomic, strong) UITableView *table;
 @property (nonatomic, strong) NSMutableArray<SPTPlayerTrack *> *tracks;
 @property (nonatomic, strong) SPTPlayerTrack *currentTrack;
-@property (nonatomic, strong) id player;
-@end
-
-FOUNDATION_EXPORT BOOL SGRPresentTaurusQueueFromPresenter(UIViewController *presenter);
-@property (nonatomic, strong) SPTPlayerTrack *currentTrack;
 @property (nonatomic, weak) id player;
 @property (nonatomic, strong) CAGradientLayer *backdropGradient;
 @property (nonatomic, strong) UIView *headerCard;
@@ -594,6 +589,8 @@ FOUNDATION_EXPORT BOOL SGRPresentTaurusQueueFromPresenter(UIViewController *pres
 @property (nonatomic, assign) BOOL infinityEnabled;
 @property (nonatomic, assign) BOOL sleepTimerEnabled;
 @end
+
+FOUNDATION_EXPORT BOOL SGRPresentTaurusQueueFromPresenter(UIViewController *presenter);
 
 @implementation SGRPlayerQueueController
 - (UIButton *)makeModePillWithTitle:(NSString *)title systemImage:(NSString *)symbolName tag:(NSInteger)tag active:(BOOL)active {
