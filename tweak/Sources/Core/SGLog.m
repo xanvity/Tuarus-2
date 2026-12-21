@@ -267,10 +267,8 @@ static void installCrashHandlers(void) {
         NSError *err = nil;
         NSNumber *currentSize = nil;
         if ([logURL getResourceValue:&currentSize forKey:NSURLFileSizeKey error:&err] &&
-            currentSize.unsignedIntegerValue > kLogLimit &&
+            currentSize.unsignedIntegerValue <= kLogLimit &&
             sg_signalLogPath[0] != '\0') {
-            int truncFD = open(sg_signalLogPath, O_WRONLY | O_TRUNC, 0644);
-            if (truncFD >= 0) close(truncFD);
             prepareSignalLogFD(logURL);
         }
     });
