@@ -7,11 +7,23 @@
 static UIVisualEffect *newSystemGlassEffect(void) {
     if (@available(iOS 26.0, *)) {
         Class glassClass = NSClassFromString(@"UIGlassEffect");
-        SEL initializer = NSSelectorFromString(@"initWithStyle:");
-        if (glassClass && [glassClass instancesRespondToSelector:initializer]) {
-            id allocated = ((id (*)(id, SEL))objc_msgSend)(glassClass, @selector(alloc));
-            id effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(allocated, initializer, 0);
-            if ([effect isKindOfClass:UIVisualEffect.class]) return effect;
+        if (glassClass) {
+            SEL clearSel = NSSelectorFromString(@"clearEffect");
+            if ([glassClass respondsToSelector:clearSel]) {
+                id effect = ((id (*)(id, SEL))objc_msgSend)(glassClass, clearSel);
+                if ([effect isKindOfClass:UIVisualEffect.class]) return effect;
+            }
+            SEL regularSel = NSSelectorFromString(@"regularEffect");
+            if ([glassClass respondsToSelector:regularSel]) {
+                id effect = ((id (*)(id, SEL))objc_msgSend)(glassClass, regularSel);
+                if ([effect isKindOfClass:UIVisualEffect.class]) return effect;
+            }
+            SEL initializer = NSSelectorFromString(@"initWithStyle:");
+            if ([glassClass instancesRespondToSelector:initializer]) {
+                id allocated = ((id (*)(id, SEL))objc_msgSend)(glassClass, @selector(alloc));
+                id effect = ((id (*)(id, SEL, NSInteger))objc_msgSend)(allocated, initializer, 0);
+                if ([effect isKindOfClass:UIVisualEffect.class]) return effect;
+            }
         }
     }
     return nil;
@@ -19,7 +31,14 @@ static UIVisualEffect *newSystemGlassEffect(void) {
 
 UIVisualEffect *SGGlassEffect(void) {
     UIVisualEffect *effect = newSystemGlassEffect();
-    return effect ?: [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark];
+    if (effect) {
+        SEL tintSel = NSSelectorFromString(@"setTintColor:");
+        if ([effect respondsToSelector:tintSel]) {
+            ((void (*)(id, SEL, id))objc_msgSend)(effect, tintSel, nil);
+        }
+        return effect;
+    }
+    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark];
 }
 
 // Interactive Liquid Glass gives touch-responsive highlights and material movement on controls.
