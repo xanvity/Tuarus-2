@@ -141,8 +141,8 @@ static UILabel *clockIn(UIView *header) {
         UIFontDescriptor *desc = [base.fontDescriptor fontDescriptorByAddingAttributes:@{
             UIFontDescriptorFeatureSettingsAttribute: @[
                 @{
-                    UIFontFeatureTypeIdentifierKey: @(kNumberSpacingType),
-                    UIFontFeatureSelectorIdentifierKey: @(kMonospacedNumbersSelector)
+                    UIFontFeatureTypeIdentifierKey: @6,
+                    UIFontFeatureSelectorIdentifierKey: @1
                 }
             ]
         }];
