@@ -609,17 +609,6 @@ static void SGTaurusOnboardingAttemptLaunchPresentation(void) {
     [TaurusOnboarding showIfNeededInWindow:window];
 }
 
-static void SGTaurusOnboardingScheduleLaunchPresentation(void) {
-    NSArray<NSNumber *> *delays = @[@1.0, @2.5, @4.5];
-    for (NSNumber *delayNumber in delays) {
-        NSTimeInterval delay = delayNumber.doubleValue;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
-                       dispatch_get_main_queue(), ^{
-            SGTaurusOnboardingAttemptLaunchPresentation();
-        });
-    }
-}
-
 __attribute__((constructor))
 static void SGTaurusOnboardingInstallLaunchPresentation(void) {
     // Taurus Intro screen removed for faster startup; Christmas giveaway popup stays active through Dec 25.
