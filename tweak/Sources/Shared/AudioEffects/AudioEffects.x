@@ -408,6 +408,14 @@ static void tend(void) {
         SGDSPEngineReset(engine);
         applyAll(engine);
     }
+    if (atomic_load_explicit(&sg_running, memory_order_acquire) && SGDSPSwitch(SGKeyDSP8D)) {
+        SGDSPEngineDiagnostics diag = {0};
+        SGDSPEngineReadDiagnostics(engine, &diag);
+        if (!diag.pan8DEnabled) {
+            SGLog(@"dsp: 8D audio dropped while enabled, re-applying");
+            applyEffect(engine, SGKeyDSP8D);
+        }
+    }
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     uint64_t skippedNow = atomic_load(&sg_skipped);
     if (skippedNow != skipped && now - skipsLogged >= 10) {

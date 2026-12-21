@@ -25,6 +25,9 @@ static CFAbsoluteTime sg_spotifyInfoAt;
 static NSString *sg_shownLine;
 static BOOL sg_resending;
 static dispatch_source_t sg_timer;
+static NSUInteger sg_tickCount;
+static BOOL sg_runtimeDisabled;
+static const NSUInteger kCrashGuardMinTicks = 300; // ~75s at 0.25s tick before treating as a 2-min crash window
 static BOOL artistLyricsOn(void);
 static void setTicking(BOOL on);
 
@@ -114,14 +117,25 @@ static void tick(void) {
         reportedAt = sg_spotifyInfoAt;
     }
     if (!info[MPNowPlayingInfoPropertyElapsedPlaybackTime]) return;
+    sg_tickCount++;
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     double elapsed = elapsedAt(info, reportedAt, now);
     NSString *line = lineFor(info, elapsed);
     if (line == sg_shownLine || [line isEqualToString:sg_shownLine]) return;
+    NSDictionary *updated = withLine(info, line, elapsed);
+    if (!updated) return;
     sg_shownLine = line;
     sg_resending = YES;
-    MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = withLine(info, line, elapsed);
-    sg_resending = NO;
+    @try {
+        MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = updated;
+    } @catch (NSException *ex) {
+        SGLog(@"lock screen lyrics: nowPlayingInfo update threw (%@), disabling for session", ex.reason ?: ex.name);
+        sg_runtimeDisabled = YES;
+        sg_shownLine = nil;
+        setTicking(NO);
+    } @finally {
+        sg_resending = NO;
+    }
 }
 
 // Main thread, as everything the timer touches is.
@@ -179,6 +193,7 @@ static void refreshArtistLyrics(void) {
 }
 
 static BOOL artistLyricsOn(void) {
+    if (sg_runtimeDisabled) return NO;
     BOOL enabled = SGFlag(SGKeyLockScreenLyrics, NO);
     if (enabled && SGLockScreenCanvasLyricsEnabled() && SGEnabled(SGKeyLockScreenExclusiveLyrics)) return NO;
     return enabled;
