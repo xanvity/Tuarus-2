@@ -1492,6 +1492,8 @@ typedef struct {
 }
 
 - (void)startLink {
+    SGLog(@"karaoke diag: starting timer, window %d, app state %ld, thermal %ld", self.window != nil,
+          (long)UIApplication.sharedApplication.applicationState, (long)NSProcessInfo.processInfo.thermalState);
     if (!self.window || _link) return;
     if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
     NSProcessInfoThermalState thermal = NSProcessInfo.processInfo.thermalState;
