@@ -313,6 +313,8 @@ static void layoutHeader(UIViewController *page) {
         // editorial title at the leading edge. Spotify still owns the button and its side-drawer action.
         if (appleMusicHome() && facePart) {
             CGFloat dx = header.bounds.size.width - SGRSideMargin - CGRectGetMaxX(facePart.frame);
+            CGFloat maxDx = MAX(0, header.bounds.size.width - SGRSideMargin - CGRectGetWidth(facePart.frame));
+            dx = MIN(dx, maxDx);
             facePart.transform = CGAffineTransformMakeTranslation(dx, 0);
         } else if (facePart) {
             facePart.transform = CGAffineTransformIdentity;
@@ -337,7 +339,7 @@ static void layoutHeader(UIViewController *page) {
         if (!CGRectEqualToRect(title.frame, frame)) title.frame = frame;
 
         sg_title = title;
-        title.alpha = showHomeFilters() ? 0 : 1 - sg_scrollProgress;
+        title.alpha = appleMusicHome() ? (1 - sg_scrollProgress) : (showHomeFilters() ? 0 : 1 - sg_scrollProgress);
         sg_face = face;
         UIView *wrapper = header.superview;
         if (wrapper && SGRHomeGlassStyle()) {

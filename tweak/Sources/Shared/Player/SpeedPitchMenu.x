@@ -263,7 +263,7 @@ static CGFloat panelHeight(void) {
 
     _row.hidden = self.panelOnly;
     // Pitch stays laid out under the switch when it folds away, so it fades where it was rather than moving.
-    _panel.frame = CGRectMake(0, self.panelOnly ? 0 : kRowHeight, width, kSliderBlockHeight * 3 + kFollowHeight + kPanelBottom);
+    _panel.frame = CGRectMake(0, self.panelOnly ? 0 : kRowHeight, width, panelHeight());
     CGFloat y = 0;
     for (NSArray<UIView *> *line in @[@[_speedName, _speedValue, _speed], @[_followName, _follow], @[_reverbName, _reverbValue, _reverb],
                                       @[_pitchName, _pitchValue, _pitch]]) {
@@ -338,6 +338,8 @@ NSString *SGSpeedPitchSummary(void) {
     _panel.hidden = !sg_open;
     _panel.alpha = sg_open ? 1 : 0;
     _row.accessibilityValue = _summary.text;
+    [_panel setNeedsLayout];
+    [_panel layoutIfNeeded];
     _shownSpeed = speed;
     _shownPitch = pitch;
     _shownReverb = reverb;
