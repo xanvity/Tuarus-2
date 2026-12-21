@@ -317,12 +317,12 @@ static void placeGlyph(UIImageView *glyph, CGRect box) {
 
     if (SGRReduceTransparency()) {
         _backdrop = [UIView new];
-        _backdrop.backgroundColor = [UIColor colorWithWhite:0.13 alpha:1];
+        _backdrop.backgroundColor = UIColor.clearColor;
         _backdrop.layer.cornerRadius = kCorner;
         _backdrop.layer.cornerCurve = kCACornerCurveContinuous;
     } else {
         UIVisualEffect *effect = SGGlassEffect();
-        if ([effect respondsToSelector:@selector(setTintColor:)]) [(id)effect setTintColor:[UIColor colorWithWhite:0 alpha:0.28]];
+        if ([effect respondsToSelector:@selector(setTintColor:)]) [(id)effect setTintColor:UIColor.clearColor];
         UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
         _backdrop = glass;
     }
