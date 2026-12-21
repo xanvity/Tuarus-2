@@ -19,8 +19,6 @@
 // A sheet this soon after the ⋯'s tap is the player's.
 static const NSTimeInterval kMenuAfterTap = 3;
 static const NSTimeInterval kRowsWait = 4;
-// The black behind the card; Spotify's dimming is 0.7, which is a sheet's and not a menu's.
-static const CGFloat kDimming = 0; // Keep the player fully visible behind the menu.
 // A sheet hidden as its presentation begins and still without a menu taken over by then is shown again.
 static const NSTimeInterval kClaimWait = 1;
 // How often the table is looked at while the card waits for Spotify's rows.
