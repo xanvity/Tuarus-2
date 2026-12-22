@@ -4,11 +4,13 @@
 #import <signal.h>
 #import <unistd.h>
 
+#define SG_MAX_SIGNALS NSIG
+
 static const NSUInteger kLogLimit = 256 * 1024;
 static dispatch_queue_t sg_logQueue;
 static const void *sg_logQueueKey = &sg_logQueueKey;
-static NSSetUncaughtExceptionHandler *sg_prevExceptionHandler;
-static struct sigaction sg_prevSigActions[NSRT_MAX_SIGNALS];
+static NSUncaughtExceptionHandler *sg_prevExceptionHandler;
+static struct sigaction sg_prevSigActions[SG_MAX_SIGNALS];
 static BOOL sg_crashHandlersInstalled;
 static int sg_signalLogFD = -1;
 static char sg_signalLogPath[PATH_MAX];
@@ -283,7 +285,7 @@ static void installCrashHandlers(void) {
     sigemptyset(&sa.sa_mask);
     for (size_t i = 0; i < sizeof(signals) / sizeof(signals[0]); i++) {
         int s = signals[i];
-        if (s > 0 && s < NSRT_MAX_SIGNALS) {
+        if (s > 0 && s < SG_MAX_SIGNALS) {
             sigaction(s, &sa, &sg_prevSigActions[s]);
         }
     }
