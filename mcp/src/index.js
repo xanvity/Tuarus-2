@@ -278,9 +278,16 @@ app.get('/oauth/authorize', async (req, res) => {
   const state = String(req.query.state || '');
   const challenge = String(req.query.code_challenge || '');
   const method = String(req.query.code_challenge_method || '');
-  if (!validateClient(clientId, '', 'none') || !googleRedirectUriAllowed(redirectUri) ||
-      !state || state.length > 1024 || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge) ||
-      method !== 'S256' || req.query.response_type !== 'code') {
+  const authorizationChecks = {
+    clientIdValid: validateClient(clientId, '', 'none'),
+    redirectUriValid: googleRedirectUriAllowed(redirectUri),
+    stateValid: Boolean(state) && state.length <= 8192,
+    pkceChallengeValid: /^[A-Za-z0-9_-]{43,128}$/.test(challenge),
+    pkceMethodValid: method === 'S256',
+    responseTypeValid: req.query.response_type === 'code'
+  };
+  if (Object.values(authorizationChecks).some((valid) => !valid)) {
+    console.warn('Rejected OAuth authorization request:', authorizationChecks);
     return res.status(400).send('Invalid OAuth authorization request.');
   }
   const stateId = randomId(24);
