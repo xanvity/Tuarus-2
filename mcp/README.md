@@ -125,3 +125,24 @@ Every material finding must be labeled **CONFIRMED**, **LIKELY**, or **UNVERIFIE
 - After edits, the agent must reread complete changed files and report which checks actually ran and whether device/runtime behavior was tested.
 
 Static inspection is not a compiler result, CI success is not device verification, and missing evidence must never be fabricated.
+
+## Advanced engineering tools (13 additions)
+
+The MCP now exposes 13 additional tools while retaining the original nine:
+
+1. `diagnose_root_cause` — multi-term source and latest-pipeline evidence collection for a reported symptom.
+2. `investigate_build_failure` — job-level traces and compiler-versus-infrastructure failure classification.
+3. `detect_regressions` — GitLab ref comparison with changed-file diffs and commit history.
+4. `map_dependencies` — cross-file symbol, hook, import, and implementation discovery.
+5. `generate_targeted_tests` — feature-specific regression test plan and cases (draft only).
+6. `analyze_crash_log` — exception, thread, stack-frame extraction and source matching.
+7. `check_feature_integrity` — source evidence grouped into UI, persistence, runtime, and test candidates.
+8. `validate_candidate_changes` — source hygiene checks that explicitly do not claim compiler validation.
+9. `scan_repository_health` — bounded scan for conflict markers, unfinished markers, fragile APIs, and empty files.
+10. `check_runtime_compatibility` — API/SDK/runtime compatibility evidence for a supplied target environment.
+11. `draft_feature_documentation` — source-linked documentation outline without editing files.
+12. `predict_change_impact` — related-file and symbol discovery before a change.
+13. `refresh_project_intelligence` — persist a branch file-tree index in PostgreSQL for future repository orientation.
+
+These tools are evidence collectors and bounded static analyzers, not a remote Xcode/Theos compiler. They must report unavailable checks honestly. The project intelligence index stores file paths and counts only; it does not store source contents or OAuth credentials. All source changes still use the existing human-reviewed proposal workflow.
+

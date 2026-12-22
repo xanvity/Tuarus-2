@@ -3,6 +3,7 @@ import pg from 'pg';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
+import { registerAdvancedEngineeringTools } from './advanced-tools.js';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const PORT = Number(process.env.PORT || 8080);
@@ -810,6 +811,8 @@ function createMcpServer(gitlabToken) {
       note: 'No repository commit has been made. The review page shows every before/proposed file. One atomic commit is created only after the user explicitly approves.'
     });
   });
+
+  registerAdvancedEngineeringTools(server, { z, PROJECT_ID, gitlabToken, gitlabRequest, gitlabText, resultText, setRecord });
 
   return server;
 }
