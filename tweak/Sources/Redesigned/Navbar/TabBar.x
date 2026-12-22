@@ -8,7 +8,7 @@
 #import "Headers/SPTEncoreIconView.h"
 #import <objc/message.h>
 
-static char kBarKey, kHostKey, kDockKey, kSplitKey, kSplitTrailKey;
+static char kBarKey, kHostKey, kDockKey;
 static __weak UIView *sg_stockBar;
 static CGFloat sg_room, sg_glassHeight;   // see "room for the glass bar"
 
@@ -309,7 +309,6 @@ static const CGFloat kDockSize = 48, kDockGap = 8;
 @interface SGRDockButton : UIVisualEffectView
 @property (nonatomic, weak) UIView *source;
 @property (nonatomic, readonly) UIImageView *glyph;
-@property (nonatomic) BOOL minimizesOnTap;
 @end
 
 @implementation SGRDockButton
@@ -320,7 +319,6 @@ static const CGFloat kDockSize = 48, kDockGap = 8;
     SGShapeGlass(self, kDockSize / 2, YES);
     _glyph = [UIImageView new];
     _glyph.contentMode = UIViewContentModeCenter;
-    _minimizesOnTap = YES;
     [self.contentView addSubview:_glyph];
     [self addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped)]];
     self.isAccessibilityElement = YES;
@@ -336,7 +334,7 @@ static const CGFloat kDockSize = 48, kDockGap = 8;
 - (void)tapped {
     UIView *source = self.source;
     if (source) forwardTap(source);
-    if (self.minimizesOnTap) SGRSetTabBarMinimized(NO, YES);
+    SGRSetTabBarMinimized(NO, YES);
 }
 @end
 
@@ -378,60 +376,6 @@ static NSArray<SGRDockButton *> *dockButtons(UIView *stockBar) {
         objc_setAssociatedObject(stockBar, &kDockKey, buttons, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     return buttons;
-}
-
-static SGRDockButton *splitTrailingButton(UIView *stockBar, UIView *host) {
-    SGRDockButton *btn = objc_getAssociatedObject(stockBar, &kSplitTrailKey);
-    if (!btn) {
-        btn = [SGRDockButton new];
-        btn.minimizesOnTap = NO;
-        objc_setAssociatedObject(stockBar, &kSplitTrailKey, btn, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if (btn.superview != host) [host addSubview:btn];
-    return btn;
-}
-
-static void applySplitPill(UIView *stockBar, UIView *host, UITabBar *bar, BOOL splitEnabled) {
-    NSArray<UIView *> *sources = ((SGRSystemTabBar *)bar).sources;
-    SGRDockButton *trail = objc_getAssociatedObject(stockBar, &kSplitTrailKey);
-    if (!splitEnabled || sources.count < 2) {
-        bar.frame = host.bounds;
-        if (trail) {
-            trail.alpha = 0;
-            trail.hidden = YES;
-            trail.userInteractionEnabled = NO;
-        }
-        objc_setAssociatedObject(stockBar, &kSplitKey, @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        return;
-    }
-
-    CGRect pill = pillIn(host, bar);
-    CGFloat diameter = pill.size.height > 0 ? pill.size.height : 62.0;
-    CGFloat gap = kDockGap;
-    // Extend UITabBar's right edge by diameter + gap so UIKit's floating visual provider
-    // sizes its platter away from the trailing button's slot.
-    CGRect barFrame = CGRectMake(0, host.bounds.origin.y, host.bounds.size.width + diameter + gap, host.bounds.size.height);
-    if (!CGRectEqualToRect(bar.frame, barFrame)) bar.frame = barFrame;
-
-    SGRDockButton *trailing = splitTrailingButton(stockBar, host);
-    UIView *lastSource = sources.lastObject;
-    trailing.source = lastSource;
-    CGRect trailFrame = CGRectMake(CGRectGetMaxX(pill) - diameter, CGRectGetMinY(pill), diameter, diameter);
-    SGShapeGlass(trailing, diameter / 2.0, YES);
-    place(trailing, trailFrame);
-    trailing.hidden = NO;
-    trailing.alpha = sg_minimized ? 0 : 1;
-    trailing.userInteractionEnabled = !sg_minimized;
-
-    UIColor *accent = SGRAccent();
-    BOOL active = isActive(lastSource) || lastSource == sg_customSource;
-    UIImage *image = glyphOf(lastSource, active);
-    if (image && trailing.glyph.image != image) trailing.glyph.image = image;
-    UIColor *tint = active ? accent : [UIColor colorWithWhite:1 alpha:0.92];
-    if (![trailing.glyph.tintColor isEqual:tint]) trailing.glyph.tintColor = tint;
-    trailing.accessibilityLabel = labelIn(lastSource).text;
-    [host bringSubviewToFront:trailing];
-    objc_setAssociatedObject(stockBar, &kSplitKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 // The first and last tab's glyphs and places; the row left between them, in window coordinates.
@@ -497,10 +441,8 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
     CGRect circle0 = circles[0], circle1 = circles[1];
     CGRect shape0 = shapes[0], shape1 = shapes[1];
     NSArray<SGRDockButton *> *buttons = dockButtons(stockBar);
-    SGRDockButton *trail = objc_getAssociatedObject(stockBar, &kSplitTrailKey);
     bar.userInteractionEnabled = !minimized;
     for (SGRDockButton *button in buttons) button.userInteractionEnabled = minimized;
-    if (trail) trail.userInteractionEnabled = !minimized;
     SGRDockNowPlayingCard(minimized, row, host, animated);
 
     void (^move)(void) = ^{
@@ -525,7 +467,6 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
             button.alpha = minimized ? 1 : 0;
             button.glyph.alpha = 1;
         }
-        if (trail) trail.alpha = minimized ? 0 : 1;
     };
     BOOL reduced = UIAccessibilityIsReduceMotionEnabled();
     if (!animated || reduced) {
@@ -538,7 +479,7 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
     [UIView animateWithDuration:0.55 delay:0 usingSpringWithDamping:1 initialSpringVelocity:0 options:options animations:move completion:nil];
     UIViewAnimationOptions fade = options | UIViewAnimationOptionCurveEaseInOut;
     if (minimized) {
-        [UIView animateWithDuration:0.18 delay:0 options:fade animations:^{ bar.alpha = 0; if (trail) trail.alpha = 0; } completion:nil];
+        [UIView animateWithDuration:0.18 delay:0 options:fade animations:^{ bar.alpha = 0; } completion:nil];
         [UIView animateWithDuration:0.2 delay:0 options:fade animations:^{
             for (SGRDockButton *button in buttons) button.alpha = 1;
         } completion:nil];
@@ -549,7 +490,7 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
         [UIView animateWithDuration:0.12 delay:0 options:fade animations:^{
             for (SGRDockButton *button in buttons) button.glyph.alpha = 0;
         } completion:nil];
-        [UIView animateWithDuration:0.25 delay:0.18 options:fade animations:^{ bar.alpha = 1; if (trail) trail.alpha = 1; } completion:nil];
+        [UIView animateWithDuration:0.25 delay:0.18 options:fade animations:^{ bar.alpha = 1; } completion:nil];
         [UIView animateWithDuration:0.22 delay:0.26 options:fade animations:^{
             for (SGRDockButton *button in buttons) button.alpha = 0;
         } completion:nil];
@@ -879,8 +820,7 @@ static void syncBar(UIView *stockBar) {
     CGFloat height = MAX(bounds.size.height, glassHeight(bar, stockBar));
     CGRect frame = CGRectMake(0, CGRectGetMaxY(bounds) - height, width, height);
     if (!CGRectEqualToRect(host.frame, frame)) host.frame = frame;
-    host.clipsToBounds = YES;
-    applySplitPill(stockBar, host, bar, sources.count >= 2);
+    place(bar, host.bounds);
     if (host.superview != stockBar) [stockBar addSubview:host];
     else if (stockBar.subviews.lastObject != host) [stockBar bringSubviewToFront:host];
     [(SGRTabBarHost *)host setMotionVisible:SGFlag(SGRKeyNavbarMotionBackground, NO)];
