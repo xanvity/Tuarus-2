@@ -77,13 +77,18 @@ Gemini receives evidence-first tools for understanding and diagnosing Taurus 2:
 - `trace_symbol`: find declarations, references, Logos hooks, and implementations for a symbol.
 - `analyze_feature`: collect repository evidence for a feature across likely source locations.
 - `inspect_pipeline`: inspect the latest main pipeline or a specified pipeline, its jobs, raw traces, and extracted compiler errors/warnings.
-- `commit_files_to_main`: create one atomic direct commit to `main` with up to 20 create/update/delete actions.
+- `commit_files_to_main`: stage one coordinated approval proposal for up to 20 create/update/delete actions; it never commits directly.
 
-## Commit safety
+## Evidence-led debugging and commit safety
 
-The review-link workflow stores proposed edits in PostgreSQL. A proposal is not committed until the user opens its approval URL and explicitly presses **Approve commit to main**. PostgreSQL atomically claims each proposal to prevent simultaneous duplicate approvals.
+Gemini is instructed to investigate bugs end to end rather than guess from a single error line. It should correlate the exact report and build trace with repository search, feature analysis, symbol/call-site tracing, complete source files, dependencies, and recent commits. It should identify the earliest meaningful failure, trace the affected execution path, distinguish root causes from cascades and warnings, and test competing explanations against the available evidence.
 
-The separate direct-write tool can commit directly to `main`; use it only when the user explicitly authorizes that action. A successful commit is not proof of a passing build. Inspect the resulting pipeline and report pipeline status separately from device/runtime verification.
+The agent should prepare the smallest complete fix supported by the evidence, reread changed files, inspect neighboring call sites, and run available targeted checks. It must clearly separate checks actually performed from device/runtime behavior that cannot be verified remotely. It should not call a bug fixed merely because code was edited.
+
+`commit_files_to_main` is retained for coordinated multi-file work, but it only stages a review proposal. The proposal page displays every file's current and proposed contents and all create/update/delete actions. No commit is made until the user explicitly presses **Approve all changes and commit to main**. Approval rechecks every file against the version captured during staging; if any file changed, the entire proposal is rejected as stale. A successful approval creates one atomic commit for the complete batch.
+
+The original `request_file_edit` single-file review-link workflow remains supported. PostgreSQL atomically claims each proposal to prevent simultaneous duplicate approvals. A successful commit is not proof of a passing build; inspect the resulting pipeline and report build status separately from device/runtime verification.
+
 
 ## Endpoints
 

@@ -554,7 +554,7 @@ function createMcpServer(gitlabToken) {
   const server = new McpServer({
     name: 'taurus-2-mcp',
     version: '1.0.0',
-    instructions: 'You are the engineering agent for Taurus 2 (useriscoolb/taurus-3), working on main. Use project intelligence and diagnostics tools before editing. Never guess file contents, APIs, selectors, paths, build results, or runtime behavior. Read the full relevant files and trace dependencies. Use trace_symbol/analyze_feature and inspect_pipeline where relevant. For coordinated changes use commit_files_to_main: it creates one atomic direct commit on main with no merge request and no human approval step. Only use allowed paths; mcp/src/index.js and the MCP package/docs are editable through the same constrained tool. Before committing, inspect current files and explain the root cause and intended changes. After committing, inspect the commit and pipeline. A commit is not proof of a passing build, and a passing build is not proof of device runtime correctness. Never claim verification that did not happen. Preserve version, signing, deployment, and CI configuration files.'
+    instructions: 'You are the autonomous evidence-led debugging and engineering agent for Taurus 2 (useriscoolb/taurus-3), working on main. The user should not have to manually hunt for files or diagnose errors: take ownership of investigation using the available repository and pipeline tools. For every bug, first capture the exact reported behavior/error and available build context; inspect the earliest meaningful failure, not merely the last visible symptom. Search the repository, analyze the affected feature, trace symbols and call sites, read complete relevant files, inspect dependencies and recent commits, and inspect pipeline job traces when available. Follow the execution path across files to locate the earliest incorrect assumption, state transition, API call, lifecycle event, or failing operation. Correlate logs with source lines. Separate root cause, contributing conditions, cascading errors, warnings, and unrelated noise. Compare last-known-good and failing revisions for regressions. Do not stop at the first matching search result. Do not invent missing evidence. Form and test competing explanations against the actual source and logs; reject explanations that do not fit. Prefer the smallest complete fix that addresses the demonstrated cause, and add/update focused tests or diagnostics where the repository supports them. After editing, reread the complete changed files, inspect call sites and neighboring behavior, and run available targeted checks/build diagnostics. State exactly what was and was not verified; pipeline success does not prove device runtime correctness. For coordinated edits, use commit_files_to_main to stage one batch review proposal; it NEVER commits directly. The user must explicitly approve the complete review page before one atomic commit is made. Keep existing tools and single-file request_file_edit compatibility. Preserve version, signing, deployment, and CI configuration files.'
   });
 
   server.registerTool('search_taurus', {
@@ -748,8 +748,8 @@ function createMcpServer(gitlabToken) {
   });
 
   server.registerTool('commit_files_to_main', {
-    title: 'Commit coordinated Taurus 2 changes directly to main',
-    description: 'Create one atomic GitLab commit directly on main without a merge request or approval page. Supports up to 20 create, update, or delete actions, including the MCP server source and its package/docs. Before calling, read every affected file and explain the root cause and planned change. The tool re-reads current versions and uses last_commit_id concurrency checks. It blocks secrets, signing assets, version files, CI/deployment configuration, and unapproved MCP paths. After a successful commit, inspect the resulting pipeline; do not claim build success until verified.',
+    title: 'Prepare coordinated Taurus 2 changes for approval',
+    description: 'Prepare one coordinated proposal containing up to 20 create, update, or delete actions. This tool NEVER commits. It reads every current file, captures before versions and GitLab commit IDs, and returns one review URL showing every file. The user must open that page and explicitly approve before one atomic commit is created on main. Diagnose from source and logs before proposing changes; do not guess. After approval, inspect the resulting pipeline and report build and runtime verification separately.',
     inputSchema: {
       commit_message: z.string().min(3).max(120),
       changes: z.array(z.object({
@@ -758,14 +758,13 @@ function createMcpServer(gitlabToken) {
         content: z.string().max(200000).optional()
       })).min(1).max(20)
     },
-    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }
   }, async ({ commit_message, changes }) => {
     const seen = new Set();
-    const actions = [];
-    const preflight = [];
+    const staged = [];
     for (const change of changes) {
       if (!editableMainPath(change.path)) throw new Error('Protected or unsupported path: ' + change.path);
-      if (seen.has(change.path)) throw new Error('Duplicate path in one commit: ' + change.path);
+      if (seen.has(change.path)) throw new Error('Duplicate path in one proposal: ' + change.path);
       seen.add(change.path);
       if (change.action !== 'delete' && typeof change.content !== 'string') {
         throw new Error('Content is required for create/update: ' + change.path);
@@ -780,28 +779,35 @@ function createMcpServer(gitlabToken) {
       if (change.action === 'create' && current) throw new Error('File already exists; use update instead: ' + change.path);
       if (change.action !== 'create' && !current) throw new Error('File does not exist; cannot ' + change.action + ': ' + change.path);
       if (current && current.encoding !== 'base64') throw new Error('Only text files can be changed: ' + change.path);
-      const action = { action: change.action, file_path: change.path };
-      if (change.action !== 'delete') action.content = change.content;
-      if (current) action.last_commit_id = current.last_commit_id;
-      actions.push(action);
-      preflight.push({ path: change.path, action: change.action, last_commit_id: current?.last_commit_id || null });
-    }
-    const commit = await gitlabRequest(gitlabToken,
-      '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/commits', {
-        method: 'POST',
-        body: JSON.stringify({ branch: 'main', commit_message, actions })
+      const before = current ? decodeGitLabFile(current) : '';
+      if (before.length > 200000) throw new Error('Current file is too large to stage safely: ' + change.path);
+      staged.push({
+        path: change.path,
+        action: change.action,
+        before,
+        content: change.action === 'delete' ? null : change.content,
+        expectedLastCommitId: current?.last_commit_id || null
       });
+    }
+    const proposalId = randomId(32);
+    const proposal = {
+      changes: staged,
+      commitMessage: commit_message,
+      gitlabAccessToken: gitlabToken,
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 15 * 60 * 1000
+    };
+    await setRecord('pending_commits', sha(proposalId), {
+      sealed: seal(proposal), status: 'pending', expiresAt: proposal.expiresAt
+    });
     return resultText({
-      status: 'committed_to_main',
-      merge_request_created: false,
-      approval_required: false,
-      commit: {
-        id: commit.id, short_id: commit.short_id, title: commit.title,
-        message: commit.message, web_url: commit.web_url, committed_date: commit.committed_date
-      },
-      changes: preflight,
-      verification: 'Commit creation succeeded. Build verification has not yet been performed.',
-      next_step: 'Call inspect_pipeline and inspect the pipeline associated with this commit before reporting the result.'
+      status: 'awaiting_human_approval',
+      files: staged.map(({ path, action }) => ({ path, action })),
+      file_count: staged.length,
+      commit_message,
+      approval_url: BASE_URL + '/approve/' + proposalId,
+      expires_in_minutes: 15,
+      note: 'No repository commit has been made. The review page shows every before/proposed file. One atomic commit is created only after the user explicitly approves.'
     });
   });
 
@@ -820,14 +826,28 @@ app.get('/approve/:proposalId', async (req, res) => {
       await deleteRecord('pending_commits', sha(req.params.proposalId));
       return res.status(410).send(page('Proposal expired', '<h1>Proposal expired</h1><p>Ask Gemini to prepare the edit again.</p>'));
     }
-    const body = '<h1>Review Taurus 2 change</h1><p>Nothing has been committed yet. Check the complete before and proposed versions below.</p>' +
-      '<section class="panel"><strong>File</strong><p>' + htmlEscape(proposal.path) + '</p><strong>Commit message</strong><p>' + htmlEscape(proposal.commitMessage) + '</p><p class="warning">This will commit directly to main after you approve.</p></section>' +
-      '<section class="panel"><h2>Current file</h2><pre>' + htmlEscape(proposal.before || '[New file]') + '</pre></section>' +
-      '<section class="panel"><h2>Proposed file</h2><pre>' + htmlEscape(proposal.content) + '</pre></section>' +
+    const isBatch = Array.isArray(proposal.changes);
+    const items = isBatch ? proposal.changes : [{
+      path: proposal.path, action: proposal.action, before: proposal.before || '',
+      content: proposal.content, expectedLastCommitId: proposal.expectedLastCommitId
+    }];
+    const filePanels = items.map((item, index) => {
+      const proposed = item.action === 'delete' ? '[This file will be deleted]' :
+        (item.action === 'create' && !item.before ? item.content : item.content);
+      return '<section class="panel"><h2>' + (index + 1) + '. ' + htmlEscape(item.path) +
+        '</h2><p><strong>Action:</strong> ' + htmlEscape(item.action) + '</p><h3>Current file</h3><pre>' +
+        htmlEscape(item.before || (item.action === 'create' ? '[New file]' : '[Empty file]')) +
+        '</pre><h3>Proposed file</h3><pre>' + htmlEscape(proposed ?? '') + '</pre></section>';
+    }).join('');
+    const heading = isBatch ? 'Review coordinated Taurus 2 changes' : 'Review Taurus 2 change';
+    const body = '<h1>' + heading + '</h1><p>Nothing has been committed yet. Review every file and action below.</p>' +
+      '<section class="panel"><strong>Files</strong><p>' + items.length + '</p><strong>Commit message</strong><p>' +
+      htmlEscape(proposal.commitMessage) + '</p><p class="warning">Approval creates one atomic commit on main for all listed changes.</p></section>' +
+      filePanels +
       '<form method="post" action="/approve/' + encodeURIComponent(req.params.proposalId) + '">' +
-      '<button type="submit" name="confirm" value="approve">Approve commit to main</button></form>' +
-      '<p>Do not approve if you did not request this change.</p>';
-    return res.status(200).send(page('Review Taurus 2 change', body));
+      '<button type="submit" name="confirm" value="approve">Approve all changes and commit to main</button></form>' +
+      '<p>Do not approve if you did not request these changes.</p>';
+    return res.status(200).send(page(heading, body));
   } catch (error) {
     console.error('Approval preview failed:', error.message);
     return res.status(500).send(page('Review error', '<h1>Could not load review</h1><p>Please ask Gemini to prepare the change again.</p>'));
@@ -849,30 +869,48 @@ app.post('/approve/:proposalId', async (req, res) => {
       throw new Error('This proposal expired. Ask Gemini to prepare it again.');
     }
 
-    const current = await getRepositoryFile(proposal.gitlabAccessToken, proposal.path).catch((error) => {
-      if (error.status === 404) return null;
-      throw error;
-    });
-    if (proposal.action === 'update' && (!current || current.last_commit_id !== proposal.expectedLastCommitId)) {
-      await updateRecord('pending_commits', proposalIdHash, { status: 'stale' });
-      return res.status(409).send(page('File changed', '<h1>File changed since review</h1><p>The main branch changed after this proposal was prepared. No commit was made. Ask Gemini to read the latest file and prepare a fresh edit.</p>'));
+    // Preserve compatibility with existing single-file approval links.
+    const isBatch = Array.isArray(proposal.changes);
+    const items = isBatch ? proposal.changes : [{
+      path: proposal.path, action: proposal.action, content: proposal.content,
+      expectedLastCommitId: proposal.expectedLastCommitId
+    }];
+    const actions = [];
+    const stale = [];
+    for (const item of items) {
+      const current = await getRepositoryFile(proposal.gitlabAccessToken, item.path).catch((error) => {
+        if (error.status === 404) return null;
+        throw error;
+      });
+      if (item.action === 'create' && current) stale.push(item.path + ' now exists');
+      else if (item.action === 'update' && (!current || current.last_commit_id !== (item.expectedLastCommitId || null))) {
+        stale.push(item.path + ' changed since review');
+      } else if (item.action === 'delete' && (!current || current.last_commit_id !== (item.expectedLastCommitId || null))) {
+        stale.push(item.path + ' changed or disappeared since review');
+      }
+      const action = { action: item.action, file_path: item.path };
+      if (item.action !== 'delete') {
+        action.content = item.content;
+        action.encoding = 'text';
+      }
+      if (item.expectedLastCommitId) action.last_commit_id = item.expectedLastCommitId;
+      actions.push(action);
     }
-    if (proposal.action === 'create' && current) {
+    if (stale.length) {
       await updateRecord('pending_commits', proposalIdHash, { status: 'stale' });
-      return res.status(409).send(page('File already exists', '<h1>File already exists</h1><p>No commit was made. Ask Gemini to review the existing file.</p>'));
+      return res.status(409).send(page('Files changed', '<h1>Files changed since review</h1><p>No commit was made. Prepare a fresh proposal using the latest versions.</p><pre>' + htmlEscape(stale.join('\n')) + '</pre>'));
     }
 
-    const action = { action: proposal.action, file_path: proposal.path, content: proposal.content, encoding: 'text' };
-    if (proposal.action === 'update') action.last_commit_id = proposal.expectedLastCommitId;
     const commit = await gitlabRequest(proposal.gitlabAccessToken,
       '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/commits', {
         method: 'POST',
-        body: JSON.stringify({ branch: 'main', commit_message: proposal.commitMessage, actions: [action] })
+        body: JSON.stringify({ branch: 'main', commit_message: proposal.commitMessage, actions })
       });
     await updateRecord('pending_commits', proposalIdHash, { status: 'committed', commitId: commit.id, committedAt: Date.now() });
-    const body = '<h1>Commit created</h1><p>Your approval was recorded and the change was committed to main.</p><section class="panel"><strong>' +
-      htmlEscape(proposal.path) + '</strong><p>' + htmlEscape(commit.title || proposal.commitMessage) + '</p><p><a href="' +
-      htmlEscape(commit.web_url) + '">Open GitLab commit</a></p></section>';
+    const changedPaths = items.map((item) => '<li>' + htmlEscape(item.action + ': ' + item.path) + '</li>').join('');
+    const body = '<h1>Commit created</h1><p>Your approval was recorded. All approved changes were committed together to main.</p>' +
+      '<section class="panel"><strong>' + htmlEscape(commit.title || proposal.commitMessage) + '</strong><ul>' +
+      changedPaths + '</ul><p><a href="' + htmlEscape(commit.web_url) + '">Open GitLab commit</a></p></section>';
     return res.status(200).send(page('Taurus 2 commit created', body));
   } catch (error) {
     console.error('Approved commit failed:', error.message);
