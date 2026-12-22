@@ -550,8 +550,7 @@ static void togglePlayback(void);
     _cover = [UIImageView new];
     _cover.contentMode = UIViewContentModeScaleAspectFill;
     _cover.clipsToBounds = YES;
-    _cover.backgroundColor = UIColor.clearColor;
-    _cover.userInteractionEnabled = NO;
+    _cover.backgroundColor = UIColor.clearColor;\n    _cover.userInteractionEnabled = NO;
     [self.contentView addSubview:_cover];
     _titleClip = [UIView new];
     _titleClip.clipsToBounds = YES;
@@ -791,20 +790,40 @@ static void togglePlayback(void) {
     }
 }
 
+static BOOL sg_fireOpenInTree(UIView *root, UIView *stop) {
+    if (!root || !root.window) return NO;
+    if (SGRFireTapRecognizers(root)) return YES;
+    for (UIView *sub in root.subviews) {
+        if (sub.hidden || sub.alpha <= 0.01) continue;
+        if (sg_fireOpenInTree(sub, stop)) return YES;
+    }
+    if ([root isKindOfClass:UIControl.class]) {
+        UIControl *control = (UIControl *)root;
+        if (control.enabled && control.allTargets.count > 0) {
+            [control sendActionsForControlEvents:UIControlEventTouchUpInside];
+            return YES;
+        }
+    }
+    return NO;
+}
+
 static void openPlayer(void) {
-    UIView *stop = sg_container.viewIfLoaded;
+    UIViewController *containerVC = sg_container;
+    UIView *stop = containerVC.viewIfLoaded;
     SGRMiniPlayer *mini = sg_mini;
     CGFloat previousAlpha = stop ? stop.alpha : 1;
     BOOL previousInteraction = stop ? stop.userInteractionEnabled : YES;
+    BOOL previousHidden = stop ? stop.hidden : NO;
 
     // While Taurus draws the card, Spotify's original bar is hidden and has
     // interaction disabled. Bring it back for the native tap action so Spotify
     // can perform its own player-opening transition.
     if (stop && mini && mini.alpha > 0.01) {
+        stop.hidden = NO;
         stop.alpha = 1;
         stop.userInteractionEnabled = YES;
-        mini.alpha = 0;
-        mini.userInteractionEnabled = NO;
+        [stop setNeedsLayout];
+        [stop layoutIfNeeded];
     }
 
     UIView *card = sgr_nowPlayingCard ?: sg_cardArtwork;
@@ -818,8 +837,15 @@ static void openPlayer(void) {
         if (v == stop) break;
     }
 
+    // Fallback when the tab bar is expanded: search the NowPlayingBar container
+    // subtree for any remaining open-player recognizer or control.
+    if (!fired && stop) {
+        fired = sg_fireOpenInTree(stop, stop);
+    }
+
     if (!fired) {
         if (stop) {
+            stop.hidden = previousHidden;
             stop.alpha = previousAlpha;
             stop.userInteractionEnabled = previousInteraction;
         }
@@ -867,8 +893,8 @@ static SGRMiniPlayerWatcher *sg_miniWatcher;
 static id sg_artworkObserver;
 
 // Keep the touch host in the nearest ancestor that can contain the expanded card.
- // Choosing the highest ancestor promotes the floating pill above unrelated screens
- // (including the full player) because that ancestor can outlive the tab-bar page.
+// Choosing the highest ancestor promotes the floating pill above unrelated screens
+// (including the full player) because that ancestor can outlive the tab-bar page.
 static UIView *miniTouchRoot(UIView *host, CGRect target, CGRect *targetInRoot) {
     // The mini-player must live in the NowPlayingBar container, not in an
     // intermediate tab-bar/layout view that can be detached during scrolling.
@@ -923,7 +949,7 @@ static void applyDock(BOOL animated) {
         && mini.alpha == pillAlpha && view.alpha == cardAlpha;
     mini.userInteractionEnabled = useTaurusPlayer;
     sg_miniTouchHost.userInteractionEnabled = useTaurusPlayer;
-    view.userInteractionEnabled = !useTaurusPlayer;
+    view.userInteractionEnabled = useTaurusPlayer ? YES : NO;
     if (sg_miniProgressView && sg_miniProgressView.superview != mini.contentView) [mini.contentView addSubview:sg_miniProgressView];
     if (settled) return;
 
