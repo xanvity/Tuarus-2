@@ -2,6 +2,10 @@
 #import <QuartzCore/QuartzCore.h>
 #import "Diagnostics.h"
 
+@interface UIView (SGInspectPrivate)
+- (NSString *)recursiveDescription;
+@end
+
 @interface SGInspectTapTarget : NSObject
 - (void)handleTap:(UITapGestureRecognizer *)tap;
 @end
@@ -13,8 +17,9 @@
 @implementation SGInspectGestureDelegate
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
     UIView *panel = self.panel;
+    if (!panel) return YES;
     CGPoint point = [touch locationInView:panel];
-    if (panel && CGRectContainsPoint(panel.bounds, [panel convertPoint:point fromView:panel])) return NO;
+    if (CGRectContainsPoint(panel.bounds, point)) return NO;
     return YES;
 }
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
@@ -32,8 +37,58 @@ static SGInspectGestureDelegate *sg_inspectDelegate;
 static NSTimer *sg_inspectRefreshTimer;
 static id sg_inspectTapTarget;
 static BOOL sg_inspectSelecting;
+static UIView *sg_inspectHighlight;
+static NSString *sg_inspectOverrideText;
 
 static NSString *SGInspectBool(BOOL value) { return value ? @"YES" : @"NO"; }
+
+static NSArray<UIWindow *> *SGInspectForegroundWindows(void) {
+    NSMutableArray<UIWindow *> *windows = [NSMutableArray array];
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        UISceneActivationState state = scene.activationState;
+        if (state != UISceneActivationStateForegroundActive && state != UISceneActivationStateForegroundInactive) continue;
+        for (UIWindow *candidate in ((UIWindowScene *)scene).windows) {
+            if (!candidate.hidden && candidate.alpha > 0.01) [windows addObject:candidate];
+        }
+    }
+    [windows sortUsingComparator:^NSComparisonResult(UIWindow *a, UIWindow *b) {
+        if (a.windowLevel != b.windowLevel) return a.windowLevel < b.windowLevel ? NSOrderedAscending : NSOrderedDescending;
+        if (a.isKeyWindow != b.isKeyWindow) return a.isKeyWindow ? NSOrderedDescending : NSOrderedAscending;
+        return NSOrderedSame;
+    }];
+    return windows;
+}
+
+static void SGInspectUpdateHighlight(UIView *view) {
+    UIWindow *panelWindow = sg_inspectPanel.window;
+    if (!view || !view.window || !panelWindow || view == sg_inspectPanel || [view isDescendantOfView:sg_inspectPanel]) {
+        sg_inspectHighlight.hidden = YES;
+        return;
+    }
+    if (!sg_inspectHighlight) {
+        sg_inspectHighlight = [UIView new];
+        sg_inspectHighlight.userInteractionEnabled = NO;
+        sg_inspectHighlight.layer.borderWidth = 2.0;
+        sg_inspectHighlight.layer.borderColor = UIColor.systemCyanColor.CGColor;
+        sg_inspectHighlight.backgroundColor = [UIColor.systemCyanColor colorWithAlphaComponent:0.12];
+        sg_inspectHighlight.layer.cornerRadius = 6.0;
+    }
+    if (sg_inspectHighlight.superview != panelWindow) {
+        [panelWindow addSubview:sg_inspectHighlight];
+    }
+    [panelWindow bringSubviewToFront:sg_inspectHighlight];
+    if (sg_inspectPanel.superview == panelWindow) {
+        [panelWindow bringSubviewToFront:sg_inspectPanel];
+    }
+    CGRect rect = [view convertRect:view.bounds toView:panelWindow];
+    if (CGRectIsEmpty(rect) || CGRectIsNull(rect)) {
+        sg_inspectHighlight.hidden = YES;
+        return;
+    }
+    sg_inspectHighlight.hidden = NO;
+    sg_inspectHighlight.frame = rect;
+}
 
 static NSString *SGInspectLayerDescription(CALayer *layer) {
     if (!layer) return @"No layer";
@@ -110,8 +165,9 @@ static NSString *SGInspectViewDescription(UIView *view) {
         [out appendFormat:@"%lu. %@ frame=%@ hidden=%@ alpha=%.2f\n", (unsigned long)i, NSStringFromClass(child.class), NSStringFromCGRect(child.frame), SGInspectBool(child.hidden), child.alpha];
     }
     if (view.subviews.count > count) [out appendFormat:@"… %lu more children omitted\n", (unsigned long)(view.subviews.count - count)];
-    [out appendFormat:@"\nSELECTED LAYER PROPERTIES\n%@\n", SGInspectLayerDescription(view.layer)];
-    [out appendString:@"\nRECURSIVE LAYER TREE\n"];
+    [out appendString:@"\nSELECTED LAYER PROPERTIES\n"];
+    [out appendString:SGInspectLayerDescription(view.layer)];
+    [out appendString:@"\n\nRECURSIVE LAYER TREE\n"];
     SGInspectAppendLayerTree(view.layer, 0, out);
     NSString *concertPipeline = SGRPlayerVisualiserDiagnostics();
     if (concertPipeline.length) {
@@ -122,29 +178,72 @@ static NSString *SGInspectViewDescription(UIView *view) {
     return out;
 }
 
+static void SGInspectFindTabBarViews(UIView *view, NSMutableArray<UIView *> *results) {
+    if (!view || view == sg_inspectPanel || view == sg_inspectHighlight) return;
+    NSString *name = NSStringFromClass(view.class);
+    if ([view isKindOfClass:UITabBar.class] || [name containsString:@"TabBarHost"] || [name containsString:@"TabBarView"]) {
+        [results addObject:view];
+    }
+    for (UIView *sub in view.subviews) SGInspectFindTabBarViews(sub, results);
+}
+
+static void SGInspectDumpTabBarTapped(void) {
+    NSMutableArray<UIView *> *matches = [NSMutableArray array];
+    for (UIWindow *window in SGInspectForegroundWindows()) {
+        SGInspectFindTabBarViews(window, matches);
+    }
+    NSMutableString *out = [NSMutableString stringWithFormat:@"TAB BAR DUMP (%lu matches)\n\n", (unsigned long)matches.count];
+    for (UIView *v in matches) {
+        [out appendFormat:@"%@ frame=%@ hidden=%@ alpha=%.2f subviews=%lu\n",
+            NSStringFromClass(v.class), NSStringFromCGRect(v.frame), SGInspectBool(v.hidden), v.alpha, (unsigned long)v.subviews.count];
+        if ([v respondsToSelector:@selector(recursiveDescription)]) {
+            [out appendString:[v recursiveDescription]];
+            [out appendString:@"\n\n"];
+        }
+    }
+    if (!matches.count) {
+        [out appendString:@"No UITabBar / TabBarHost / TabBarView found in foreground windows.\n"];
+    }
+    sg_inspectOverrideText = out;
+    sg_inspectedView = matches.firstObject;
+    SGInspectUpdateHighlight(sg_inspectedView);
+    sg_inspectText.text = out;
+    UIPasteboard.generalPasteboard.string = out;
+    UILabel *status = (UILabel *)[sg_inspectPanel viewWithTag:9207];
+    status.text = @"Tab bar dump copied to clipboard.";
+}
+
 static void SGInspectRefresh(void) {
     if (!sg_inspectText) return;
+    if (sg_inspectOverrideText.length) {
+        sg_inspectText.text = sg_inspectOverrideText;
+        SGInspectUpdateHighlight(sg_inspectedView);
+        return;
+    }
     UIView *view = sg_inspectedView;
     if (!view) {
+        SGInspectUpdateHighlight(nil);
         sg_inspectText.text = sg_inspectSelecting ? @"Tap an interface element to inspect it." : @"Inspector ready. Enable Select, then tap an element.";
         return;
     }
+    SGInspectUpdateHighlight(view);
     sg_inspectText.text = SGInspectViewDescription(view);
 }
 
 static void SGInspectSelectTapped(void) {
     sg_inspectSelecting = !sg_inspectSelecting;
-    [sg_inspectSelectButton setTitle:sg_inspectSelecting ? @"Selecting — tap an element" : @"Select element" forState:UIControlStateNormal];
+    [sg_inspectSelectButton setTitle:sg_inspectSelecting ? @"Selecting — tap element" : @"Select" forState:UIControlStateNormal];
     sg_inspectSelectButton.backgroundColor = sg_inspectSelecting ? [UIColor systemOrangeColor] : [UIColor systemGreenColor];
     if (sg_inspectSelecting) {
-        sg_inspectText.text = @"Selection is active. Tap any visible Spotify or Taurus interface element. The app's normal tap action may still occur.";
+        sg_inspectOverrideText = nil;
+        sg_inspectText.text = @"Selection is active. Tap any visible Spotify or Taurus interface element.";
     } else {
         SGInspectRefresh();
     }
 }
 
 static UIView *SGInspectDeepestViewAtPoint(UIView *root, CGPoint pointInWindow, UIWindow *window) {
-    if (!root || root == sg_inspectPanel || root.hidden || root.alpha <= 0.01 || root.window != window) return nil;
+    if (!root || root == sg_inspectPanel || root == sg_inspectHighlight || root.hidden || root.alpha <= 0.01 || root.window != window) return nil;
     CGPoint local = [root convertPoint:pointInWindow fromView:window];
     if (!CGRectContainsPoint(root.bounds, local)) return nil;
     for (UIView *child in root.subviews.reverseObjectEnumerator) {
@@ -157,26 +256,41 @@ static UIView *SGInspectDeepestViewAtPoint(UIView *root, CGPoint pointInWindow, 
 @implementation SGInspectTapTarget
 - (void)handleTap:(UITapGestureRecognizer *)tap {
     if (!sg_inspectSelecting) return;
-    UIWindow *window = sg_inspectWindow;
     UIView *panel = sg_inspectPanel;
-    if (!window) return;
-    CGPoint point = [tap locationInView:window];
-    UIView *picked = SGInspectDeepestViewAtPoint(window, point, window);
-    while (picked && (picked == panel || [picked isDescendantOfView:panel])) picked = picked.superview;
-    if (picked && picked != window) {
+    if (!panel) return;
+    CGPoint panelPt = [tap locationInView:panel];
+    if (CGRectContainsPoint(panel.bounds, panelPt)) return;
+
+    UIView *picked = nil;
+    for (UIWindow *window in SGInspectForegroundWindows().reverseObjectEnumerator) {
+        CGPoint point = [tap locationInView:window];
+        UIView *candidate = SGInspectDeepestViewAtPoint(window, point, window);
+        while (candidate && (candidate == panel || [candidate isDescendantOfView:panel] || candidate == sg_inspectHighlight)) {
+            candidate = candidate.superview;
+        }
+        if (candidate && candidate != window) {
+            picked = candidate;
+            break;
+        }
+    }
+    if (picked) {
+        sg_inspectOverrideText = nil;
         sg_inspectedView = picked;
-        sg_inspectText.text = SGInspectViewDescription(picked);
         sg_inspectSelecting = NO;
-        [sg_inspectSelectButton setTitle:@"Select element" forState:UIControlStateNormal];
+        [sg_inspectSelectButton setTitle:@"Select" forState:UIControlStateNormal];
         sg_inspectSelectButton.backgroundColor = UIColor.systemGreenColor;
+        SGInspectRefresh();
     }
 }
 @end
 
 static void SGInspectClose(void) {
     sg_inspectSelecting = NO;
+    sg_inspectOverrideText = nil;
     [sg_inspectTap.view removeGestureRecognizer:sg_inspectTap];
+    [sg_inspectHighlight removeFromSuperview];
     [sg_inspectPanel removeFromSuperview];
+    sg_inspectHighlight = nil;
     sg_inspectPanel = nil;
     sg_inspectText = nil;
     sg_inspectSelectButton = nil;
@@ -190,7 +304,7 @@ static void SGInspectClose(void) {
 }
 
 static void SGInspectCopy(void) {
-    NSString *report = SGInspectViewDescription(sg_inspectedView);
+    NSString *report = sg_inspectOverrideText.length ? sg_inspectOverrideText : SGInspectViewDescription(sg_inspectedView);
     UIPasteboard.generalPasteboard.string = report ?: @"No element selected.";
     UILabel *status = (UILabel *)[sg_inspectPanel viewWithTag:9207];
     status.text = @"Report copied — review visible text before sharing.";
@@ -200,16 +314,11 @@ void SGInspectElementPresent(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (sg_inspectPanel) {
             [sg_inspectPanel.superview bringSubviewToFront:sg_inspectPanel];
+            SGInspectRefresh();
             return;
         }
-        UIWindow *window = nil;
-        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-            if (![scene isKindOfClass:UIWindowScene.class] || scene.activationState != UISceneActivationStateForegroundActive) continue;
-            for (UIWindow *candidate in ((UIWindowScene *)scene).windows) {
-                if (candidate.isKeyWindow && !candidate.hidden) { window = candidate; break; }
-            }
-            if (window) break;
-        }
+        NSArray<UIWindow *> *windows = SGInspectForegroundWindows();
+        UIWindow *window = windows.lastObject;
         if (!window) return;
         sg_inspectWindow = window;
 
@@ -224,27 +333,42 @@ void SGInspectElementPresent(void) {
         [window addSubview:panel];
         sg_inspectPanel = panel;
 
-        UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(14, 9, panel.bounds.size.width - 28, 25)];
+        UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(14, 9, panel.bounds.size.width - 56, 25)];
         title.autoresizingMask = UIViewAutoresizingFlexibleWidth;
         title.text = @"TAURUS 2  /  INSPECT ELEMENT";
         title.textColor = UIColor.whiteColor;
         title.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
         [panel addSubview:title];
 
+        CGFloat rowY = 39, rowH = 36, gap = 6;
+        CGFloat copyW = 64, dumpW = 92;
+        CGFloat selectW = MAX(80, panel.bounds.size.width - 24 - copyW - dumpW - gap * 2);
+
         UIButton *select = [UIButton buttonWithType:UIButtonTypeSystem];
-        select.frame = CGRectMake(12, 39, panel.bounds.size.width - 112, 36);
-        select.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        select.frame = CGRectMake(12, rowY, selectW, rowH);
+        select.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleRightMargin;
         select.backgroundColor = UIColor.systemGreenColor;
         select.layer.cornerRadius = 9;
         [select setTitleColor:UIColor.blackColor forState:UIControlStateNormal];
-        [select setTitle:@"Select element" forState:UIControlStateNormal];
-        select.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        [select setTitle:@"Select" forState:UIControlStateNormal];
+        select.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
         [select addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) { SGInspectSelectTapped(); }] forControlEvents:UIControlEventTouchUpInside];
         [panel addSubview:select];
         sg_inspectSelectButton = select;
 
+        UIButton *dump = [UIButton buttonWithType:UIButtonTypeSystem];
+        dump.frame = CGRectMake(12 + selectW + gap, rowY, dumpW, rowH);
+        dump.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+        dump.backgroundColor = [UIColor colorWithWhite:0.18 alpha:1];
+        dump.layer.cornerRadius = 9;
+        [dump setTitleColor:UIColor.systemCyanColor forState:UIControlStateNormal];
+        [dump setTitle:@"Dump TabBar" forState:UIControlStateNormal];
+        dump.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+        [dump addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) { SGInspectDumpTabBarTapped(); }] forControlEvents:UIControlEventTouchUpInside];
+        [panel addSubview:dump];
+
         UIButton *copy = [UIButton buttonWithType:UIButtonTypeSystem];
-        copy.frame = CGRectMake(panel.bounds.size.width - 92, 39, 80, 36);
+        copy.frame = CGRectMake(panel.bounds.size.width - 12 - copyW, rowY, copyW, rowH);
         copy.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
         copy.backgroundColor = [UIColor colorWithWhite:0.22 alpha:1];
         copy.layer.cornerRadius = 9;
@@ -284,16 +408,18 @@ void SGInspectElementPresent(void) {
 
         SGInspectTapTarget *tapTarget = [SGInspectTapTarget new];
         sg_inspectTapTarget = tapTarget;
+        SGInspectGestureDelegate *delegate = [SGInspectGestureDelegate new];
+        delegate.panel = panel;
+        sg_inspectDelegate = delegate;
+
         UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:tapTarget action:@selector(handleTap:)];
         tap.cancelsTouchesInView = NO;
         tap.delaysTouchesBegan = NO;
         tap.delaysTouchesEnded = NO;
-        SGInspectGestureDelegate *delegate = [SGInspectGestureDelegate new];
-        delegate.panel = panel;
-        tap.delegate = delegate;
+        tap.delegate = sg_inspectDelegate;
         [window addGestureRecognizer:tap];
         sg_inspectTap = tap;
-        sg_inspectDelegate = delegate;
+
         sg_inspectRefreshTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
             SGInspectRefresh();
         }];
