@@ -109,3 +109,19 @@ The original `request_file_edit` single-file review-link workflow remains suppor
 - GitLab OAuth's `api` scope permits repository commits. Keep the OAuth secret private.
 - OAuth credentials and pending proposals are encrypted before being stored in PostgreSQL.
 - The root GitLab CI and Codemagic workflows are intentionally untouched.
+
+## Evidence-first bug diagnosis
+
+Taurus 2 MCP instructs the debugging agent to prove diagnoses against repository evidence rather than infer a root cause from a search snippet.
+
+Every material finding must be labeled **CONFIRMED**, **LIKELY**, or **UNVERIFIED**. In particular:
+
+- A build or test may be called **FAILED** only when an actual compiler, test runner, CI job, or build tool reports failure. Source-only predictions must be labeled **SOURCE-IDENTIFIED / NOT BUILD-VERIFIED**.
+- Duplicate symbols must be checked across the complete file, scope, linkage, macros, conditional compilation, and the actual translation unit.
+- Suspected regressions must be checked against the introducing commit and its parent, including later changes.
+- Build inclusion must be established from the actual build scripts, project files, and target configuration.
+- Reports must cite current file paths and line numbers, commit SHAs, and job IDs or relevant log evidence.
+- Observed facts, reasoned conclusions, assumptions, and missing evidence must be kept separate.
+- After edits, the agent must reread complete changed files and report which checks actually ran and whether device/runtime behavior was tested.
+
+Static inspection is not a compiler result, CI success is not device verification, and missing evidence must never be fabricated.
