@@ -226,13 +226,14 @@ static CGFloat progressThickness(void) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat horizontalInset = 18;
-    CGFloat width = MAX(0, self.bounds.size.width - horizontalInset * 2);
-    CGFloat fillY = self.bounds.size.height - 6 - _thickness / 2;
+    // Align the progress bar edge-to-edge across the card so it doesn't float short of the corners.
+    CGFloat horizontalInset = 0;
+    CGFloat width = MAX(0, self.bounds.size.width);
+    CGFloat fillY = self.bounds.size.height - MAX(_thickness, 1.0);
     _track.frame = CGRectMake(horizontalInset, fillY, width, _thickness);
     _fill.frame = CGRectMake(horizontalInset, fillY, width * _progress, _thickness);
-    _track.layer.cornerRadius = _thickness / 2;
-    _fill.layer.cornerRadius = _thickness / 2;
+    _track.layer.cornerRadius = 0;
+    _fill.layer.cornerRadius = 0;
 }
 @end
 
@@ -549,8 +550,7 @@ static void togglePlayback(void);
     _cover = [UIImageView new];
     _cover.contentMode = UIViewContentModeScaleAspectFill;
     _cover.clipsToBounds = YES;
-    _cover.backgroundColor = UIColor.clearColor;
-    _cover.userInteractionEnabled = NO;
+    _cover.backgroundColor = UIColor.clearColor;\n    _cover.userInteractionEnabled = NO;
     [self.contentView addSubview:_cover];
     _titleClip = [UIView new];
     _titleClip.clipsToBounds = YES;
@@ -588,7 +588,8 @@ static void togglePlayback(void);
     _open.frame = bounds;
     BOOL appleMusic = SGAppearanceModeStored() == SGAppearanceModeAppleMusic;
     BOOL rounded = SGFlag(SGRKeyNowPlayingRoundedArtwork, NO) || appleMusic;
-    CGFloat coverX = expanded ? 12 : kPillInset + (rounded ? 2 : 0);
+    // Keep artwork aligned symmetrically on the left edge of the pill/card.
+    CGFloat coverX = expanded ? 12 : MAX(kPillInset, (bounds.size.height - side) / 2);
     CGFloat coverY = (bounds.size.height - side) / 2;
     _cover.frame = CGRectMake(coverX, coverY, side, side);
     _cover.layer.cornerRadius = rounded ? (appleMusic ? 7.0 : MIN(9, side * 0.22)) : side / 2;
