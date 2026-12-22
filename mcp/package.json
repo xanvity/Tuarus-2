@@ -4,12 +4,17 @@
   "private": true,
   "type": "module",
   "description": "OAuth-protected engineering MCP server for Gemini with project intelligence, build diagnostics, and direct atomic commits to Taurus 2 main.",
-  "engines": { "node": ">=22" },
-  "scripts": { "start": "node src/index.js", "check": "node --check src/index.js" },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "check": "node --check src/index.js"
+  },
   "dependencies": {
-    "@google-cloud/firestore": "^7.11.0",
     "@modelcontextprotocol/sdk": "1.32.3",
     "express": "^5.1.0",
-    "zod": "^4.1.13"
+    "zod": "^4.1.13",
+    "pg": "^8.16.3"
   }
 }
