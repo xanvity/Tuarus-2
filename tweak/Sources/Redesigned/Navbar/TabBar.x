@@ -408,9 +408,8 @@ static void applySplitPill(UIView *stockBar, UIView *host, UITabBar *bar, BOOL s
     CGRect pill = pillIn(host, bar);
     CGFloat diameter = pill.size.height > 0 ? pill.size.height : 62.0;
     CGFloat gap = kDockGap;
-    CGFloat mainWidth = MAX(120.0, pill.size.width - diameter - gap);
     // Extend UITabBar's right edge by diameter + gap so UIKit's floating visual provider
-    // sizes its platter to mainWidth instead of the full pill width.
+    // sizes its platter away from the trailing button's slot.
     CGRect barFrame = CGRectMake(0, host.bounds.origin.y, host.bounds.size.width + diameter + gap, host.bounds.size.height);
     if (!CGRectEqualToRect(bar.frame, barFrame)) bar.frame = barFrame;
 
