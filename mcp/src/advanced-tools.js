@@ -165,7 +165,7 @@ export function registerAdvancedEngineeringTools(server, deps) {
       const checks = [];
       if (/^(<<<<<<<|=======|>>>>>>>)(?:\s|$)/m.test(file.content)) checks.push({ check: 'merge_conflict_markers', status: 'FAIL', evidence: 'Conflict marker detected' });
       else checks.push({ check: 'merge_conflict_markers', status: 'PASS' });
-      if (/\s+$/.test(file.content)) checks.push({ check: 'trailing_whitespace', status: 'WARN', evidence: 'Trailing whitespace found' });
+      if (/[ \t]+$/m.test(file.content)) checks.push({ check: 'trailing_whitespace', status: 'WARN', evidence: 'Trailing whitespace found' });
       else checks.push({ check: 'trailing_whitespace', status: 'PASS' });
       if (file.content.includes('\0')) checks.push({ check: 'binary_content', status: 'FAIL', evidence: 'NUL byte found in text candidate' });
       else checks.push({ check: 'binary_content', status: 'PASS' });
