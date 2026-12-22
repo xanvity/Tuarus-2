@@ -179,7 +179,8 @@ static UIViewPropertyAnimator *setBlurIntensity(UIVisualEffectView *view, UIView
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    self.userInteractionEnabled = NO;\n    self.accessibilityElementsHidden = YES;
+    self.userInteractionEnabled = NO;
+    self.accessibilityElementsHidden = YES;
 
     _picture = [[UIView alloc] initWithFrame:frame];
     _picture.clipsToBounds = YES;
@@ -683,17 +684,20 @@ static void show(NSString *track, NSURL *file) {
         sg_shown = track;
         sg_motionReady = NO;
         SGRPlayerMotionView *motion = sg_motion;
+        __weak SGRPlayerMotionView *weakMotion = motion;
         motion.gaveUp = ^{
-            if (sg_motion != motion) return;
+            SGRPlayerMotionView *target = weakMotion;
+            if (!target || sg_motion != target) return;
             SGLog(@"redesign player: animated artwork %@ drew nothing in %.0f s, given up", file.lastPathComponent, kGiveUp);
             clear(YES);
         };
         motion.readyStateChanged = ^(BOOL ready) {
-            if (sg_motion != motion || !ready) return;
+            SGRPlayerMotionView *target = weakMotion;
+            if (!target || sg_motion != target || !ready) return;
             sg_motionReady = YES;
-            BOOL animated = seen(motion);
-            [motion appear:animated then:^{
-                if (sg_motion == motion) {
+            BOOL animated = seen(target);
+            [target appear:animated then:^{
+                if (sg_motion == target) {
                     cover(YES);
                     updateCoverVisibility(animated);
                 }
@@ -705,7 +709,8 @@ static void show(NSString *track, NSURL *file) {
         sg_motionFile = file;
         sg_motionPoster = poster;
         // Attach animated artwork first, then re-assert the live-visual stage as the top field subview.
-        // Otherwise this late-added video view can cover AI Concert and leave only its independent firework audio audible.\n        layOut();
+        // Otherwise this late-added video view can cover AI Concert and leave only its independent firework audio audible.
+        layOut();
         holdField();
         SGRPlayerVisualiserUpdate();
         BOOL blurLyrics = SGRPlayerLyricsOpen() && lyricsBlurEnabledForTrack(track);
