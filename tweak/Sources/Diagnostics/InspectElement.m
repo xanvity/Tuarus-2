@@ -33,7 +33,7 @@ static __weak UIWindow *sg_inspectWindow;
 static UIView *sg_inspectPanel;
 static UITextView *sg_inspectText;
 static UIButton *sg_inspectSelectButton;
-static UITapGestureRecognizer *sg_inspectTap;
+static NSMutableArray<UITapGestureRecognizer *> *sg_inspectTaps;
 static UIPanGestureRecognizer *sg_inspectPan;
 static CGPoint sg_inspectPanOrigin;
 static SGInspectGestureDelegate *sg_inspectDelegate;
@@ -311,7 +311,11 @@ static UIView *SGInspectDeepestViewAtPoint(UIView *root, CGPoint pointInWindow, 
 static void SGInspectClose(void) {
     sg_inspectSelecting = NO;
     sg_inspectOverrideText = nil;
-    [sg_inspectTap.view removeGestureRecognizer:sg_inspectTap];
+    for (UITapGestureRecognizer *tap in sg_inspectTaps) {
+        [tap.view removeGestureRecognizer:tap];
+    }
+    [sg_inspectTaps removeAllObjects];
+    sg_inspectTaps = nil;
     [sg_inspectPan.view removeGestureRecognizer:sg_inspectPan];
     [sg_inspectHighlight removeFromSuperview];
     [sg_inspectPanel removeFromSuperview];
@@ -319,7 +323,6 @@ static void SGInspectClose(void) {
     sg_inspectPanel = nil;
     sg_inspectText = nil;
     sg_inspectSelectButton = nil;
-    sg_inspectTap = nil;
     sg_inspectPan = nil;
     sg_inspectDelegate = nil;
     sg_inspectTapTarget = nil;
@@ -442,15 +445,17 @@ void SGInspectElementPresent(void) {
         [panel addGestureRecognizer:pan];
         sg_inspectPan = pan;
 
-        UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:tapTarget action:@selector(handleTap:)];
-        tap.cancelsTouchesInView = NO;
-        tap.delaysTouchesBegan = NO;
-        tap.delaysTouchesEnded = NO;
-        tap.delegate = sg_inspectDelegate;
+        NSMutableArray<UITapGestureRecognizer *> *taps = [NSMutableArray arrayWithCapacity:windows.count];
         for (UIWindow *win in windows) {
+            UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:tapTarget action:@selector(handleTap:)];
+            tap.cancelsTouchesInView = NO;
+            tap.delaysTouchesBegan = NO;
+            tap.delaysTouchesEnded = NO;
+            tap.delegate = sg_inspectDelegate;
             [win addGestureRecognizer:tap];
+            [taps addObject:tap];
         }
-        sg_inspectTap = tap;
+        sg_inspectTaps = taps;
 
         sg_inspectRefreshTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
             SGInspectRefresh();
