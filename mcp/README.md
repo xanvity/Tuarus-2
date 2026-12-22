@@ -10,18 +10,29 @@ Remote Model Context Protocol server for Gemini and the Taurus 2 GitLab reposito
 - Persistence: Firestore
 - No Gemini API key is used.
 
-## Safety model
+## Engineering tools
 
-Read tools: search_taurus, list_files, read_file, inspect_commits.
+Gemini receives evidence-first tools for understanding and diagnosing Taurus 2:
 
-Write workflow:
-1. Gemini calls request_file_edit with the complete proposed file content.
-2. The server stores an encrypted, short-lived proposal in Firestore and returns a private review URL.
-3. The server does not create a GitLab commit at this stage.
-4. The user opens the URL, reviews the before/after contents, and presses Approve commit to main.
-5. The server rechecks the file's last commit ID and creates one GitLab commit only if the reviewed version is still current.
+- `search_taurus`: repository blob search.
+- `list_files` and `read_file`: inspect tracked source on `main`.
+- `inspect_commits`: recent commit history.
+- `trace_symbol`: find declarations, references, Logos hooks, and implementations for a symbol.
+- `analyze_feature`: collect repository evidence for a feature across likely source locations.
+- `inspect_pipeline`: inspect the latest main pipeline or a specified pipeline, its jobs, raw traces, and extracted compiler errors/warnings.
+- `commit_files_to_main`: create one atomic direct commit to `main` with up to 20 create/update/delete actions, including approved MCP source/package/documentation files.
 
-Edits are limited to source, resources, documentation, harness, tests, extension, wallpapers, and scripts folders. The MCP server, CI configuration, Codemagic configuration, signing files, release version files, and root build files are protected. There is no delete tool.
+## Direct commit and safety model
+
+`commit_files_to_main` pushes directly to `main`. It does not create a merge request and does not require a separate human approval page. Gemini should read all affected files, trace dependencies, explain the intended change, and review the complete change set before calling it. The server re-reads current files and supplies GitLab `last_commit_id` values to detect concurrent edits.
+
+The direct-write allowlist includes:
+- `tweak/Sources/`, `tweak/Resources/`, `docs/`, `harness/`, `tests/`, `extension/`, `wallpapers/`, and `scripts/`.
+- Specific MCP files: `mcp/src/index.js`, `mcp/package.json`, `mcp/README.md`, `mcp/Dockerfile`, and `mcp/.dockerignore`.
+
+The server blocks signing assets, secrets and environment files, hidden paths, version/release files, root build files, GitLab CI configuration, and Codemagic configuration. Multi-file changes are committed atomically. The older `request_file_edit` review-link workflow remains available for edits that should use an explicit approval page.
+
+A successful commit is not proof of a passing build. Gemini must inspect the resulting pipeline and report pipeline status separately from device/runtime verification. The MCP runs on Cloud Run and cannot itself compile the iOS tweak unless a configured external build pipeline does so.
 
 ## Setup
 
@@ -122,13 +133,13 @@ For initial testing, Gemini Apps Developer Mode can connect to the public HTTPS 
 - POST /oauth/token: authorization-code and refresh-token grants
 - POST /oauth/revoke: token revocation
 - POST /mcp: Streamable HTTP MCP endpoint
-- GET and POST /approve/:proposalId: human review and commit approval
+- GET and POST /approve/:proposalId: legacy optional human review and commit approval
 
 ## Notes
 
 - Google Connected Apps requires a public HTTPS MCP endpoint and supports OAuth authorization code with PKCE. This server implements OAuth discovery, dynamic client registration, authorization code exchange, refresh, and revocation.
 - The GitLab OAuth api scope is required to create repository commits. Treat this as powerful access and disconnect the custom app when no longer needed.
 - Firestore stores encrypted OAuth credentials and pending proposals. The encryption key is held in Secret Manager, not in the repository.
-- The approval URL is a bearer link. Keep it private and only approve changes you requested.
+- Direct commits are powerful because they write to main without a merge request. Keep GitLab OAuth credentials private and use the allowlist as the server-side boundary.
 - The root .gitlab-ci.yml and Codemagic build workflow are intentionally untouched.
-- This is an initial implementation. Run npm install and npm run check, then test OAuth and MCP in Gemini Developer Mode before relying on it for production changes.
+- After changing the MCP source, redeploy the existing Cloud Run service from the mcp/ directory before expecting Gemini to discover the new tool definitions. Run npm install and npm run check, then test OAuth and every new tool in Gemini Developer Mode. Do not treat a GitLab source commit as a deployed service update.
