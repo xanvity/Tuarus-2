@@ -8,6 +8,7 @@
 
 @interface SGInspectTapTarget : NSObject
 - (void)handleTap:(UITapGestureRecognizer *)tap;
+- (void)handlePan:(UIPanGestureRecognizer *)pan;
 @end
 
 @interface SGInspectGestureDelegate : NSObject <UIGestureRecognizerDelegate>
@@ -33,6 +34,8 @@ static UIView *sg_inspectPanel;
 static UITextView *sg_inspectText;
 static UIButton *sg_inspectSelectButton;
 static UITapGestureRecognizer *sg_inspectTap;
+static UIPanGestureRecognizer *sg_inspectPan;
+static CGPoint sg_inspectPanOrigin;
 static SGInspectGestureDelegate *sg_inspectDelegate;
 static NSTimer *sg_inspectRefreshTimer;
 static id sg_inspectTapTarget;
@@ -282,12 +285,34 @@ static UIView *SGInspectDeepestViewAtPoint(UIView *root, CGPoint pointInWindow, 
         SGInspectRefresh();
     }
 }
+
+- (void)handlePan:(UIPanGestureRecognizer *)pan {
+    UIView *panel = sg_inspectPanel;
+    UIView *superview = panel.superview;
+    if (!panel || !superview) return;
+    CGPoint translation = [pan translationInView:superview];
+    if (pan.state == UIGestureRecognizerStateBegan) {
+        sg_inspectPanOrigin = panel.frame.origin;
+    }
+    CGRect frame = panel.frame;
+    frame.origin.x = sg_inspectPanOrigin.x + translation.x;
+    frame.origin.y = sg_inspectPanOrigin.y + translation.y;
+    CGFloat minX = 6.0;
+    CGFloat maxX = MAX(minX, superview.bounds.size.width - frame.size.width - 6.0);
+    CGFloat minY = superview.safeAreaInsets.top + 6.0;
+    CGFloat maxY = MAX(minY, superview.bounds.size.height - superview.safeAreaInsets.bottom - frame.size.height - 6.0);
+    frame.origin.x = MIN(MAX(frame.origin.x, minX), maxX);
+    frame.origin.y = MIN(MAX(frame.origin.y, minY), maxY);
+    panel.frame = frame;
+    if (sg_inspectedView) SGInspectUpdateHighlight(sg_inspectedView);
+}
 @end
 
 static void SGInspectClose(void) {
     sg_inspectSelecting = NO;
     sg_inspectOverrideText = nil;
     [sg_inspectTap.view removeGestureRecognizer:sg_inspectTap];
+    [sg_inspectPan.view removeGestureRecognizer:sg_inspectPan];
     [sg_inspectHighlight removeFromSuperview];
     [sg_inspectPanel removeFromSuperview];
     sg_inspectHighlight = nil;
@@ -295,6 +320,7 @@ static void SGInspectClose(void) {
     sg_inspectText = nil;
     sg_inspectSelectButton = nil;
     sg_inspectTap = nil;
+    sg_inspectPan = nil;
     sg_inspectDelegate = nil;
     sg_inspectTapTarget = nil;
     sg_inspectedView = nil;
@@ -412,12 +438,18 @@ void SGInspectElementPresent(void) {
         delegate.panel = panel;
         sg_inspectDelegate = delegate;
 
+        UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:tapTarget action:@selector(handlePan:)];
+        [panel addGestureRecognizer:pan];
+        sg_inspectPan = pan;
+
         UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:tapTarget action:@selector(handleTap:)];
         tap.cancelsTouchesInView = NO;
         tap.delaysTouchesBegan = NO;
         tap.delaysTouchesEnded = NO;
         tap.delegate = sg_inspectDelegate;
-        [window addGestureRecognizer:tap];
+        for (UIWindow *win in windows) {
+            [win addGestureRecognizer:tap];
+        }
         sg_inspectTap = tap;
 
         sg_inspectRefreshTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *timer) {
