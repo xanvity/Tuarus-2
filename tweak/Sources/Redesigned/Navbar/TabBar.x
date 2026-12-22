@@ -93,19 +93,6 @@ static BOOL isActive(UIView *item) {
     return white > 0.95;
 }
 
-static BOOL hasInk(UIImage *image) {
-    CGImageRef cg = image.CGImage;
-    size_t width = CGImageGetWidth(cg), height = CGImageGetHeight(cg);
-    if (!width || !height) return NO;
-    NSMutableData *pixels = [NSMutableData dataWithLength:width * height];
-    CGContextRef context = CGBitmapContextCreate(pixels.mutableBytes, width, height, 8, width, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
-    CGContextDrawImage(context, CGRectMake(0, 0, width, height), cg);
-    CGContextRelease(context);
-    const uint8_t *alpha = pixels.bytes;
-    for (size_t i = 0; i < pixels.length; i++) if (alpha[i] > 16) return YES;
-    return NO;
-}
-
 static BOOL sgr_isValidRenderSize(CGSize size) {
     return isfinite(size.width) && isfinite(size.height) &&
            size.width >= 2.0 && size.height >= 2.0 &&
@@ -139,12 +126,6 @@ static UIImage *renderLayer(CALayer *layer, CGSize size) {
         CGContextRestoreGState(cg);
     }];
     if (!image || !image.CGImage) return nil;
-    return hasInk(image) ? [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] : nil;
-}
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
-    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        [layer renderInContext:context.CGContext];
-    }];
     return hasInk(image) ? [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] : nil;
 }
 
@@ -332,8 +313,7 @@ static const CGFloat kDockSize = 48, kDockGap = 8;
 
 @implementation SGRDockButton
 - (instancetype)init {
-    UIVisualEffect *effect = SGGlassEffect();
-    if ([effect respondsToSelector:@selector(setInteractive:)]) ((void (*)(id, SEL, BOOL))objc_msgSend)(effect, @selector(setInteractive:), YES);
+    UIVisualEffect *effect = SGGlassInteractiveEffect();
     if (!(self = [super initWithEffect:effect])) return nil;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleUnspecified;
     SGShapeGlass(self, kDockSize / 2, YES);
