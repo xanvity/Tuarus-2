@@ -158,13 +158,26 @@ function setSecureHeaders(res) {
   });
 }
 
-function googleRedirectUriAllowed(uri) {
+function geminiRedirectUriAllowed(uri) {
   try {
     const parsed = new URL(uri);
     return parsed.protocol === 'https:' &&
       /^oauth-redirect(?:-sandbox|-test)?\.googleusercontent\.com$/.test(parsed.hostname) &&
       /^\/(?:r|a)\/[^/]+\/?$/.test(parsed.pathname);
   } catch { return false; }
+}
+
+function chatGptRedirectUriAllowed(uri) {
+  try {
+    const parsed = new URL(uri);
+    return parsed.protocol === 'https:' && parsed.hostname === 'chatgpt.com' &&
+      (parsed.pathname === '/connector_platform_oauth_redirect' ||
+       /^\/connector\/oauth\/[A-Za-z0-9_-]+$/.test(parsed.pathname));
+  } catch { return false; }
+}
+
+function redirectUriAllowed(uri) {
+  return geminiRedirectUriAllowed(uri) || chatGptRedirectUriAllowed(uri);
 }
 
 function clientSecret(clientId) {
@@ -177,6 +190,40 @@ function validateClient(clientId, secret, authMethod) {
   return typeof secret === 'string' && safeEqual(clientSecret(clientId), secret);
 }
 
+async function validateOAuthClient(clientId, secret, authMethod) {
+  if (validateClient(clientId, secret, authMethod)) return { valid: true, clientType: 'dcr' };
+  if (typeof clientId !== 'string' || authMethod !== 'none') return { valid: false };
+  let metadataUrl;
+  try {
+    metadataUrl = new URL(clientId);
+  } catch { return { valid: false }; }
+  const pathParts = metadataUrl.pathname.split('/').filter(Boolean);
+  const validMetadataPath = (pathParts.length === 2 && pathParts[0] === 'oauth' && pathParts[1] === 'client.json') ||
+    (pathParts.length === 3 && pathParts[0] === 'oauth' && /^[A-Za-z0-9_-]+$/.test(pathParts[1]) && pathParts[2] === 'client.json');
+  if (metadataUrl.protocol !== 'https:' || metadataUrl.hostname !== 'chatgpt.com' || !validMetadataPath) {
+    return { valid: false };
+  }
+  try {
+    const response = await fetch(clientId, {
+      headers: { Accept: 'application/json' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) return { valid: false };
+    const metadata = await response.json();
+    const redirects = Array.isArray(metadata.redirect_uris) ? metadata.redirect_uris : [];
+    const valid = metadata.client_id === clientId && redirects.length > 0 &&
+      redirects.length <= 10 && redirects.every(chatGptRedirectUriAllowed);
+    return valid ? { valid: true, clientType: 'cimd', redirectUris: redirects } : { valid: false };
+  } catch {
+    return { valid: false };
+  }
+}
+
+function validResource(resource) {
+  return !resource || resource === BASE_URL || resource === BASE_URL + '/mcp';
+}
+
 function readClientCredentials(req) {
   const header = String(req.headers.authorization || '');
   if (header.startsWith('Basic ')) {
@@ -187,7 +234,7 @@ function readClientCredentials(req) {
   return {
     clientId: String(req.body?.client_id || ''),
     secret: String(req.body?.client_secret || ''),
-    method: String(req.body?.client_secret ? 'client_secret_post' : 'none')
+    method: String(req.body?.client_assertion ? 'private_key_jwt' : (req.body?.client_secret ? 'client_secret_post' : 'none'))
   };
 }
 
@@ -250,12 +297,13 @@ async function refreshGitLabToken(refreshToken) {
   return data;
 }
 
-async function issueMcpAccessToken(gitlabToken, expiresIn, clientId) {
+async function issueMcpAccessToken(gitlabToken, expiresIn, clientId, resource = BASE_URL + '/mcp') {
   const token = randomId(32);
   const expiresAt = Date.now() + Math.max(60, Number(expiresIn || 7200) - 60) * 1000;
   await setRecord('oauth_access', sha(token), {
-    sealed: seal({ gitlabAccessToken: gitlabToken, clientId, expiresAt }),
+    sealed: seal({ gitlabAccessToken: gitlabToken, clientId, resource, expiresAt }),
     clientId,
+    resource,
     expiresAt
   });
   return { access_token: token, token_type: 'Bearer', expires_in: Math.max(60, Math.floor((expiresAt - Date.now()) / 1000)) };
@@ -272,6 +320,10 @@ async function getGitLabAccessToken(req, res) {
   const record = await getRecord('oauth_access', sha(match[1]));
   if (!record) { authChallenge(res); return null; }
   const payload = unseal(record.sealed);
+  if (payload.resource && !validResource(payload.resource)) {
+    authChallenge(res);
+    return null;
+  }
   if (payload.expiresAt <= Date.now()) {
     await deleteRecord('oauth_access', sha(match[1])).catch(() => {});
     authChallenge(res);
@@ -297,6 +349,8 @@ app.get('/.well-known/oauth-authorization-server', (_req, res) => res.json({
   revocation_endpoint: BASE_URL + '/oauth/revoke',
   response_types_supported: ['code'],
   grant_types_supported: ['authorization_code', 'refresh_token'],
+  authorization_response_iss_parameter_supported: true,
+  client_id_metadata_document_supported: true,
   code_challenge_methods_supported: ['S256'],
   token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
   scopes_supported: ['gitlab']
@@ -312,8 +366,8 @@ app.get('/.well-known/oauth-protected-resource', (_req, res) => res.json({
 app.post('/oauth/register', (req, res) => {
   const input = req.body || {};
   const redirects = Array.isArray(input.redirect_uris) ? input.redirect_uris : [];
-  if (!redirects.length || redirects.length > 10 || redirects.some((uri) => !googleRedirectUriAllowed(uri))) {
-    return res.status(400).json({ error: 'invalid_client_metadata', error_description: 'Only official Gemini OAuth redirect URIs are accepted.' });
+  if (!redirects.length || redirects.length > 10 || redirects.some((uri) => !redirectUriAllowed(uri))) {
+    return res.status(400).json({ error: 'invalid_client_metadata', error_description: 'Redirect URIs must use an approved Gemini or ChatGPT HTTPS callback.' });
   }
   const method = ['none', 'client_secret_post', 'client_secret_basic'].includes(input.token_endpoint_auth_method)
     ? input.token_endpoint_auth_method : 'client_secret_post';
@@ -321,7 +375,7 @@ app.post('/oauth/register', (req, res) => {
   const result = {
     client_id: clientId,
     client_id_issued_at: Math.floor(Date.now() / 1000),
-    client_name: String(input.client_name || 'Gemini Taurus 2 MCP').slice(0, 100),
+    client_name: String(input.client_name || 'Taurus 2 MCP').slice(0, 100),
     redirect_uris: redirects,
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
@@ -341,21 +395,32 @@ app.get('/oauth/authorize', async (req, res) => {
   const state = String(req.query.state || '');
   const challenge = String(req.query.code_challenge || '');
   const method = String(req.query.code_challenge_method || '');
+  const client = await validateOAuthClient(clientId, '', 'none');
+  const resource = String(req.query.resource || '');
   const authorizationChecks = {
-    clientIdValid: validateClient(clientId, '', 'none'),
-    redirectUriValid: googleRedirectUriAllowed(redirectUri),
+    clientIdValid: client.valid,
+    redirectUriValid: redirectUriAllowed(redirectUri) &&
+      (client.clientType !== 'cimd' || client.redirectUris.includes(redirectUri)),
     stateValid: Boolean(state) && state.length <= 8192,
     pkceChallengeValid: /^[A-Za-z0-9_-]{43,128}$/.test(challenge),
     pkceMethodValid: method === 'S256',
-    responseTypeValid: req.query.response_type === 'code'
+    responseTypeValid: req.query.response_type === 'code',
+    resourceValid: validResource(resource)
   };
   if (Object.values(authorizationChecks).some((valid) => !valid)) {
     console.warn('Rejected OAuth authorization request:', authorizationChecks);
+    if (client.valid && redirectUriAllowed(redirectUri) && state) {
+      const redirect = new URL(redirectUri);
+      redirect.searchParams.set('error', 'invalid_request');
+      redirect.searchParams.set('state', state);
+      redirect.searchParams.set('iss', BASE_URL);
+      return res.redirect(302, redirect.toString());
+    }
     return res.status(400).send('Invalid OAuth authorization request.');
   }
   const stateId = randomId(24);
   await setRecord('oauth_states', stateId, {
-    sealed: seal({ clientId, redirectUri, state, challenge, scope: String(req.query.scope || 'gitlab') }),
+    sealed: seal({ clientId, redirectUri, state, challenge, resource: resource || BASE_URL + '/mcp', scope: String(req.query.scope || 'gitlab') }),
     expiresAt: Date.now() + 10 * 60 * 1000
   });
   const url = new URL('https://gitlab.com/oauth/authorize');
@@ -371,11 +436,17 @@ app.get('/oauth/gitlab/callback', async (req, res) => {
   try {
     const stateId = String(req.query.state || '');
     const stateRecord = await getRecord('oauth_states', stateId);
-    if (!stateRecord) return res.status(400).send('This sign-in link expired. Start the Gemini connection again.');
+    if (!stateRecord) return res.status(400).send('This sign-in link expired. Start the Taurus 2 connection again.');
     const state = unseal(stateRecord.sealed);
     await deleteRecord('oauth_states', stateId);
     if (Number(stateRecord.expiresAt) < Date.now()) return res.status(400).send('This sign-in link expired. Start again.');
-    if (req.query.error) return res.status(400).send('GitLab authorization was cancelled.');
+    if (req.query.error) {
+      const redirect = new URL(state.redirectUri);
+      redirect.searchParams.set('error', 'access_denied');
+      redirect.searchParams.set('state', state.state);
+      redirect.searchParams.set('iss', BASE_URL);
+      return res.redirect(302, redirect.toString());
+    }
     const tokens = await exchangeGitLabCode(String(req.query.code || ''));
     const code = randomId(32);
     await setRecord('oauth_codes', sha(code), {
@@ -383,6 +454,7 @@ app.get('/oauth/gitlab/callback', async (req, res) => {
         clientId: state.clientId,
         redirectUri: state.redirectUri,
         challenge: state.challenge,
+        resource: state.resource || BASE_URL + '/mcp',
         gitlabAccessToken: tokens.access_token,
         gitlabRefreshToken: tokens.refresh_token,
         expiresIn: tokens.expires_in || 7200
@@ -392,6 +464,7 @@ app.get('/oauth/gitlab/callback', async (req, res) => {
     const redirect = new URL(state.redirectUri);
     redirect.searchParams.set('code', code);
     redirect.searchParams.set('state', state.state);
+    redirect.searchParams.set('iss', BASE_URL);
     return res.redirect(302, redirect.toString());
   } catch (error) {
     console.error('GitLab OAuth callback failed:', error.message);
@@ -415,12 +488,18 @@ app.post('/oauth/token', async (req, res) => {
           !safeEqual(createHash('sha256').update(String(body.code_verifier)).digest('base64url'), data.challenge)) {
         return res.status(400).json({ error: 'invalid_grant' });
       }
-      if (!validateClient(clientId, credentials.secret, credentials.method)) return res.status(401).json({ error: 'invalid_client' });
+      const client = await validateOAuthClient(clientId, credentials.secret, credentials.method);
+      if (!client.valid || !validResource(String(body.resource || data.resource || ''))) {
+        return res.status(401).json({ error: 'invalid_client' });
+      }
+      if (String(body.resource || data.resource || '') !== String(data.resource || BASE_URL + '/mcp')) {
+        return res.status(400).json({ error: 'invalid_target' });
+      }
       await deleteRecord('oauth_codes', sha(code));
-      const access = await issueMcpAccessToken(data.gitlabAccessToken, data.expiresIn, clientId);
+      const access = await issueMcpAccessToken(data.gitlabAccessToken, data.expiresIn, clientId, data.resource || BASE_URL + '/mcp');
       const refreshToken = randomId(32);
       await setRecord('oauth_refresh', sha(refreshToken), {
-        sealed: seal({ clientId, gitlabRefreshToken: data.gitlabRefreshToken }),
+        sealed: seal({ clientId, resource: data.resource || BASE_URL + '/mcp', gitlabRefreshToken: data.gitlabRefreshToken }),
         clientId,
         createdAt: Date.now()
       });
@@ -433,16 +512,20 @@ app.post('/oauth/token', async (req, res) => {
       if (!refreshRecord) return res.status(400).json({ error: 'invalid_grant' });
       const refreshData = unseal(refreshRecord.sealed);
       clientId = credentials.clientId || refreshData.clientId;
-      if (refreshData.clientId !== clientId || !validateClient(clientId, credentials.secret, credentials.method)) {
+      const client = await validateOAuthClient(clientId, credentials.secret, credentials.method);
+      if (refreshData.clientId !== clientId || !client.valid) {
         return res.status(401).json({ error: 'invalid_client' });
+      }
+      if (body.resource && String(body.resource) !== String(refreshData.resource || BASE_URL + '/mcp')) {
+        return res.status(400).json({ error: 'invalid_target' });
       }
       const rotated = await refreshGitLabToken(refreshData.gitlabRefreshToken);
       await setRecord('oauth_refresh', sha(refreshToken), {
-        sealed: seal({ clientId, gitlabRefreshToken: rotated.refresh_token }),
+        sealed: seal({ clientId, resource: refreshData.resource || BASE_URL + '/mcp', gitlabRefreshToken: rotated.refresh_token }),
         clientId,
         createdAt: refreshRecord.createdAt || Date.now()
       });
-      const access = await issueMcpAccessToken(rotated.access_token, rotated.expires_in || 7200, clientId);
+      const access = await issueMcpAccessToken(rotated.access_token, rotated.expires_in || 7200, clientId, refreshData.resource || BASE_URL + '/mcp');
       return res.json({ ...access, refresh_token: refreshToken, scope: 'gitlab' });
     }
     return res.status(400).json({ error: 'unsupported_grant_type' });
