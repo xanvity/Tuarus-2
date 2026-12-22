@@ -93,7 +93,6 @@ static id ivarNamed(id object, const char *name) {
     if (!SGRedesignedUI()) return;
     %init;
     SGRequireClasses(@[
-        @"SPTBarOverlayPresentationTransition",
         @"_TtC19MainUI_TabBarUIImpl24CompactOverlayTransition",
     ]);
 }

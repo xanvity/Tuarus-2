@@ -803,6 +803,7 @@ static void refreshPlayerInfoLabels(void) {
   }
 
   static NSString *lastDiagnostic;
+  static CFAbsoluteTime lastDiagnosticTime = 0;
   NSMutableString *diagnostic = [NSMutableString stringWithFormat:
     @"REDESIGNED PLAYER INFO DIAGNOSTIC\ntrack=%@\noriginal title=%@\noriginal artist=%@\nedited title=%@\nedited artist=%@\nhost=%@\nmatched title=%@ (%@)\nmatched artist=%@ (%@)",
     currentURI.length ? currentURI : @"(no URI)",
@@ -816,8 +817,10 @@ static void refreshPlayerInfoLabels(void) {
     artist ? NSStringFromClass(artist.class) : @"(not found)",
     artist.text ?: @"(nil)"];
   SGRAppendTrackLabelDiagnostics(host, diagnostic, 0);
-  if (![diagnostic isEqualToString:lastDiagnostic]) {
+  CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+  if (![diagnostic isEqualToString:lastDiagnostic] && (now - lastDiagnosticTime) >= 10.0) {
     lastDiagnostic = [diagnostic copy];
+    lastDiagnosticTime = now;
     SGLogLong(@"REDESIGNED_PLAYER_INFO", diagnostic);
   }
 
