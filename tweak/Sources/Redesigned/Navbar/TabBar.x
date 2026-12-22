@@ -501,6 +501,11 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
 
 @implementation SGRSystemTabBar
 
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (self.stockBar) syncBar(self.stockBar);
+}
+
 - (void)tabBar:(UITabBar *)tabBar didSelectItem:(UITabBarItem *)item {
     NSUInteger index = [self.items indexOfObject:item];
     if (index == NSNotFound || index >= self.sources.count) return;
