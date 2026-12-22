@@ -1,5 +1,5 @@
 import express from 'express';
-import { Firestore } from '@google-cloud/firestore';
+import pg from 'pg';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
@@ -19,29 +19,91 @@ function requireGitLabOAuthConfig() {
 }
 if (!/^[a-fA-F0-9]{64}$/.test(KEY_HEX)) throw new Error('APP_ENCRYPTION_KEY must be 64 hexadecimal characters.');
 const ENCRYPTION_KEY = Buffer.from(KEY_HEX, 'hex');
-const FIRESTORE_SERVICE_ACCOUNT_JSON = process.env.FIRESTORE_SERVICE_ACCOUNT_JSON || '';
-let firestoreOptions = process.env.GOOGLE_CLOUD_PROJECT
-  ? { projectId: process.env.GOOGLE_CLOUD_PROJECT }
-  : {};
-if (FIRESTORE_SERVICE_ACCOUNT_JSON) {
-  let serviceAccount;
-  try {
-    serviceAccount = JSON.parse(FIRESTORE_SERVICE_ACCOUNT_JSON);
-  } catch {
-    throw new Error('FIRESTORE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON.');
-  }
-  if (!serviceAccount.client_email || !serviceAccount.private_key || !serviceAccount.project_id) {
-    throw new Error('FIRESTORE_SERVICE_ACCOUNT_JSON is missing client_email, private_key, or project_id.');
-  }
-  firestoreOptions = {
-    projectId: process.env.GOOGLE_CLOUD_PROJECT || serviceAccount.project_id,
-    credentials: {
-      client_email: serviceAccount.client_email,
-      private_key: serviceAccount.private_key
-    }
-  };
+const DATABASE_URL = String(process.env.DATABASE_URL || '').trim();
+if (!DATABASE_URL) throw new Error('DATABASE_URL is required. Add a persistent PostgreSQL connection string in the Render environment settings.');
+const { Pool } = pg;
+const db = new Pool({
+  connectionString: DATABASE_URL,
+  max: Number(process.env.PG_POOL_MAX || 10),
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
+  ...(process.env.PGSSL === 'disable' ? {} : { ssl: { rejectUnauthorized: false } })
+});
+
+async function initializeDatabase() {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS mcp_documents (
+      collection_name TEXT NOT NULL,
+      document_id TEXT NOT NULL,
+      data JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (collection_name, document_id)
+    )
+  `);
+  await db.query(`
+    CREATE INDEX IF NOT EXISTS mcp_documents_collection_client_idx
+    ON mcp_documents (collection_name, (data->>'clientId'))
+  `);
 }
-const db = new Firestore(firestoreOptions);
+
+async function getRecord(collection, id) {
+  const result = await db.query(
+    'SELECT data FROM mcp_documents WHERE collection_name = $1 AND document_id = $2',
+    [collection, id]
+  );
+  return result.rows[0]?.data ?? null;
+}
+
+async function setRecord(collection, id, data) {
+  await db.query(
+    `INSERT INTO mcp_documents (collection_name, document_id, data, updated_at)
+     VALUES ($1, $2, $3::jsonb, NOW())
+     ON CONFLICT (collection_name, document_id)
+     DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
+    [collection, id, JSON.stringify(data)]
+  );
+}
+
+async function deleteRecord(collection, id) {
+  await db.query(
+    'DELETE FROM mcp_documents WHERE collection_name = $1 AND document_id = $2',
+    [collection, id]
+  );
+}
+
+async function updateRecord(collection, id, patch) {
+  const result = await db.query(
+    `UPDATE mcp_documents
+     SET data = data || $3::jsonb, updated_at = NOW()
+     WHERE collection_name = $1 AND document_id = $2
+     RETURNING data`,
+    [collection, id, JSON.stringify(patch)]
+  );
+  if (!result.rowCount) throw new Error('Persistent record not found.');
+  return result.rows[0].data;
+}
+
+async function listRecordsByField(collection, field, value) {
+  const result = await db.query(
+    `SELECT document_id, data FROM mcp_documents
+     WHERE collection_name = $1 AND data->>$2 = $3`,
+    [collection, field, String(value)]
+  );
+  return result.rows;
+}
+
+async function claimPendingRecord(id) {
+  const result = await db.query(
+    `UPDATE mcp_documents
+     SET data = jsonb_set(data, '{status}', '"processing"'::jsonb), updated_at = NOW()
+     WHERE collection_name = 'pending_commits'
+       AND document_id = $1
+       AND data->>'status' = 'pending'
+     RETURNING data`,
+    [id]
+  );
+  return result.rows[0]?.data ?? null;
+}
 const app = express();
 
 app.disable('x-powered-by');
@@ -190,7 +252,7 @@ async function refreshGitLabToken(refreshToken) {
 async function issueMcpAccessToken(gitlabToken, expiresIn, clientId) {
   const token = randomId(32);
   const expiresAt = Date.now() + Math.max(60, Number(expiresIn || 7200) - 60) * 1000;
-  await db.collection('oauth_access').doc(sha(token)).set({
+  await setRecord('oauth_access', sha(token), {
     sealed: seal({ gitlabAccessToken: gitlabToken, clientId, expiresAt }),
     clientId,
     expiresAt
@@ -206,11 +268,11 @@ function authChallenge(res) {
 async function getGitLabAccessToken(req, res) {
   const match = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
   if (!match) { authChallenge(res); return null; }
-  const snapshot = await db.collection('oauth_access').doc(sha(match[1])).get();
-  if (!snapshot.exists) { authChallenge(res); return null; }
-  const payload = unseal(snapshot.data().sealed);
+  const record = await getRecord('oauth_access', sha(match[1]));
+  if (!record) { authChallenge(res); return null; }
+  const payload = unseal(record.sealed);
   if (payload.expiresAt <= Date.now()) {
-    await snapshot.ref.delete().catch(() => {});
+    await deleteRecord('oauth_access', sha(match[1])).catch(() => {});
     authChallenge(res);
     return null;
   }
@@ -291,7 +353,7 @@ app.get('/oauth/authorize', async (req, res) => {
     return res.status(400).send('Invalid OAuth authorization request.');
   }
   const stateId = randomId(24);
-  await db.collection('oauth_states').doc(stateId).set({
+  await setRecord('oauth_states', stateId, {
     sealed: seal({ clientId, redirectUri, state, challenge, scope: String(req.query.scope || 'gitlab') }),
     expiresAt: Date.now() + 10 * 60 * 1000
   });
@@ -307,16 +369,15 @@ app.get('/oauth/authorize', async (req, res) => {
 app.get('/oauth/gitlab/callback', async (req, res) => {
   try {
     const stateId = String(req.query.state || '');
-    const stateRef = db.collection('oauth_states').doc(stateId);
-    const stateSnapshot = await stateRef.get();
-    if (!stateSnapshot.exists) return res.status(400).send('This sign-in link expired. Start the Gemini connection again.');
-    const state = unseal(stateSnapshot.data().sealed);
-    await stateRef.delete();
-    if (Number(stateSnapshot.data().expiresAt) < Date.now()) return res.status(400).send('This sign-in link expired. Start again.');
+    const stateRecord = await getRecord('oauth_states', stateId);
+    if (!stateRecord) return res.status(400).send('This sign-in link expired. Start the Gemini connection again.');
+    const state = unseal(stateRecord.sealed);
+    await deleteRecord('oauth_states', stateId);
+    if (Number(stateRecord.expiresAt) < Date.now()) return res.status(400).send('This sign-in link expired. Start again.');
     if (req.query.error) return res.status(400).send('GitLab authorization was cancelled.');
     const tokens = await exchangeGitLabCode(String(req.query.code || ''));
     const code = randomId(32);
-    await db.collection('oauth_codes').doc(sha(code)).set({
+    await setRecord('oauth_codes', sha(code), {
       sealed: seal({
         clientId: state.clientId,
         redirectUri: state.redirectUri,
@@ -345,20 +406,19 @@ app.post('/oauth/token', async (req, res) => {
     let clientId = credentials.clientId;
     if (grant === 'authorization_code') {
       const code = String(body.code || '');
-      const codeRef = db.collection('oauth_codes').doc(sha(code));
-      const codeSnapshot = await codeRef.get();
-      if (!codeSnapshot.exists) return res.status(400).json({ error: 'invalid_grant' });
-      const data = unseal(codeSnapshot.data().sealed);
-      if (Number(codeSnapshot.data().expiresAt) < Date.now() || data.clientId !== clientId ||
+      const codeRecord = await getRecord('oauth_codes', sha(code));
+      if (!codeRecord) return res.status(400).json({ error: 'invalid_grant' });
+      const data = unseal(codeRecord.sealed);
+      if (Number(codeRecord.expiresAt) < Date.now() || data.clientId !== clientId ||
           data.redirectUri !== String(body.redirect_uri || '') || !body.code_verifier ||
           !safeEqual(createHash('sha256').update(String(body.code_verifier)).digest('base64url'), data.challenge)) {
         return res.status(400).json({ error: 'invalid_grant' });
       }
       if (!validateClient(clientId, credentials.secret, credentials.method)) return res.status(401).json({ error: 'invalid_client' });
-      await codeRef.delete();
+      await deleteRecord('oauth_codes', sha(code));
       const access = await issueMcpAccessToken(data.gitlabAccessToken, data.expiresIn, clientId);
       const refreshToken = randomId(32);
-      await db.collection('oauth_refresh').doc(sha(refreshToken)).set({
+      await setRecord('oauth_refresh', sha(refreshToken), {
         sealed: seal({ clientId, gitlabRefreshToken: data.gitlabRefreshToken }),
         clientId,
         createdAt: Date.now()
@@ -368,19 +428,18 @@ app.post('/oauth/token', async (req, res) => {
 
     if (grant === 'refresh_token') {
       const refreshToken = String(body.refresh_token || '');
-      const refreshRef = db.collection('oauth_refresh').doc(sha(refreshToken));
-      const refreshSnapshot = await refreshRef.get();
-      if (!refreshSnapshot.exists) return res.status(400).json({ error: 'invalid_grant' });
-      const refreshData = unseal(refreshSnapshot.data().sealed);
+      const refreshRecord = await getRecord('oauth_refresh', sha(refreshToken));
+      if (!refreshRecord) return res.status(400).json({ error: 'invalid_grant' });
+      const refreshData = unseal(refreshRecord.sealed);
       clientId = credentials.clientId || refreshData.clientId;
       if (refreshData.clientId !== clientId || !validateClient(clientId, credentials.secret, credentials.method)) {
         return res.status(401).json({ error: 'invalid_client' });
       }
       const rotated = await refreshGitLabToken(refreshData.gitlabRefreshToken);
-      await refreshRef.set({
+      await setRecord('oauth_refresh', sha(refreshToken), {
         sealed: seal({ clientId, gitlabRefreshToken: rotated.refresh_token }),
         clientId,
-        createdAt: refreshSnapshot.data().createdAt || Date.now()
+        createdAt: refreshRecord.createdAt || Date.now()
       });
       const access = await issueMcpAccessToken(rotated.access_token, rotated.expires_in || 7200, clientId);
       return res.json({ ...access, refresh_token: refreshToken, scope: 'gitlab' });
@@ -395,19 +454,25 @@ app.post('/oauth/token', async (req, res) => {
 app.post('/oauth/revoke', async (req, res) => {
   const token = String(req.body?.token || '');
   if (token) {
-    const accessRef = db.collection('oauth_access').doc(sha(token));
-    const refreshRef = db.collection('oauth_refresh').doc(sha(token));
-    const [accessSnapshot, refreshSnapshot] = await Promise.all([accessRef.get(), refreshRef.get()]);
-    const clientId = accessSnapshot.exists ? accessSnapshot.data().clientId : (refreshSnapshot.exists ? refreshSnapshot.data().clientId : null);
-    const removals = [accessRef.delete().catch(() => {}), refreshRef.delete().catch(() => {})];
+    const [accessRecord, refreshRecord] = await Promise.all([
+      getRecord('oauth_access', sha(token)),
+      getRecord('oauth_refresh', sha(token))
+    ]);
+    const clientId = accessRecord?.clientId || refreshRecord?.clientId || null;
+    await Promise.all([
+      deleteRecord('oauth_access', sha(token)).catch(() => {}),
+      deleteRecord('oauth_refresh', sha(token)).catch(() => {})
+    ]);
     if (clientId) {
       const [accessTokens, refreshTokens] = await Promise.all([
-        db.collection('oauth_access').where('clientId', '==', clientId).get(),
-        db.collection('oauth_refresh').where('clientId', '==', clientId).get()
+        listRecordsByField('oauth_access', 'clientId', clientId),
+        listRecordsByField('oauth_refresh', 'clientId', clientId)
       ]);
-      for (const document of [...accessTokens.docs, ...refreshTokens.docs]) removals.push(document.ref.delete().catch(() => {}));
+      await Promise.all([
+        ...accessTokens.map((row) => deleteRecord('oauth_access', row.document_id)),
+        ...refreshTokens.map((row) => deleteRecord('oauth_refresh', row.document_id))
+      ]);
     }
-    await Promise.all(removals);
   }
   return res.status(200).json({});
 });
@@ -579,7 +644,7 @@ function createMcpServer(gitlabToken) {
       commitMessage: commit_message, gitlabAccessToken: gitlabToken,
       createdAt: Date.now(), expiresAt: Date.now() + 15 * 60 * 1000
     };
-    await db.collection('pending_commits').doc(sha(proposalId)).set({
+    await setRecord('pending_commits', sha(proposalId), {
       sealed: seal(proposal), status: 'pending', expiresAt: proposal.expiresAt
     });
     return resultText({
@@ -746,13 +811,13 @@ function createMcpServer(gitlabToken) {
 app.get('/approve/:proposalId', async (req, res) => {
   setSecureHeaders(res);
   try {
-    const snapshot = await db.collection('pending_commits').doc(sha(req.params.proposalId)).get();
-    if (!snapshot.exists || snapshot.data().status !== 'pending') {
+    const record = await getRecord('pending_commits', sha(req.params.proposalId));
+    if (!record || record.status !== 'pending') {
       return res.status(404).send(page('Proposal unavailable', '<h1>Proposal unavailable</h1><p>This review link is invalid, expired, or already used.</p>'));
     }
-    const proposal = unseal(snapshot.data().sealed);
+    const proposal = unseal(record.sealed);
     if (proposal.expiresAt < Date.now()) {
-      await snapshot.ref.delete();
+      await deleteRecord('pending_commits', sha(req.params.proposalId));
       return res.status(410).send(page('Proposal expired', '<h1>Proposal expired</h1><p>Ask Gemini to prepare the edit again.</p>'));
     }
     const body = '<h1>Review Taurus 2 change</h1><p>Nothing has been committed yet. Check the complete before and proposed versions below.</p>' +
@@ -772,29 +837,28 @@ app.get('/approve/:proposalId', async (req, res) => {
 app.post('/approve/:proposalId', async (req, res) => {
   setSecureHeaders(res);
   if (req.body?.confirm !== 'approve') return res.status(400).send(page('Approval required', '<h1>Approval required</h1><p>Use the approval button to continue.</p>'));
-  const ref = db.collection('pending_commits').doc(sha(req.params.proposalId));
+  const proposalIdHash = sha(req.params.proposalId);
   let claimed = false;
   try {
-    let proposal;
-    await db.runTransaction(async (transaction) => {
-      const snapshot = await transaction.get(ref);
-      if (!snapshot.exists || snapshot.data().status !== 'pending') throw new Error('This proposal is invalid, expired, or already used.');
-      proposal = unseal(snapshot.data().sealed);
-      if (proposal.expiresAt < Date.now()) throw new Error('This proposal expired. Ask Gemini to prepare it again.');
-      transaction.update(ref, { status: 'processing' });
-      claimed = true;
-    });
+    const claimedRecord = await claimPendingRecord(proposalIdHash);
+    if (!claimedRecord) throw new Error('This proposal is invalid, expired, or already used.');
+    claimed = true;
+    const proposal = unseal(claimedRecord.sealed);
+    if (proposal.expiresAt < Date.now()) {
+      await deleteRecord('pending_commits', proposalIdHash);
+      throw new Error('This proposal expired. Ask Gemini to prepare it again.');
+    }
 
     const current = await getRepositoryFile(proposal.gitlabAccessToken, proposal.path).catch((error) => {
       if (error.status === 404) return null;
       throw error;
     });
     if (proposal.action === 'update' && (!current || current.last_commit_id !== proposal.expectedLastCommitId)) {
-      await ref.update({ status: 'stale' });
+      await updateRecord('pending_commits', proposalIdHash, { status: 'stale' });
       return res.status(409).send(page('File changed', '<h1>File changed since review</h1><p>The main branch changed after this proposal was prepared. No commit was made. Ask Gemini to read the latest file and prepare a fresh edit.</p>'));
     }
     if (proposal.action === 'create' && current) {
-      await ref.update({ status: 'stale' });
+      await updateRecord('pending_commits', proposalIdHash, { status: 'stale' });
       return res.status(409).send(page('File already exists', '<h1>File already exists</h1><p>No commit was made. Ask Gemini to review the existing file.</p>'));
     }
 
@@ -805,14 +869,14 @@ app.post('/approve/:proposalId', async (req, res) => {
         method: 'POST',
         body: JSON.stringify({ branch: 'main', commit_message: proposal.commitMessage, actions: [action] })
       });
-    await ref.update({ status: 'committed', commitId: commit.id, committedAt: Date.now() });
+    await updateRecord('pending_commits', proposalIdHash, { status: 'committed', commitId: commit.id, committedAt: Date.now() });
     const body = '<h1>Commit created</h1><p>Your approval was recorded and the change was committed to main.</p><section class="panel"><strong>' +
       htmlEscape(proposal.path) + '</strong><p>' + htmlEscape(commit.title || proposal.commitMessage) + '</p><p><a href="' +
       htmlEscape(commit.web_url) + '">Open GitLab commit</a></p></section>';
     return res.status(200).send(page('Taurus 2 commit created', body));
   } catch (error) {
     console.error('Approved commit failed:', error.message);
-    if (claimed) await ref.update({ status: 'failed' }).catch(() => {});
+    if (claimed) await updateRecord('pending_commits', proposalIdHash, { status: 'failed' }).catch(() => {});
     return res.status(error.status === 401 ? 401 : 400).send(page('Commit not created', '<h1>Commit not created</h1><p>' +
       htmlEscape(error.message) + '</p><p>No successful commit was reported. Ask Gemini to reconnect or prepare the change again.</p>'));
   }
@@ -853,4 +917,5 @@ app.use((error, _req, res, _next) => {
   if (!res.headersSent) res.status(500).json({ error: 'Internal server error.' });
 });
 
+await initializeDatabase();
 app.listen(PORT, '0.0.0.0', () => console.log('Taurus 2 MCP listening on port ' + PORT));
