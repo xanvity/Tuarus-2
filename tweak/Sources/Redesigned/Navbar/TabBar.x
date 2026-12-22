@@ -395,7 +395,7 @@ static CGRect layoutDock(UIView *stockBar, UIView *host, UITabBar *bar, CGRect c
     // The bar's own shapes: the tabs' capsule, and the round search button at the end with a gap between them.
     CGFloat full = pill.size.height;
     CGRect fullRight = CGRectMake(CGRectGetMaxX(pill) - full, CGRectGetMinY(pill), full, full);
-    CGRect capsule = CGRectMake(CGRectGetMinX(pill), CGRectGetMinY(pill), CGRectGetMinX(fullRight) - kDockGap - CGRectGetMinX(pill), full);
+    CGRect capsule = CGRectMake(CGRectGetMinX(pill), CGRectGetMinY(pill), MAX(full, CGRectGetMinX(fullRight) - kDockGap - CGRectGetMinX(pill)), full);
     if (circles) { circles[0] = left; circles[1] = right; }
     if (shapes) { shapes[0] = capsule; shapes[1] = fullRight; }
     UIColor *accent = SGRAccent();
