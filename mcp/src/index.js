@@ -6,16 +6,16 @@ import { z } from 'zod';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const PORT = Number(process.env.PORT || 8080);
-const BASE_URL = String(process.env.BASE_URL || '').replace(/\/+$/, '');
+const BASE_URL = String(process.env.BASE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
 const PROJECT_ID = String(process.env.GITLAB_PROJECT_ID || '89550765');
 const GITLAB_API = String(process.env.GITLAB_API_URL || 'https://gitlab.com/api/v4').replace(/\/+$/, '');
 const GITLAB_OAUTH_ID = process.env.GITLAB_OAUTH_CLIENT_ID || '';
 const GITLAB_OAUTH_SECRET = process.env.GITLAB_OAUTH_CLIENT_SECRET || '';
 const KEY_HEX = process.env.APP_ENCRYPTION_KEY || '';
 
-if (!BASE_URL.startsWith('https://')) throw new Error('BASE_URL must be the public HTTPS Cloud Run URL.');
+if (!BASE_URL.startsWith('https://')) throw new Error('Set BASE_URL to this service public HTTPS URL, or allow Render to provide RENDER_EXTERNAL_URL.');
 function requireGitLabOAuthConfig() {
-  if (!GITLAB_OAUTH_ID || !GITLAB_OAUTH_SECRET) throw new Error('GitLab OAuth is not configured yet. Add the GitLab OAuth client ID and secret in Cloud Run Secret Manager.');
+  if (!GITLAB_OAUTH_ID || !GITLAB_OAUTH_SECRET) throw new Error('GitLab OAuth is not configured. Add GITLAB_OAUTH_CLIENT_ID and GITLAB_OAUTH_CLIENT_SECRET in the Render environment settings.');
 }
 if (!/^[a-fA-F0-9]{64}$/.test(KEY_HEX)) throw new Error('APP_ENCRYPTION_KEY must be 64 hexadecimal characters.');
 const ENCRYPTION_KEY = Buffer.from(KEY_HEX, 'hex');
