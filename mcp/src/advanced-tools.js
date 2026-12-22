@@ -1,9 +1,6 @@
 export function registerAdvancedEngineeringTools(server, deps) {
   const { z, PROJECT_ID, gitlabRequest, gitlabText, resultText, setRecord } = deps;
   const base = '/projects/' + encodeURIComponent(PROJECT_ID);
-  const search = async (term, limit = 50) => gitlabRequest(
-    'TOKEN', base + '/search?scope=blobs&search=' + encodeURIComponent(term) + '&per_page=' + limit
-  );
   const searchWithToken = async (token, term, limit = 50) => gitlabRequest(
     token, base + '/search?scope=blobs&search=' + encodeURIComponent(term) + '&per_page=' + limit
   );
