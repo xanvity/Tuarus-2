@@ -19,7 +19,29 @@ function requireGitLabOAuthConfig() {
 }
 if (!/^[a-fA-F0-9]{64}$/.test(KEY_HEX)) throw new Error('APP_ENCRYPTION_KEY must be 64 hexadecimal characters.');
 const ENCRYPTION_KEY = Buffer.from(KEY_HEX, 'hex');
-const db = new Firestore(process.env.GOOGLE_CLOUD_PROJECT ? { projectId: process.env.GOOGLE_CLOUD_PROJECT } : {});
+const FIRESTORE_SERVICE_ACCOUNT_JSON = process.env.FIRESTORE_SERVICE_ACCOUNT_JSON || '';
+let firestoreOptions = process.env.GOOGLE_CLOUD_PROJECT
+  ? { projectId: process.env.GOOGLE_CLOUD_PROJECT }
+  : {};
+if (FIRESTORE_SERVICE_ACCOUNT_JSON) {
+  let serviceAccount;
+  try {
+    serviceAccount = JSON.parse(FIRESTORE_SERVICE_ACCOUNT_JSON);
+  } catch {
+    throw new Error('FIRESTORE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON.');
+  }
+  if (!serviceAccount.client_email || !serviceAccount.private_key || !serviceAccount.project_id) {
+    throw new Error('FIRESTORE_SERVICE_ACCOUNT_JSON is missing client_email, private_key, or project_id.');
+  }
+  firestoreOptions = {
+    projectId: process.env.GOOGLE_CLOUD_PROJECT || serviceAccount.project_id,
+    credentials: {
+      client_email: serviceAccount.client_email,
+      private_key: serviceAccount.private_key
+    }
+  };
+}
+const db = new Firestore(firestoreOptions);
 const app = express();
 
 app.disable('x-powered-by');
