@@ -443,6 +443,7 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
     NSArray<SGRDockButton *> *buttons = dockButtons(stockBar);
     bar.userInteractionEnabled = !minimized;
     for (SGRDockButton *button in buttons) button.userInteractionEnabled = minimized;
+    [(SGRTabBarHost *)host setPlatterFrame:pillIn(host, bar) visible:!minimized];
     SGRDockNowPlayingCard(minimized, row, host, animated);
 
     void (^move)(void) = ^{
@@ -500,6 +501,22 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
 #pragma mark - the system bar
 
 @implementation SGRSystemTabBar
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.translucent = YES;
+    self.backgroundColor = UIColor.clearColor;
+    self.backgroundImage = [UIImage new];
+    self.shadowImage = [UIImage new];
+    UITabBarAppearance *appearance = [UITabBarAppearance new];
+    [appearance configureWithTransparentBackground];
+    appearance.backgroundEffect = nil;
+    appearance.backgroundColor = UIColor.clearColor;
+    appearance.shadowColor = UIColor.clearColor;
+    self.standardAppearance = appearance;
+    if (@available(iOS 15.0, *)) self.scrollEdgeAppearance = appearance;
+    return self;
+}
 
 - (void)layoutSubviews {
     [super layoutSubviews];
@@ -571,17 +588,46 @@ static const NSUInteger kFadeStops = 7;
 @interface SGRTabBarHost : UIView
 - (void)setFadeVisible:(BOOL)visible;
 - (void)setMotionVisible:(BOOL)visible;
+- (void)setPlatterFrame:(CGRect)pill visible:(BOOL)visible;
 @end
 
 @implementation SGRTabBarHost {
     CAGradientLayer *_fade;
     CAGradientLayer *_motion;
+    UIVisualEffectView *_platterCapsule;
+    UIVisualEffectView *_platterEnd;
+    UIView *_platterCapsuleTint;
+    UIView *_platterEndTint;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.backgroundColor = UIColor.clearColor;
     self.opaque = NO;
+
+    // Keep the navigation material independent from Spotify's private tab-bar background.
+    // Two matching pieces preserve the capsule + end-button silhouette while allowing the
+    // artwork underneath to remain faintly visible through Apple's native glass.
+    _platterCapsule = [[UIVisualEffectView alloc] initWithEffect:SGGlassEffect()];
+    _platterEnd = [[UIVisualEffectView alloc] initWithEffect:SGGlassEffect()];
+    for (UIVisualEffectView *piece in @[_platterCapsule, _platterEnd]) {
+        piece.userInteractionEnabled = NO;
+        piece.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+        piece.clipsToBounds = YES;
+        piece.layer.borderWidth = 0.65;
+        piece.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+        [self addSubview:piece];
+    }
+    _platterCapsuleTint = [UIView new];
+    _platterEndTint = [UIView new];
+    for (UIView *tint in @[_platterCapsuleTint, _platterEndTint]) {
+        tint.backgroundColor = [UIColor colorWithWhite:0 alpha:0.22];
+        tint.userInteractionEnabled = NO;
+        tint.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    }
+    [_platterCapsule.contentView addSubview:_platterCapsuleTint];
+    [_platterEnd.contentView addSubview:_platterEndTint];
+
     _fade = [CAGradientLayer layer];
     NSNull *off = NSNull.null;
     _fade.actions = @{@"bounds": off, @"position": off, @"frame": off};
@@ -614,6 +660,27 @@ static const NSUInteger kFadeStops = 7;
 - (void)setFadeVisible:(BOOL)visible {
     _fade.hidden = !visible;
     _fade.opacity = visible ? 1 : 0;
+}
+
+- (void)setPlatterFrame:(CGRect)pill visible:(BOOL)visible {
+    _platterCapsule.hidden = !visible;
+    _platterEnd.hidden = !visible;
+    if (!visible || CGRectIsEmpty(pill) || !isfinite(pill.size.width) || !isfinite(pill.size.height)) return;
+
+    CGFloat height = MIN(pill.size.height, pill.size.width);
+    CGFloat endWidth = height;
+    CGFloat gap = 8.0;
+    CGRect endFrame = CGRectMake(CGRectGetMaxX(pill) - endWidth, CGRectGetMinY(pill), endWidth, height);
+    CGRect capsuleFrame = CGRectMake(CGRectGetMinX(pill), CGRectGetMinY(pill),
+                                     MAX(height, pill.size.width - endWidth - gap), height);
+    _platterCapsule.frame = capsuleFrame;
+    _platterEnd.frame = endFrame;
+    _platterCapsule.layer.cornerRadius = height * 0.5;
+    _platterEnd.layer.cornerRadius = height * 0.5;
+    _platterCapsuleTint.frame = _platterCapsule.contentView.bounds;
+    _platterEndTint.frame = _platterEnd.contentView.bounds;
+    _platterCapsuleTint.layer.cornerRadius = height * 0.5;
+    _platterEndTint.layer.cornerRadius = height * 0.5;
 }
 
 - (void)setMotionVisible:(BOOL)visible {
@@ -821,6 +888,7 @@ static void syncBar(UIView *stockBar) {
     CGRect frame = CGRectMake(0, CGRectGetMaxY(bounds) - height, width, height);
     if (!CGRectEqualToRect(host.frame, frame)) host.frame = frame;
     place(bar, host.bounds);
+    [(SGRTabBarHost *)host setPlatterFrame:pillIn(host, bar) visible:!sg_minimized];
     if (host.superview != stockBar) [stockBar addSubview:host];
     else if (stockBar.subviews.lastObject != host) [stockBar bringSubviewToFront:host];
     [(SGRTabBarHost *)host setMotionVisible:SGFlag(SGRKeyNavbarMotionBackground, NO)];
