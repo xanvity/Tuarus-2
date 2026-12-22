@@ -406,11 +406,61 @@ function resultText(value) {
   return { content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] };
 }
 
+
+function editableMainPath(path) {
+  if (typeof path !== 'string' || !path || path.length > 240 || path.startsWith('/') ||
+      path.includes('..') || path.includes('\\') || path.startsWith('.') ||
+      /(?:^|\/)\.env(?:\.|$)/i.test(path) ||
+      /\.(?:p12|mobileprovision|ipa|deb|key|pem|p8)$/i.test(path)) return false;
+  if (['.gitlab-ci.yml', 'codemagic.yaml', 'version.txt', '.release-please-manifest.json', 'Makefile'].includes(path)) return false;
+  if (path.startsWith('mcp/')) {
+    return ['mcp/src/index.js', 'mcp/package.json', 'mcp/README.md', 'mcp/Dockerfile', 'mcp/.dockerignore'].includes(path);
+  }
+  return ['tweak/Sources/', 'tweak/Resources/', 'docs/', 'harness/', 'tests/', 'extension/', 'wallpapers/', 'scripts/']
+    .some((prefix) => path.startsWith(prefix));
+}
+
+async function gitlabText(accessToken, path) {
+  const response = await fetch(GITLAB_API + path, {
+    headers: { Accept: 'text/plain', Authorization: 'Bearer ' + accessToken }
+  });
+  const text = await response.text();
+  if (!response.ok) {
+    const error = new Error('GitLab returned HTTP ' + response.status + ' while reading job trace.');
+    error.status = response.status;
+    throw error;
+  }
+  return text;
+}
+
+function extractBuildDiagnostics(log) {
+  const lines = String(log || '').split(/\r?\n/);
+  const patterns = [
+    /(^|:|\s)(fatal error:|error:|undefined reference|No such file or directory|not found|failed|error C\d{4}|ld:)/i,
+    /warning:/i,
+    /error:.*(?:undeclared|incompatible|unknown|duplicate|conflicting|missing)/i
+  ];
+  const errors = [];
+  const warnings = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (patterns[0].test(line) || patterns[2].test(line)) errors.push({ line: i + 1, text: line.slice(0, 1200) });
+    else if (patterns[1].test(line)) warnings.push({ line: i + 1, text: line.slice(0, 800) });
+  }
+  return {
+    error_count: errors.length,
+    warning_count: warnings.length,
+    errors: errors.slice(0, 200),
+    warnings: warnings.slice(0, 100),
+    truncated: errors.length > 200 || warnings.length > 100
+  };
+}
+
 function createMcpServer(gitlabToken) {
   const server = new McpServer({
     name: 'taurus-2-mcp',
     version: '1.0.0',
-    instructions: 'You are connected to the Taurus 2 Spotify tweak repository useriscoolb/taurus-3 on main. Use search_taurus, list_files, read_file, and inspect_commits to understand the real code before proposing changes. Never guess file contents. To change code, call request_file_edit with complete proposed file content and a concise commit message. That tool only creates a pending review link; it does not commit. Present the approval_url and explain the diff. A human must open that link and press Approve commit to main before any GitLab commit is created. Never claim a change was committed until the approval page reports success.'
+    instructions: 'You are the engineering agent for Taurus 2 (useriscoolb/taurus-3), working on main. Use project intelligence and diagnostics tools before editing. Never guess file contents, APIs, selectors, paths, build results, or runtime behavior. Read the full relevant files and trace dependencies. Use trace_symbol/analyze_feature and inspect_pipeline where relevant. For coordinated changes use commit_files_to_main: it creates one atomic direct commit on main with no merge request and no human approval step. Only use allowed paths; mcp/src/index.js and the MCP package/docs are editable through the same constrained tool. Before committing, inspect current files and explain the root cause and intended changes. After committing, inspect the commit and pipeline. A commit is not proof of a passing build, and a passing build is not proof of device runtime correctness. Never claim verification that did not happen. Preserve version, signing, deployment, and CI configuration files.'
   });
 
   server.registerTool('search_taurus', {
@@ -508,6 +558,156 @@ function createMcpServer(gitlabToken) {
       commit_message, approval_url: BASE_URL + '/approve/' + proposalId,
       expires_in_minutes: 15,
       note: 'No repository commit has been made. The human must open approval_url and press Approve commit to main.'
+    });
+  });
+
+
+  server.registerTool('trace_symbol', {
+    title: 'Trace a Taurus 2 symbol',
+    description: 'Search the repository for every visible declaration, reference, hook, and implementation of a class, selector, function, setting key, or Logos symbol. Use before editing shared or runtime code; then read every relevant file.',
+    inputSchema: { symbol: z.string().min(2).max(200) },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ symbol }) => {
+    const results = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/search?scope=blobs&search=' + encodeURIComponent(symbol) + '&per_page=100');
+    return resultText({
+      symbol,
+      match_count: results.length,
+      matches: results.map((item) => ({
+        path: item.path, filename: item.filename, ref: item.ref,
+        startline: item.startline, context: String(item.data || '').slice(0, 6000)
+      }))
+    });
+  });
+
+  server.registerTool('analyze_feature', {
+    title: 'Analyze a Taurus 2 feature',
+    description: 'Build an evidence-based feature map from GitLab blob search. Returns matching paths and source context; it does not infer that a feature works at runtime. Follow up by reading the relevant files and tracing important symbols.',
+    inputSchema: { feature: z.string().min(2).max(160) },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ feature }) => {
+    const terms = [...new Set([feature, ...feature.split(/[\s/_-]+/).filter((part) => part.length >= 4)].slice(0, 5))];
+    const batches = await Promise.all(terms.map(async (term) => ({
+      term,
+      results: await gitlabRequest(gitlabToken,
+        '/projects/' + encodeURIComponent(PROJECT_ID) + '/search?scope=blobs&search=' + encodeURIComponent(term) + '&per_page=50')
+    })));
+    const matches = new Map();
+    for (const batch of batches) for (const item of batch.results) {
+      const key = item.path + ':' + item.startline;
+      if (!matches.has(key)) matches.set(key, {
+        path: item.path, filename: item.filename, startline: item.startline,
+        matched_terms: [], context: String(item.data || '').slice(0, 5000)
+      });
+      matches.get(key).matched_terms.push(batch.term);
+    }
+    return resultText({
+      feature, searched_terms: terms, matched_locations: matches.size,
+      evidence: [...matches.values()].slice(0, 150),
+      next_step: 'Read the complete relevant files and trace their symbols before drawing implementation conclusions.'
+    });
+  });
+
+  server.registerTool('inspect_pipeline', {
+    title: 'Inspect Taurus 2 build pipeline',
+    description: 'Inspect a specified pipeline or the latest main pipeline, retrieve its jobs and available raw job traces, and extract compiler errors and warnings. Pipeline success does not establish runtime/device correctness.',
+    inputSchema: { pipeline_id: z.number().int().positive().optional() },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ pipeline_id }) => {
+    const base = '/projects/' + encodeURIComponent(PROJECT_ID);
+    const pipeline = pipeline_id
+      ? await gitlabRequest(gitlabToken, base + '/pipelines/' + pipeline_id)
+      : (await gitlabRequest(gitlabToken, base + '/pipelines?ref=main&per_page=1&order_by=id&sort=desc'))[0];
+    if (!pipeline) return resultText({ status: 'no_pipeline_found', ref: 'main' });
+    const jobs = await gitlabRequest(gitlabToken, base + '/pipelines/' + pipeline.id + '/jobs?per_page=100');
+    const jobResults = await Promise.all(jobs.map(async (job) => {
+      let diagnostics = { error_count: 0, warning_count: 0, errors: [], warnings: [], unavailable: true };
+      if (['failed', 'success', 'canceled'].includes(job.status)) {
+        try {
+          const trace = await gitlabText(gitlabToken, base + '/jobs/' + job.id + '/trace');
+          diagnostics = { ...extractBuildDiagnostics(trace), unavailable: false };
+        } catch (error) {
+          diagnostics = { ...diagnostics, trace_error: error.message };
+        }
+      }
+      return {
+        id: job.id, name: job.name, stage: job.stage, status: job.status,
+        failure_reason: job.failure_reason || null, web_url: job.web_url || null,
+        duration: job.duration || null, diagnostics
+      };
+    }));
+    const totals = jobResults.reduce((acc, job) => {
+      acc.errors += job.diagnostics.error_count || 0;
+      acc.warnings += job.diagnostics.warning_count || 0;
+      return acc;
+    }, { errors: 0, warnings: 0 });
+    return resultText({
+      pipeline: {
+        id: pipeline.id, status: pipeline.status, ref: pipeline.ref, sha: pipeline.sha,
+        created_at: pipeline.created_at, updated_at: pipeline.updated_at, web_url: pipeline.web_url
+      },
+      jobs: jobResults, diagnostic_totals: totals,
+      interpretation: pipeline.status === 'success'
+        ? 'GitLab reports pipeline success. This does not prove the tweak works on a device.'
+        : 'Pipeline is not successful. Inspect every failed job and its extracted diagnostics before proposing a fix.'
+    });
+  });
+
+  server.registerTool('commit_files_to_main', {
+    title: 'Commit coordinated Taurus 2 changes directly to main',
+    description: 'Create one atomic GitLab commit directly on main without a merge request or approval page. Supports up to 20 create, update, or delete actions, including the MCP server source and its package/docs. Before calling, read every affected file and explain the root cause and planned change. The tool re-reads current versions and uses last_commit_id concurrency checks. It blocks secrets, signing assets, version files, CI/deployment configuration, and unapproved MCP paths. After a successful commit, inspect the resulting pipeline; do not claim build success until verified.',
+    inputSchema: {
+      commit_message: z.string().min(3).max(120),
+      changes: z.array(z.object({
+        path: z.string().min(1).max(240),
+        action: z.enum(['create', 'update', 'delete']),
+        content: z.string().max(200000).optional()
+      })).min(1).max(20)
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
+  }, async ({ commit_message, changes }) => {
+    const seen = new Set();
+    const actions = [];
+    const preflight = [];
+    for (const change of changes) {
+      if (!editableMainPath(change.path)) throw new Error('Protected or unsupported path: ' + change.path);
+      if (seen.has(change.path)) throw new Error('Duplicate path in one commit: ' + change.path);
+      seen.add(change.path);
+      if (change.action !== 'delete' && typeof change.content !== 'string') {
+        throw new Error('Content is required for create/update: ' + change.path);
+      }
+      if (change.action === 'delete' && change.content !== undefined) {
+        throw new Error('Delete actions must not include content: ' + change.path);
+      }
+      const current = await getRepositoryFile(gitlabToken, change.path).catch((error) => {
+        if (error.status === 404) return null;
+        throw error;
+      });
+      if (change.action === 'create' && current) throw new Error('File already exists; use update instead: ' + change.path);
+      if (change.action !== 'create' && !current) throw new Error('File does not exist; cannot ' + change.action + ': ' + change.path);
+      if (current && current.encoding !== 'base64') throw new Error('Only text files can be changed: ' + change.path);
+      const action = { action: change.action, file_path: change.path };
+      if (change.action !== 'delete') action.content = change.content;
+      if (current) action.last_commit_id = current.last_commit_id;
+      actions.push(action);
+      preflight.push({ path: change.path, action: change.action, last_commit_id: current?.last_commit_id || null });
+    }
+    const commit = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/commits', {
+        method: 'POST',
+        body: JSON.stringify({ branch: 'main', commit_message, actions })
+      });
+    return resultText({
+      status: 'committed_to_main',
+      merge_request_created: false,
+      approval_required: false,
+      commit: {
+        id: commit.id, short_id: commit.short_id, title: commit.title,
+        message: commit.message, web_url: commit.web_url, committed_date: commit.committed_date
+      },
+      changes: preflight,
+      verification: 'Commit creation succeeded. Build verification has not yet been performed.',
+      next_step: 'Call inspect_pipeline and inspect the pipeline associated with this commit before reporting the result.'
     });
   });
 
