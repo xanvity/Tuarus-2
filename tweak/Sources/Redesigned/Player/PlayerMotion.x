@@ -126,10 +126,14 @@ static CGFloat brightEnd(NSData *luminances) {
 @interface SGRPlayerMotionView : UIView <SGPlayerStateObserver>
 @property (nonatomic) CGFloat screenHeight;
 @property (nonatomic, copy) void (^gaveUp)(void);
+@property (nonatomic, copy) void (^readyStateChanged)(BOOL ready);
+@property (nonatomic, readonly, getter=isDisplayReady) BOOL displayReady;
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster;
 - (void)appear:(BOOL)animated then:(void (^)(void))done;
 - (void)setBlurred:(BOOL)blurred animated:(BOOL)animated;
 @end
+
+static void *kSGRClipReadyContext = &kSGRClipReadyContext;
 
 @implementation SGRPlayerMotionView {
     AVQueuePlayer *_player;
@@ -145,6 +149,8 @@ static CGFloat brightEnd(NSData *luminances) {
     UIVisualEffectView *_seamBlur, *_lyricsBlur;
     CGFloat _aspect;
     BOOL _timing;
+    BOOL _observingReady;
+    BOOL _notifiedReady;
     UIViewPropertyAnimator *_seamBlurAnimator, *_lyricsBlurAnimator;
 }
 
@@ -173,8 +179,7 @@ static UIViewPropertyAnimator *setBlurIntensity(UIVisualEffectView *view, UIView
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    self.userInteractionEnabled = NO;
-    self.accessibilityElementsHidden = YES;
+    self.userInteractionEnabled = NO;\n    self.accessibilityElementsHidden = YES;
 
     _picture = [[UIView alloc] initWithFrame:frame];
     _picture.clipsToBounds = YES;
@@ -222,7 +227,42 @@ static UIViewPropertyAnimator *setBlurIntensity(UIVisualEffectView *view, UIView
 
 - (void)dealloc {
     [NSNotificationCenter.defaultCenter removeObserver:self];
+    [self stopObservingReady];
     [_player pause];
+}
+
+- (BOOL)isDisplayReady {
+    return _clip.readyForDisplay || (_still.contents != nil && self.window != nil);
+}
+
+- (void)startObservingReady {
+    if (_observingReady || !_clip) return;
+    [_clip addObserver:self forKeyPath:@"readyForDisplay" options:NSKeyValueObservingOptionNew | NSKeyValueObservingOptionInitial context:kSGRClipReadyContext];
+    _observingReady = YES;
+}
+
+- (void)stopObservingReady {
+    if (!_observingReady || !_clip) return;
+    [_clip removeObserver:self forKeyPath:@"readyForDisplay" context:kSGRClipReadyContext];
+    _observingReady = NO;
+}
+
+- (void)notifyReadyStateIfNeeded {
+    BOOL ready = _clip.readyForDisplay;
+    if (ready && !_notifiedReady) {
+        _notifiedReady = YES;
+        if (self.readyStateChanged) self.readyStateChanged(YES);
+    }
+}
+
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary<NSKeyValueChangeKey,id> *)change context:(void *)context {
+    if (context == kSGRClipReadyContext && [keyPath isEqualToString:@"readyForDisplay"]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self notifyReadyStateIfNeeded];
+        });
+        return;
+    }
+    [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
 }
 
 - (void)blurOpacityChanged {
@@ -283,6 +323,8 @@ static UIViewPropertyAnimator *setBlurIntensity(UIVisualEffectView *view, UIView
 }
 
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster {
+    [self stopObservingReady];
+    _notifiedReady = NO;
     CGSize size = poster.size;
     _aspect = size.height > 0 ? size.width / size.height : 1;
     _luminances = [NSMutableData data];
@@ -308,6 +350,7 @@ static UIViewPropertyAnimator *setBlurIntensity(UIVisualEffectView *view, UIView
     _player = player;
     _looper = [AVPlayerLooper playerLooperWithPlayer:player templateItem:item];
     _clip.player = player;
+    [self startObservingReady];
 
     [self measureAsset:asset];
     [self syncPace];
@@ -347,6 +390,7 @@ static UIViewPropertyAnimator *setBlurIntensity(UIVisualEffectView *view, UIView
 }
 
 - (void)appear:(BOOL)animated then:(void (^)(void))done {
+    self.hidden = NO;
     self.alpha = animated ? 0 : 1;
     void (^finish)(void) = ^{ if (done) done(); };
     if (!animated) return finish();
@@ -355,6 +399,7 @@ static UIViewPropertyAnimator *setBlurIntensity(UIVisualEffectView *view, UIView
 
 - (void)disappear:(void (^)(void))done {
     _timing = YES;
+    [self stopObservingReady];
     [_player pause];
     [UIView animateWithDuration:SGRCrossfade animations:^{ self.alpha = 0; } completion:^(BOOL _) {
         [self->_looper disableLooping];
@@ -375,6 +420,7 @@ static UIViewPropertyAnimator *setBlurIntensity(UIVisualEffectView *view, UIView
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     [self syncPace];
+    if (self.window) [self notifyReadyStateIfNeeded];
 }
 
 - (void)syncPace {
@@ -394,6 +440,7 @@ static NSUInteger sg_begun;
 static NSURL *sg_motionFile;
 static UIImage *sg_motionPoster;
 static BOOL sg_covering;
+static BOOL sg_motionReady;
 static __weak CALayer *sg_maskedCovers, *sg_coverMask;
 
 static void notifyMotionPreviewChanged(void) {
@@ -404,11 +451,13 @@ static void layOut(void) {
     SGRArtworkField *field = SGRPlayerField();
     if (!sg_motion || !field) return;
     if (sg_motion.superview != field) [field addSubview:sg_motion];
+    sg_motion.hidden = NO;
     CGSize size = field.bounds.size;
     CGFloat screen = field.window.bounds.size.height ?: size.height;
     CGRect frame = CGRectMake(0, 0, size.width, MAX(size.height, screen) + field.bleed.bottom);
     if (!CGRectEqualToRect(sg_motion.frame, frame)) sg_motion.frame = frame;
     sg_motion.screenHeight = screen;
+    if (sg_motion.alpha <= 0.001 && !sg_covering) sg_motion.alpha = 1;
     field.covered = sg_covering;
 }
 
@@ -469,12 +518,16 @@ static void setCoverShown(BOOL shown, BOOL animated) {
     fadeCoverMask(covers, mask, 0, animated, nil);
 }
 
+static BOOL motionVisiblyCovering(void) {
+    return sg_motion != nil && sg_motion.window != nil && (sg_motionReady || sg_motion.isDisplayReady);
+}
+
 static BOOL coverShouldBeShown(void) {
     SGRPlayerBackgroundKind background = SGRPlayerBackground();
-    // Animated mode replaces the center cover only while a real clip is attached.
+    // Animated mode replaces the center cover only once a clip is attached and visibly ready.
     // Its fallback is a backdrop style, not a reason to hide the track's artwork.
     return background != SGRPlayerBackgroundFill
-        && !(background == SGRPlayerBackgroundAnimated && sg_motion != nil);
+        && !(background == SGRPlayerBackgroundAnimated && motionVisiblyCovering());
 }
 
 static void updateCoverVisibility(BOOL animated) {
@@ -609,6 +662,7 @@ static void clear(BOOL animated) {
     sg_shown = nil;
     sg_motionFile = nil;
     sg_motionPoster = nil;
+    sg_motionReady = NO;
     cover(NO);
     holdField();
     animated = animated && seen(old);
@@ -627,27 +681,47 @@ static void show(NSString *track, NSURL *file) {
         clear(YES);
         sg_motion = [[SGRPlayerMotionView alloc] initWithFrame:CGRectZero];
         sg_shown = track;
+        sg_motionReady = NO;
         SGRPlayerMotionView *motion = sg_motion;
         motion.gaveUp = ^{
             if (sg_motion != motion) return;
             SGLog(@"redesign player: animated artwork %@ drew nothing in %.0f s, given up", file.lastPathComponent, kGiveUp);
             clear(YES);
         };
+        motion.readyStateChanged = ^(BOOL ready) {
+            if (sg_motion != motion || !ready) return;
+            sg_motionReady = YES;
+            BOOL animated = seen(motion);
+            [motion appear:animated then:^{
+                if (sg_motion == motion) {
+                    cover(YES);
+                    updateCoverVisibility(animated);
+                }
+            }];
+            updateCoverVisibility(animated);
+            SGLog(@"redesign player: animated artwork %@ readyForDisplay, covering field", file.lastPathComponent);
+        };
         [sg_motion playFile:file poster:poster];
         sg_motionFile = file;
         sg_motionPoster = poster;
         // Attach animated artwork first, then re-assert the live-visual stage as the top field subview.
-        // Otherwise this late-added video view can cover AI Concert and leave only its independent firework audio audible.
-        layOut();
+        // Otherwise this late-added video view can cover AI Concert and leave only its independent firework audio audible.\n        layOut();
         holdField();
         SGRPlayerVisualiserUpdate();
         BOOL blurLyrics = SGRPlayerLyricsOpen() && lyricsBlurEnabledForTrack(track);
         [sg_motion setBlurred:blurLyrics animated:NO];
         BOOL animated = seen(sg_motion);
-        [motion appear:animated then:^{ if (sg_motion == motion) cover(YES); }];
-        setCoverShown(NO, animated);
+        motion.alpha = animated ? 0 : 1;
+        if (motion.isDisplayReady) {
+            sg_motionReady = YES;
+            [motion appear:animated then:^{ if (sg_motion == motion) cover(YES); }];
+            setCoverShown(NO, animated);
+        } else {
+            cover(NO);
+            updateCoverVisibility(animated);
+        }
         notifyMotionPreviewChanged();
-        SGLog(@"redesign player: animated artwork %@, %.0fx%.0f", file.lastPathComponent, poster.size.width, poster.size.height);
+        SGLog(@"redesign player: animated artwork %@, %.0fx%.0f (ready=%d)", file.lastPathComponent, poster.size.width, poster.size.height, sg_motionReady);
     });
 }
 

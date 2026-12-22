@@ -179,6 +179,7 @@ static SGRArtworkField *fieldIn(UIView *plane) {
         clipped = CGRectMake((plane.bounds.size.width - side) * 0.5, MAX(64.0, (screenHeight - side) * 0.34), side, side);
     }
     SGRPlayerEffectsUpdateForField(field, SGRPlayerVisualiserShowing(), clipped);
+    SGRPlayerMotionFieldLaidOut();
 }
 
 - (void)backgroundViewModel:(id)model didChangeColor:(id)color playerState:(id)state {
@@ -270,7 +271,7 @@ static SGRPlayerCoverWatcher *sg_coverWatcher;
         @"ios-feature-nowplaying.new_redesign_header_with_context_menu_enabled": @YES,
         // Keep the expanded mini-player title and artist on separate lines.
         @"ios-feature-nowplayingbar.two_lines_information_unit": @YES,
-        @"ios-feature-encoreexperiments.new_npv_slider_enabled": @YES,
+        @"&ios-feature-encoreexperiments.new_npv_slider_enabled": @YES,
         @"ios-feature-nowplaying.bottom_sheet_queue_enabled": @YES,
         @"ios-feature-nowplaying-elements.enable_connect_bottom_sheet": @YES,
         @"ios-feature-nowplaying.sheet_style_npv": @YES,
