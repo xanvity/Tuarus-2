@@ -13,6 +13,7 @@ const GITLAB_API = String(process.env.GITLAB_API_URL || 'https://gitlab.com/api/
 const GITLAB_OAUTH_ID = process.env.GITLAB_OAUTH_CLIENT_ID || '';
 const GITLAB_OAUTH_SECRET = process.env.GITLAB_OAUTH_CLIENT_SECRET || '';
 const KEY_HEX = process.env.APP_ENCRYPTION_KEY || '';
+const BUILD_REPORT_TOKEN = String(process.env.TAURUS_MCP_BUILD_TOKEN || '').trim();
 
 if (!BASE_URL.startsWith('https://')) throw new Error('Set BASE_URL to this service public HTTPS URL, or allow Render to provide RENDER_EXTERNAL_URL.');
 function requireGitLabOAuthConfig() {
@@ -561,6 +562,59 @@ app.post('/oauth/revoke', async (req, res) => {
   return res.status(200).json({});
 });
 
+app.post('/internal/github-actions/build-report', async (req, res) => {
+  if (!BUILD_REPORT_TOKEN) {
+    return res.status(503).json({ error: 'Build report ingestion is not configured on this Render service.' });
+  }
+  const suppliedToken = String(req.get('x-taurus-build-token') || '');
+  if (!suppliedToken || !safeEqual(suppliedToken, BUILD_REPORT_TOKEN)) {
+    return res.status(401).json({ error: 'Unauthorized build report request.' });
+  }
+
+  const input = req.body || {};
+  const repository = String(input.repository || '');
+  const runId = String(input.run_id || '');
+  const runAttempt = Number(input.run_attempt || 1);
+  const branch = String(input.branch || '');
+  const conclusion = String(input.conclusion || '');
+  const errors = String(input.errors || '').slice(0, 12000);
+
+  if (repository !== 'xanvity/Tuarus-2' ||
+      !/^\d{1,24}$/.test(runId) ||
+      !Number.isSafeInteger(runAttempt) || runAttempt < 1 || runAttempt > 100 ||
+      branch !== 'main' || conclusion !== 'failure' || !errors.trim()) {
+    return res.status(400).json({ error: 'Invalid or incomplete GitHub Actions build report.' });
+  }
+
+  const report = {
+    source: 'github_actions',
+    repository,
+    run_id: runId,
+    run_attempt: runAttempt,
+    run_number: String(input.run_number || '').slice(0, 32),
+    workflow_name: String(input.workflow_name || '').slice(0, 160),
+    branch,
+    commit_sha: String(input.commit_sha || '').slice(0, 64),
+    conclusion,
+    job_name: String(input.job_name || '').slice(0, 160),
+    run_url: String(input.run_url || '').slice(0, 500),
+    received_at: new Date().toISOString(),
+    errors,
+    errors_truncated: String(input.errors || '').length > 12000
+  };
+
+  const reportId = runId + '-' + runAttempt;
+  await setRecord('github_actions_build_reports', reportId, report);
+  await setRecord('github_actions_build_reports', 'latest', report);
+  return res.status(202).json({
+    ok: true,
+    stored: true,
+    run_id: runId,
+    run_attempt: runAttempt,
+    mcp_tool: 'get_latest_github_actions_build'
+  });
+});
+
 function allowedEditPath(path) {
   if (path === '.github/workflows/build-ipa.yml') return true;
   if (typeof path !== 'string' || !path || path.length > 240 || path.startsWith('/') ||
@@ -656,7 +710,7 @@ function createMcpServer(gitlabToken) {
   const server = new McpServer({
     name: 'taurus-2-mcp',
     version: '1.0.0',
-    instructions: `You are the autonomous evidence-led debugging and engineering agent for Taurus 2 (useriscoolb/taurus-3), working on main. The user should not have to manually hunt for files or diagnose errors: take ownership of investigation using the available repository and pipeline tools. For every bug, capture the exact reported behavior, error, reproduction context, and available build/device context. Inspect the earliest meaningful failure, not merely the last visible symptom. Search the repository, analyze the affected feature, trace symbols and call sites, read complete relevant files, inspect dependencies and recent commits, and inspect pipeline job traces when available. Follow the execution path across files to locate the earliest incorrect assumption, state transition, API call, lifecycle event, or failing operation. Correlate logs with exact source lines. Separate root cause, contributing conditions, cascading errors, warnings, and unrelated noise. Compare last-known-good and failing revisions for regressions. Do not stop at the first matching search result. Form and test competing explanations against actual source, configuration, history, and logs; reject explanations that do not fit.\n\nMANDATORY EVIDENCE AND VERIFICATION RULES:\n1. Label every material finding CONFIRMED, LIKELY, or UNVERIFIED. Explain what evidence supports that label.\n2. Never report a build or test as FAILED unless an actual compiler, test runner, CI job, or build tool returned a failing result. If the conclusion comes only from reading source, label it SOURCE-IDENTIFIED / NOT BUILD-VERIFIED and say a compile failure is predicted, not observed. Never invent compiler output, test results, line numbers, or execution.\n3. Before declaring duplicate definitions or symbols, read the complete relevant file and count every definition. Check lexical scope, static/internal linkage, namespaces, macros, conditional compilation, generated sources, and whether the definitions are active in the same translation unit and build configuration.\n4. Before declaring malformed syntax or brace imbalance, inspect the complete surrounding implementation and account for preprocessor branches and language syntax. Use an actual parser/compiler when available; otherwise label the result source-inspected and unverified by compilation.\n5. For a suspected regression, inspect the suspected commit diff and its parent revision. Compare the relevant file before and after, identify the exact introduced change, and verify whether later commits modified or reverted it.\n6. Verify build integration from the actual build scripts, project files, target membership, and relevant configuration. Do not infer that a file is compiled merely because it exists in a source folder.\n7. Trace relevant callers, callees, hooks, lifecycle paths, and neighboring implementations. Check whether another implementation or guard changes the conclusion.\n8. Cite exact repository paths and line numbers for source findings, commit SHAs for history claims, and job IDs or concise raw log excerpts for build claims. Recheck line numbers against the current revision before reporting.\n9. Explicitly distinguish observed facts, reasoned conclusions, assumptions, and missing evidence. If evidence is insufficient, state what is missing and do not force a root-cause conclusion.\n10. Test competing hypotheses and explain briefly why the strongest alternative does or does not fit the evidence. Prefer the earliest demonstrated cause over downstream symptoms.\n11. Recommend the smallest complete fix supported by evidence. Do not edit until the cause is sufficiently established; if uncertain, continue investigating or ask only for the missing evidence that materially blocks progress.\n12. After editing, reread every complete changed file, inspect relevant call sites and neighboring behavior, and run available targeted syntax checks, tests, harnesses, and build diagnostics. Report each check as passed, failed, blocked, or not run, with its actual evidence.\n13. Never claim device/runtime verification unless it was actually performed on the target environment. CI success, static inspection, or a clean diff does not prove the tweak works inside Spotify on the user's iPhone.\n14. For every final diagnosis, include: concise root cause; evidence and exact locations; confidence/status; contributing conditions and cascades; build/test verification status; runtime verification status; proposed fix and remaining unknowns.\n15. The user should not have to manually locate files or interpret routine logs. Perform all investigation available through MCP tools and ask for input only when a required reproduction detail, private device log, or unavailable execution environment genuinely blocks proof.\n\nADVANCED TOOL WORKFLOW: Use diagnose_root_cause for broad symptoms; investigate_build_failure for CI/compiler reports; detect_regressions for before/after revisions; map_dependencies and predict_change_impact before touching shared symbols or files; analyze_crash_log for device crash reports; check_feature_integrity before claiming a feature is complete; validate_candidate_changes after preparing candidate content; scan_repository_health for broad maintenance checks; check_runtime_compatibility for target SDK/Spotify questions; generate_targeted_tests before changing bug-prone behavior; draft_feature_documentation only after reading source; and refresh_project_intelligence when the repository map is stale. These tools provide evidence and plans, not proof of compilation or runtime behavior. Follow their findings with read_file, trace_symbol, analyze_feature, and inspect_pipeline as appropriate. Never describe a generated test plan or source-hygiene result as an executed test.
+    instructions: `You are the autonomous evidence-led debugging and engineering agent for Taurus 2 (useriscoolb/taurus-3), working on main. The user should not have to manually hunt for files or diagnose errors: take ownership of investigation using the available repository and pipeline tools. For every bug, capture the exact reported behavior, error, reproduction context, and available build/device context. Inspect the earliest meaningful failure, not merely the last visible symptom. Search the repository, analyze the affected feature, trace symbols and call sites, read complete relevant files, inspect dependencies and recent commits, and inspect pipeline job traces when available. For GitHub Actions failures, always call get_latest_github_actions_build first; use get_github_actions_build_report when the user supplies a specific run ID. Correlate the returned commit SHA and error lines with the exact source revision before proposing a fix. Follow the execution path across files to locate the earliest incorrect assumption, state transition, API call, lifecycle event, or failing operation. Correlate logs with exact source lines. Separate root cause, contributing conditions, cascading errors, warnings, and unrelated noise. Compare last-known-good and failing revisions for regressions. Do not stop at the first matching search result. Form and test competing explanations against actual source, configuration, history, and logs; reject explanations that do not fit.\n\nMANDATORY EVIDENCE AND VERIFICATION RULES:\n1. Label every material finding CONFIRMED, LIKELY, or UNVERIFIED. Explain what evidence supports that label.\n2. Never report a build or test as FAILED unless an actual compiler, test runner, CI job, or build tool returned a failing result. If the conclusion comes only from reading source, label it SOURCE-IDENTIFIED / NOT BUILD-VERIFIED and say a compile failure is predicted, not observed. Never invent compiler output, test results, line numbers, or execution.\n3. Before declaring duplicate definitions or symbols, read the complete relevant file and count every definition. Check lexical scope, static/internal linkage, namespaces, macros, conditional compilation, generated sources, and whether the definitions are active in the same translation unit and build configuration.\n4. Before declaring malformed syntax or brace imbalance, inspect the complete surrounding implementation and account for preprocessor branches and language syntax. Use an actual parser/compiler when available; otherwise label the result source-inspected and unverified by compilation.\n5. For a suspected regression, inspect the suspected commit diff and its parent revision. Compare the relevant file before and after, identify the exact introduced change, and verify whether later commits modified or reverted it.\n6. Verify build integration from the actual build scripts, project files, target membership, and relevant configuration. Do not infer that a file is compiled merely because it exists in a source folder.\n7. Trace relevant callers, callees, hooks, lifecycle paths, and neighboring implementations. Check whether another implementation or guard changes the conclusion.\n8. Cite exact repository paths and line numbers for source findings, commit SHAs for history claims, and job IDs or concise raw log excerpts for build claims. Recheck line numbers against the current revision before reporting.\n9. Explicitly distinguish observed facts, reasoned conclusions, assumptions, and missing evidence. If evidence is insufficient, state what is missing and do not force a root-cause conclusion.\n10. Test competing hypotheses and explain briefly why the strongest alternative does or does not fit the evidence. Prefer the earliest demonstrated cause over downstream symptoms.\n11. Recommend the smallest complete fix supported by evidence. Do not edit until the cause is sufficiently established; if uncertain, continue investigating or ask only for the missing evidence that materially blocks progress.\n12. After editing, reread every complete changed file, inspect relevant call sites and neighboring behavior, and run available targeted syntax checks, tests, harnesses, and build diagnostics. Report each check as passed, failed, blocked, or not run, with its actual evidence.\n13. Never claim device/runtime verification unless it was actually performed on the target environment. CI success, static inspection, or a clean diff does not prove the tweak works inside Spotify on the user's iPhone.\n14. For every final diagnosis, include: concise root cause; evidence and exact locations; confidence/status; contributing conditions and cascades; build/test verification status; runtime verification status; proposed fix and remaining unknowns.\n15. The user should not have to manually locate files or interpret routine logs. Perform all investigation available through MCP tools and ask for input only when a required reproduction detail, private device log, or unavailable execution environment genuinely blocks proof.\n\nADVANCED TOOL WORKFLOW: Use diagnose_root_cause for broad symptoms; investigate_build_failure for CI/compiler reports; detect_regressions for before/after revisions; map_dependencies and predict_change_impact before touching shared symbols or files; analyze_crash_log for device crash reports; check_feature_integrity before claiming a feature is complete; validate_candidate_changes after preparing candidate content; scan_repository_health for broad maintenance checks; check_runtime_compatibility for target SDK/Spotify questions; generate_targeted_tests before changing bug-prone behavior; draft_feature_documentation only after reading source; and refresh_project_intelligence when the repository map is stale. These tools provide evidence and plans, not proof of compilation or runtime behavior. Follow their findings with read_file, trace_symbol, analyze_feature, and inspect_pipeline as appropriate. Never describe a generated test plan or source-hygiene result as an executed test.
 
 GitLab repository tools are also available: get_repository_file_raw supports offset/limit chunks for complete large-file reads; get_repository_file returns metadata; update_repository_file, create_repository_file, delete_repository_file, and create_commit perform branch-scoped mutations with protected-path checks; compare_refs, list_pipelines, get_pipeline, get_pipeline_jobs, get_job_trace, list_merge_requests, get_merge_request, create_merge_request, and merge_merge_request cover GitLab workflows. Use a feature branch and review merge request for nontrivial changes; never merge without explicit user approval. For coordinated edits, use commit_files_to_main to stage one batch review proposal; it NEVER commits directly. The user must explicitly approve the complete review page before one atomic commit is made. Keep existing tools and single-file request_file_edit compatibility. Preserve version, signing, deployment, and CI configuration files.`,
   });
@@ -1199,6 +1253,39 @@ GitLab repository tools are also available: get_repository_file_raw supports off
         hint: 'Jobs that never started may have no trace. Verify the job ID and GitLab permissions.' });
     }
   });
+  server.registerTool('get_latest_github_actions_build', {
+    title: 'Get latest GitHub Actions build failure',
+    description: 'Retrieve the latest failed Taurus 2 GitHub Actions build report ingested by the Render service, including the exact commit SHA, workflow run URL, failed job, and compiler/linker error lines. Always call this before diagnosing a GitHub Actions build failure.',
+    inputSchema: {},
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async () => {
+    const report = await getRecord('github_actions_build_reports', 'latest');
+    return resultText(report || {
+      status: 'no_github_actions_build_report',
+      explanation: 'No GitHub Actions failure has been received yet. Confirm TAURUS_MCP_BUILD_TOKEN is configured in Render and GitHub Actions secrets, then inspect a failed build run.'
+    });
+  });
+
+  server.registerTool('get_github_actions_build_report', {
+    title: 'Get a specific GitHub Actions build report',
+    description: 'Retrieve a stored Taurus 2 GitHub Actions failure by run ID. If run_attempt is omitted, returns the newest stored attempt for that run.',
+    inputSchema: {
+      run_id: z.string().regex(/^\d{1,24}$/),
+      run_attempt: z.number().int().min(1).max(100).optional()
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ run_id, run_attempt }) => {
+    let report = null;
+    if (run_attempt) {
+      report = await getRecord('github_actions_build_reports', run_id + '-' + run_attempt);
+    } else {
+      const matches = await listRecordsByField('github_actions_build_reports', 'run_id', run_id);
+      report = matches.map(item => item.data)
+        .sort((a, b) => Number(b.run_attempt || 0) - Number(a.run_attempt || 0))[0] || null;
+    }
+    return resultText(report || { status: 'report_not_found', run_id, run_attempt: run_attempt || null });
+  });
+
   server.registerTool('get_merge_request', {
     title: 'Get GitLab merge request',
     description: 'Retrieve one merge request by its project-local IID, including source/target branches, state, approvals metadata, and URLs.',

@@ -116,6 +116,44 @@ jobs:
             echo "Build failed but no compiler or linker error line was captured" > out/errors-only.txt
           fi
 
+      - name: Send failure report to Taurus MCP
+        if: failure() && hashFiles('out/errors-only.txt') != ''
+        env:
+          TAURUS_MCP_BUILD_TOKEN: \${{ secrets.TAURUS_MCP_BUILD_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "\${TAURUS_MCP_BUILD_TOKEN:-}" ]; then
+            echo "::warning::TAURUS_MCP_BUILD_TOKEN is not configured; the error artifact will still be uploaded."
+            exit 0
+          fi
+
+          payload="$(jq -n \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg run_id "$GITHUB_RUN_ID" \
+            --arg run_attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg run_number "$GITHUB_RUN_NUMBER" \
+            --arg workflow_name "$GITHUB_WORKFLOW" \
+            --arg branch "$GITHUB_REF_NAME" \
+            --arg commit_sha "$GITHUB_SHA" \
+            --arg job_name "$GITHUB_JOB" \
+            --arg run_url "\${GITHUB_SERVER_URL}/\${GITHUB_REPOSITORY}/actions/runs/\${GITHUB_RUN_ID}" \
+            --rawfile errors out/errors-only.txt \
+            '{repository:$repository, run_id:$run_id, run_attempt:($run_attempt|tonumber), run_number:$run_number, workflow_name:$workflow_name, branch:$branch, commit_sha:$commit_sha, conclusion:"failure", job_name:$job_name, run_url:$run_url, errors:$errors}')"
+
+          if ! response="$(curl --fail --silent --show-error --retry 3 --retry-delay 2 \
+            --connect-timeout 10 --max-time 30 \
+            --request POST \
+            --url "https://taurus-34.onrender.com/internal/github-actions/build-report" \
+            --header "Content-Type: application/json" \
+            --header "x-taurus-build-token: \${TAURUS_MCP_BUILD_TOKEN}" \
+            --data "$payload")"; then
+            echo "::warning::Taurus MCP did not accept the failure report; the GitHub Actions error artifact will still be uploaded."
+            exit 0
+          fi
+
+          echo "$response" | jq .
+
       - name: Upload errors
         if: failure() && hashFiles('out/errors-only.txt') != ''
         uses: actions/upload-artifact@v4

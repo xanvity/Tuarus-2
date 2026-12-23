@@ -32,6 +32,7 @@ Required environment variables:
 | `GITLAB_OAUTH_CLIENT_ID` | Yes | GitLab OAuth application ID. |
 | `GITLAB_OAUTH_CLIENT_SECRET` | Yes | GitLab OAuth application secret. |
 | `APP_ENCRYPTION_KEY` | Yes | 32-byte AES-256-GCM key encoded as exactly 64 hexadecimal characters. |
+| `TAURUS_MCP_BUILD_TOKEN` | Yes for build ingestion | Separate high-entropy shared secret used only by the GitHub Actions failure-report endpoint. |
 | `PORT` | No | Render supplies this automatically; defaults to 8080. |
 
 ### Create PostgreSQL storage
@@ -89,6 +90,20 @@ The agent should prepare the smallest complete fix supported by the evidence, re
 
 The original `request_file_edit` single-file review-link workflow remains supported. PostgreSQL atomically claims each proposal to prevent simultaneous duplicate approvals. A successful commit is not proof of a passing build; inspect the resulting pipeline and report build status separately from device/runtime verification.
 
+
+## GitHub Actions build failure ingestion
+
+The GitHub Actions IPA workflow sends compiler/linker error lines to the Render MCP service after a failed build. Render validates a dedicated shared secret and stores each report in the existing PostgreSQL database; it also updates a latest-report pointer.
+
+Configure the same high-entropy value in both places:
+
+1. Render service \`taurus-34\` → Environment → add \`TAURUS_MCP_BUILD_TOKEN\`.
+2. GitHub repository \`xanvity/Tuarus-2\` → Settings → Secrets and variables → Actions → New repository secret → name it \`TAURUS_MCP_BUILD_TOKEN\`.
+3. Save the Render environment change and allow the service to redeploy.
+
+The workflow posts to \`/internal/github-actions/build-report\`. If the token is missing or the endpoint is temporarily unavailable, the IPA job remains failed and the existing \`Taurus-2-Errors\` artifact is still uploaded.
+
+ChatGPT can retrieve the stored report through the MCP tools \`get_latest_github_actions_build\` and \`get_github_actions_build_report\`. The connection is pull-based: the assistant calls the tool during a conversation; an HTTP upload cannot push data directly into an already-running chat.
 
 ## Endpoints
 
