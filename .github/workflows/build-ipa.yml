@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       ipa_url:
-        description: "Optional direct link to a decrypted Spotify IPA (defaults to the current build source)"
+        description: "Optional direct link to a decrypted Spotify IPA (defaults to the existing Codemagic download source)"
         required: false
         type: string
 
@@ -78,10 +78,20 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ipa out
+          echo "Downloading the same IPA source used by Codemagic."
           curl -fL --retry 3 --retry-delay 2 "$IPA_URL" -o ipa/spotify.ipa
           test -s ipa/spotify.ipa
           file ipa/spotify.ipa
           unzip -tq ipa/spotify.ipa
+
+      - name: Generate Spotify flag table
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/extract-flags.py ipa/spotify.ipa
+          test -s tweak/Sources/Shared/Flags/SGFlagList.m
+          grep -q '^const SGFlagDef SGFlagTable\[\] = {' tweak/Sources/Shared/Flags/SGFlagList.m
+          grep -q '^const NSUInteger SGFlagCount =' tweak/Sources/Shared/Flags/SGFlagList.m
 
       - name: Build Taurus 2 IPA
         shell: bash
