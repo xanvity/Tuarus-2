@@ -1,6 +1,12 @@
 import Combine
 import SwiftUI
 
+@_silgen_name("SGRAccentColor")
+private func sg_SGR_AccentColor() -> UIColor?
+
+@_silgen_name("SGAccentColor")
+private func sg_SG_AccentColor() -> UIColor?
+
 private struct SGTaurusHero: UIViewRepresentable {
     let view: UIView
     func makeUIView(context: Context) -> UIView { view }
@@ -55,7 +61,7 @@ private struct SGTaurusThemeSnapshot {
         )
         let accent: Color
         if index == 5 {
-            let customUI: UIColor? = SGRedesignedUIStored() ? SGRAccentColor() : SGAccentColor()
+            let customUI: UIColor? = SGRedesignedUIStored() ? sg_SGR_AccentColor() : sg_SG_AccentColor()
             accent = customUI.map { Color(uiColor: $0) } ?? fallbackColor
         } else {
             let rgb = rgbTable[index]
@@ -138,7 +144,9 @@ private struct SGTaurusSettingsRoot: View {
     }
 
     private var refreshNotifications: [Notification.Name] {
-        var names = Set<Notification.Name>([.SGRAccentDidChange])
+        var names = Set<Notification.Name>([
+            Notification.Name("spotifyglass.redesign.accent.didChange")
+        ])
         for section in sections {
             for row in section.rows ?? [] {
                 if let name = row.refreshOn {
