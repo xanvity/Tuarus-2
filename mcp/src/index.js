@@ -581,7 +581,17 @@ function decodeGitLabFile(file) {
 }
 
 function resultText(value) {
-  return { content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] };
+  const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+  // MCP clients differ in how they surface tool output. Keep the canonical text
+  // content for compatibility and also provide structuredContent for clients
+  // that consume structured tool results instead of parsing content blocks.
+  const structuredContent = value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value
+    : { result: value };
+  return {
+    content: [{ type: 'text', text }],
+    structuredContent
+  };
 }
 
 
