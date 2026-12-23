@@ -676,19 +676,37 @@ For coordinated edits, use commit_files_to_main to stage one batch review propos
 
   server.registerTool('read_file', {
     title: 'Read Taurus 2 file',
-    description: 'Read a text file from the main branch. Binary assets are not returned. Large files are truncated at 100,000 characters.',
+    description: 'Read a text file from the main branch. Binary assets are not returned. Large files are truncated at 30,000 characters.',
     inputSchema: { path: z.string().min(1).max(240) },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
   }, async ({ path }) => {
-    if (path.startsWith('/') || path.includes('..') || /\.(?:p12|mobileprovision|ipa|deb|key|pem)$/i.test(path)) {
-      throw new Error('That path cannot be read through Taurus 2 MCP.');
+    try {
+      if (typeof path !== 'string' || !path || path.startsWith('/') || path.includes('..') ||
+          path.includes('\\\\') || /\\.(?:p12|mobileprovision|ipa|deb|key|pem)$/i.test(path)) {
+        return resultText({ error: 'That path cannot be read through Taurus 2 MCP.', path: String(path || '') });
+      }
+      const response = await fetch(GITLAB_API + '/projects/' + encodeURIComponent(PROJECT_ID) +
+        '/repository/files/' + encodeURIComponent(path) + '/raw?ref=main', {
+        headers: { Accept: 'text/plain', Authorization: 'Bearer ' + gitlabToken },
+        signal: AbortSignal.timeout(20000)
+      });
+      const content = await response.text();
+      if (!response.ok) {
+        console.error('read_file GitLab request failed:', response.status, path, content.slice(0, 500));
+        return resultText({ error: 'GitLab file read failed', status: response.status, path, detail: content.slice(0, 500) });
+      }
+      const limit = 30000;
+      const output = {
+        path, branch: 'main',
+        content: content.length > limit
+          ? content.slice(0, limit) + '\n\n[Truncated at 30,000 characters]'
+          : content
+      };
+      return { ...resultText(output), structuredContent: output };
+    } catch (error) {
+      console.error('read_file handler failed:', path, error?.status || '', error?.message || String(error));
+      return resultText({ error: 'read_file handler failed', path, status: error?.status || null, detail: String(error?.message || error).slice(0, 500) });
     }
-    const file = await getRepositoryFile(gitlabToken, path);
-    const content = decodeGitLabFile(file);
-    return resultText({
-      path: file.file_path, branch: 'main', last_commit_id: file.last_commit_id,
-      content: content.length > 100000 ? content.slice(0, 100000) + '\n\n[Truncated at 100,000 characters]' : content
-    });
   });
 
   server.registerTool('inspect_commits', {
