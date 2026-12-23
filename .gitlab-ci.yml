@@ -3,8 +3,6 @@ stages:
 
 workflow:
   rules:
-    # Only the default branch may access protected Codemagic credentials.
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - when: never
 
 trigger-codemagic-build:
