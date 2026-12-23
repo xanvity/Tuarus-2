@@ -52,8 +52,6 @@ static BOOL lyricsBlurEnabledForTrack(NSString *track);
 static NSString *currentLyricsBlurTrack(void);
 static void refreshLyricsBlurForTrack(NSString *track);
 
-// Where the clip starts dissolving into its foot, as a share of its height.
-static const CGFloat kFootFrom = 0.9;
 // The share of the poster's height, at its bottom, drawn on down as the foot (one pixel row at least).
 static const CGFloat kFootRows = 0.01;
 // A clip this much taller than wide is a Canvas, drawn to the window's full height.
@@ -439,11 +437,6 @@ static void setLayerOpacity(CALayer *layer, float opacity, BOOL animated) {
 }
 
 @end
-
-static void syncPlaying(BOOL playing) {
-    // Keep playback synced with player state.
-    (void)playing;
-}
 
 static SGRPlayerMotionView *sg_motion;
 static NSString *sg_track;
