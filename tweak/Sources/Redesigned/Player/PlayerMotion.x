@@ -152,7 +152,8 @@ static void measureFrames(AVAsset *asset, NSUInteger token, void (^done)(CGFloat
             (void)requested; (void)actual; (void)error;
             CGFloat luma = result == AVAssetImageGeneratorSucceeded ? luminanceOf(image) : -1;
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (luma >= 0) { sum += luma; count++; }\n                if (count == expected && done) done(sum / count);
+                if (luma >= 0) { sum += luma; count++; }
+                if (count == expected && done) done(sum / count);
             });
         }];
     }];
