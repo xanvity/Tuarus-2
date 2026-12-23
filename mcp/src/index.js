@@ -600,13 +600,19 @@ function editableMainPath(path) {
 
 async function gitlabText(accessToken, path) {
   const response = await fetch(GITLAB_API + path, {
-    headers: { Accept: 'text/plain', Authorization: 'Bearer ' + accessToken }
+    headers: { Accept: 'text/plain', Authorization: 'Bearer ' + accessToken },
+    signal: AbortSignal.timeout(20000),
+    redirect: 'error'
   });
   const text = await response.text();
   if (!response.ok) {
-    const error = new Error('GitLab returned HTTP ' + response.status + ' while reading job trace.');
+    const error = new Error('GitLab returned HTTP ' + response.status + ': ' + text.slice(0, 800));
     error.status = response.status;
     throw error;
+  }
+  const contentType = response.headers.get('content-type') || '';
+  if (/text\\/html/i.test(contentType)) {
+    throw new Error('GitLab returned HTML instead of repository text; request may have been redirected or blocked.');
   }
   return text;
 }
@@ -920,7 +926,7 @@ GitLab repository tools are also available: get_repository_file_raw supports off
   // can be retrieved safely without relying on a single oversized MCP response.
   server.registerTool('get_repository_file_raw', {
     title: 'Read raw GitLab repository file',
-    description: 'Read raw text from a GitLab repository file at a branch, tag, or commit. Supports offset/limit pagination; repeat with next_offset until complete for large files.',
+    description: 'Read raw text from a GitLab repository file at a branch, tag, or commit. Supports offset/limit pagination; errors are returned with GitLab status details.',
     inputSchema: {
       file_path: z.string().min(1).max(500),
       ref: z.string().min(1).max(200).optional(),
@@ -929,44 +935,53 @@ GitLab repository tools are also available: get_repository_file_raw supports off
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
   }, async ({ file_path, ref = 'main', offset = 0, limit = 20000 }) => {
-    if (file_path.startsWith('/') || file_path.includes('..') || file_path.includes('\\') ||
-        /\.(?:p12|mobileprovision|ipa|deb|key|pem|p8)$/i.test(file_path)) {
-      throw new Error('That path is not allowed for raw text retrieval.');
+    const endpoint = '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/files/' +
+      encodeURIComponent(file_path) + '/raw?ref=' + encodeURIComponent(ref);
+    try {
+      if (file_path.startsWith('/') || file_path.includes('..') || file_path.includes('\\\\') ||
+          /\\.(?:p12|mobileprovision|ipa|deb|key|pem|p8)$/i.test(file_path)) {
+        throw new Error('That path is not allowed for raw text retrieval.');
+      }
+      const raw = await gitlabText(gitlabToken, endpoint);
+      const content = raw.slice(offset, offset + limit);
+      const nextOffset = offset + content.length;
+      return resultText({
+        ok: true, file_path, ref, offset, returned_characters: content.length,
+        total_characters: raw.length, next_offset: nextOffset < raw.length ? nextOffset : null,
+        complete: nextOffset >= raw.length, content
+      });
+    } catch (error) {
+      return resultText({ ok: false, operation: 'raw_file_read', file_path, ref,
+        status: error.status || null, error: String(error.message || error).slice(0, 1200),
+        hint: 'Check the GitLab path, ref, repository permissions, and HTTP status.' });
     }
-    const raw = await gitlabText(gitlabToken,
-      '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/files/' +
-      encodeURIComponent(file_path) + '/raw?ref=' + encodeURIComponent(ref));
-    const content = raw.slice(offset, offset + limit);
-    const nextOffset = offset + content.length;
-    return resultText({
-      file_path, ref, offset, returned_characters: content.length,
-      total_characters: raw.length, next_offset: nextOffset < raw.length ? nextOffset : null,
-      complete: nextOffset >= raw.length, content
-    });
   });
-
   server.registerTool('get_repository_file', {
     title: 'Get GitLab repository file metadata',
-    description: 'Retrieve GitLab file metadata and Base64 content for a file at a specified ref.',
+    description: 'Retrieve GitLab file metadata and Base64 content for a file at a specified ref. Returns readable error details on failure.',
     inputSchema: {
       file_path: z.string().min(1).max(500),
       ref: z.string().min(1).max(200).optional()
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
   }, async ({ file_path, ref = 'main' }) => {
-    if (file_path.startsWith('/') || file_path.includes('..') || file_path.includes('\\')) {
-      throw new Error('Invalid repository file path.');
+    try {
+      if (file_path.startsWith('/') || file_path.includes('..') || file_path.includes('\\\\')) {
+        throw new Error('Invalid repository file path.');
+      }
+      const file = await gitlabRequest(gitlabToken,
+        '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/files/' +
+        encodeURIComponent(file_path) + '?ref=' + encodeURIComponent(ref));
+      return resultText({
+        ok: true, file_path: file.file_path, file_name: file.file_name, size: file.size,
+        encoding: file.encoding, content: file.content, content_sha256: file.content_sha256,
+        last_commit_id: file.last_commit_id, ref
+      });
+    } catch (error) {
+      return resultText({ ok: false, operation: 'file_metadata_read', file_path, ref,
+        status: error.status || null, error: String(error.message || error).slice(0, 1200) });
     }
-    const file = await gitlabRequest(gitlabToken,
-      '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/files/' +
-      encodeURIComponent(file_path) + '?ref=' + encodeURIComponent(ref));
-    return resultText({
-      file_path: file.file_path, file_name: file.file_name, size: file.size,
-      encoding: file.encoding, content: file.content, content_sha256: file.content_sha256,
-      last_commit_id: file.last_commit_id, ref
-    });
   });
-
   server.registerTool('update_repository_file', {
     title: 'Update GitLab repository file',
     description: 'Update a text file and commit it to the specified branch. Protected deployment, signing, version, and secret files are rejected. Use last_commit_id for optimistic concurrency.',
@@ -1138,7 +1153,7 @@ GitLab repository tools are also available: get_repository_file_raw supports off
 
   server.registerTool('get_job_trace', {
     title: 'Get GitLab job trace',
-    description: 'Retrieve a CI job log in bounded byte chunks. Repeat with next_offset to read the complete trace.',
+    description: 'Retrieve a CI job log in bounded byte chunks. Repeat with next_offset to read the complete trace. Errors include the HTTP status and response detail.',
     inputSchema: {
       job_id: z.number().int().positive(),
       byte_offset: z.number().int().min(0).optional(),
@@ -1146,26 +1161,32 @@ GitLab repository tools are also available: get_repository_file_raw supports off
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
   }, async ({ job_id, byte_offset = 0, byte_limit = 20000 }) => {
-    const response = await fetch(GITLAB_API + '/projects/' + encodeURIComponent(PROJECT_ID) +
-      '/jobs/' + job_id + '/trace', {
-      headers: { Accept: 'text/plain', Authorization: 'Bearer ' + gitlabToken },
-      signal: AbortSignal.timeout(20000)
-    });
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (!response.ok) {
-      const error = new Error('GitLab returned HTTP ' + response.status + ' while reading job trace.');
-      error.status = response.status;
-      throw error;
+    try {
+      const response = await fetch(GITLAB_API + '/projects/' + encodeURIComponent(PROJECT_ID) +
+        '/jobs/' + job_id + '/trace', {
+        headers: { Accept: 'text/plain', Authorization: 'Bearer ' + gitlabToken },
+        signal: AbortSignal.timeout(20000),
+        redirect: 'error'
+      });
+      const buffer = Buffer.from(await response.arrayBuffer());
+      if (!response.ok) {
+        const error = new Error('GitLab returned HTTP ' + response.status + ': ' + buffer.toString('utf8').slice(0, 800));
+        error.status = response.status;
+        throw error;
+      }
+      const chunk = buffer.subarray(byte_offset, byte_offset + byte_limit);
+      const nextOffset = byte_offset + chunk.length;
+      return resultText({
+        ok: true, job_id, byte_offset, returned_bytes: chunk.length, total_bytes: buffer.length,
+        next_offset: nextOffset < buffer.length ? nextOffset : null,
+        complete: nextOffset >= buffer.length, content: chunk.toString('utf8')
+      });
+    } catch (error) {
+      return resultText({ ok: false, operation: 'job_trace_read', job_id,
+        status: error.status || null, error: String(error.message || error).slice(0, 1200),
+        hint: 'Jobs that never started may have no trace. Verify the job ID and GitLab permissions.' });
     }
-    const chunk = buffer.subarray(byte_offset, byte_offset + byte_limit);
-    const nextOffset = byte_offset + chunk.length;
-    return resultText({
-      job_id, byte_offset, returned_bytes: chunk.length, total_bytes: buffer.length,
-      next_offset: nextOffset < buffer.length ? nextOffset : null,
-      complete: nextOffset >= buffer.length, content: chunk.toString('utf8')
-    });
   });
-
   server.registerTool('get_merge_request', {
     title: 'Get GitLab merge request',
     description: 'Retrieve one merge request by its project-local IID, including source/target branches, state, approvals metadata, and URLs.',
