@@ -152,8 +152,7 @@ static void measureFrames(AVAsset *asset, NSUInteger token, void (^done)(CGFloat
             (void)requested; (void)actual; (void)error;
             CGFloat luma = result == AVAssetImageGeneratorSucceeded ? luminanceOf(image) : -1;
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (luma >= 0) { sum += luma; count++; }
-                if (count == expected && done) done(sum / count);
+                if (luma >= 0) { sum += luma; count++; }\n                if (count == expected && done) done(sum / count);
             });
         }];
     }];
@@ -187,7 +186,7 @@ static void measureFrames(AVAsset *asset, NSUInteger token, void (^done)(CGFloat
     BOOL _blurred;
     BOOL _tall;
     BOOL _appeared;
-    BOOL _gaveUp;
+    BOOL _timedOut;
     BOOL _readyNotified;
     BOOL _firstFrameNotified;
     CGFloat _luminance;
@@ -296,7 +295,7 @@ static void setLayerOpacity(CALayer *layer, float opacity, BOOL animated) {
 
 - (void)playFile:(NSURL *)file poster:(UIImage *)poster {
     [self stopPlayer];
-    _gaveUp = NO;
+    _timedOut = NO;
     _readyNotified = NO;
     _firstFrameNotified = NO;
     _hasLuminance = NO;
@@ -347,8 +346,8 @@ static void setLayerOpacity(CALayer *layer, float opacity, BOOL animated) {
 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kGiveUp * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         __strong typeof(weakSelf) self = weakSelf;
-        if (!self || self->_token != token || self->_video.readyForDisplay || self->_gaveUp) return;
-        self->_gaveUp = YES;
+        if (!self || self->_token != token || self->_video.readyForDisplay || self->_timedOut) return;
+        self->_timedOut = YES;
         if (self.gaveUp) self.gaveUp();
     });
 }
