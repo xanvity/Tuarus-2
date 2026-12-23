@@ -27,7 +27,6 @@ private struct SGTaurusLiquidGlass: ViewModifier {
         Group {
             if #available(iOS 26.0, *) {
                 content
-                    .background(Color.black.opacity(0.18), in: shape)
                     .glassEffect(.clear, in: shape)
                     .overlay(shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75))
             } else {
@@ -78,22 +77,6 @@ private struct SGTaurusSettingsRoot: View {
         return Array(names)
     }
 
-    private var totalRowCount: Int {
-        sections.reduce(0) { $0 + ($1.rows?.count ?? 0) }
-    }
-
-    private var activeOverrideCount: Int {
-        var count = 0
-        for section in sections {
-            for row in section.rows ?? [] {
-                if let key = row.key, !key.isEmpty, rowIsOn(row, key: key) {
-                    count += 1
-                }
-            }
-        }
-        return count
-    }
-
     private var visibleSections: [SGTaurusSectionDisplay] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         return sections.enumerated().compactMap { index, section in
@@ -123,9 +106,6 @@ private struct SGTaurusSettingsRoot: View {
                 consoleHeader
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
-
-                signalStrip
-                    .padding(.horizontal, 16)
 
                 commandSearchBar
                     .padding(.horizontal, 16)
@@ -236,31 +216,6 @@ private struct SGTaurusSettingsRoot: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(hairline, lineWidth: 0.66))
-    }
-
-    private var signalStrip: some View {
-        HStack(spacing: 0) {
-            signalCell(label: "Active", value: "\(activeOverrideCount)")
-            Rectangle().fill(hairline).frame(width: 0.66)
-            signalCell(label: "Rows", value: "\(totalRowCount)")
-            Rectangle().fill(hairline).frame(width: 0.66)
-            signalCell(label: "Surface", value: "Glass")
-        }
-        .frame(height: 44)
-        .taurusLiquidGlass(cornerRadius: 14)
-    }
-
-    private func signalCell(label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.tertiary)
-            Text(value)
-                .font(.system(size: 12.5, weight: .semibold, design: .monospaced).monospacedDigit())
-                .foregroundStyle(.white)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12)
     }
 
     private var commandSearchBar: some View {
