@@ -562,6 +562,7 @@ app.post('/oauth/revoke', async (req, res) => {
 });
 
 function allowedEditPath(path) {
+  if (path === '.github/workflows/build-ipa.yml') return true;
   if (typeof path !== 'string' || !path || path.length > 240 || path.startsWith('/') ||
       path.includes('..') || path.includes('\\') || path.startsWith('mcp/') ||
       path.startsWith('.') || /(?:^|\/)\.env(?:\.|$)/i.test(path) ||
@@ -596,6 +597,7 @@ function resultText(value) {
 
 
 function editableMainPath(path) {
+  if (path === '.github/workflows/build-ipa.yml') return true;
   if (typeof path !== 'string' || !path || path.length > 240 || path.startsWith('/') ||
       path.includes('..') || path.includes('\\') || path.startsWith('.') ||
       /(?:^|\/)\.env(?:\.|$)/i.test(path) ||
