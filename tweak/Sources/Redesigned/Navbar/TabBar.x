@@ -659,7 +659,7 @@ static const NSUInteger kFadeStops = 7;
     NSMutableArray *colors = [NSMutableArray array], *locations = [NSMutableArray array];
     for (NSUInteger i = 0; i < kFadeStops; i++) {
         CGFloat t = (CGFloat)i / (kFadeStops - 1);
-        [colors addObject:(id)[UIColor colorWithWhite:0 alpha:0.04 * t * t * (3 - 2 * t)].CGColor];
+        [colors addObject:(id)[UIColor colorWithWhite:0 alpha:0.03 * t * t * (3 - 2 * t)].CGColor];
         [locations addObject:@(t)];
     }
     _fade.colors = colors;
@@ -673,7 +673,7 @@ static const NSUInteger kFadeStops = 7;
     _motion.locations = @[@0, @0.52, @1];
     _motion.startPoint = CGPointMake(0, 0.5);
     _motion.endPoint = CGPointMake(1, 0.5);
-    _motion.opacity = 0.06;
+    _motion.opacity = 0.05;
     _motion.hidden = !SGFlag(SGRKeyNavbarMotionBackground, NO);
     [self.layer insertSublayer:_motion atIndex:0];
     [self.layer insertSublayer:_fade above:_motion];
