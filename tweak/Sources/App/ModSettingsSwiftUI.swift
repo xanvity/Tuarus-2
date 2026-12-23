@@ -319,7 +319,14 @@ private struct SGTaurusSettingsRoot: View {
                     .foregroundStyle(theme.isChristmas ? Color(red: 0.96, green: 0.94, blue: 0.90) : .white.opacity(0.75))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .taurusLiquidGlass(cornerRadius: 10, theme: theme)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.black.opacity(0.55))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(theme.borderColor, lineWidth: 0.75)
+                            )
+                    )
             }
             .padding(14)
         }
@@ -347,8 +354,14 @@ private struct SGTaurusSettingsRoot: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .taurusLiquidGlass(cornerRadius: 14, theme: theme)
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(search.isEmpty ? theme.borderColor : theme.accentColor.opacity(0.65), lineWidth: 0.75))
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(theme.tintColor)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(search.isEmpty ? theme.borderColor : theme.accentColor.opacity(0.65), lineWidth: 0.75)
+                )
+        )
     }
 
     private func sectionJumpRail(theme: SGTaurusThemeSnapshot) -> some View {
@@ -378,10 +391,12 @@ private struct SGTaurusSettingsRoot: View {
                 .padding(.vertical, 6)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(isSelected ? (theme.isChristmas ? theme.secondaryAccent : theme.accentColor) : Color.clear)
+                        .fill(isSelected ? (theme.isChristmas ? theme.secondaryAccent : theme.accentColor) : theme.tintColor)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(isSelected ? theme.accentColor.opacity(0.85) : theme.borderColor, lineWidth: 0.75)
+                        )
                 )
-                .taurusLiquidGlass(cornerRadius: 12, theme: theme)
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(isSelected ? theme.accentColor.opacity(0.85) : theme.borderColor, lineWidth: 0.75))
         }
         .buttonStyle(.plain)
     }
