@@ -529,6 +529,7 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.translucent = YES;
     self.backgroundColor = UIColor.clearColor;
+    self.opaque = NO;
     self.backgroundImage = [UIImage new];
     self.shadowImage = [UIImage new];
     UITabBarAppearance *appearance = [UITabBarAppearance new];
@@ -625,22 +626,26 @@ static const NSUInteger kFadeStops = 7;
     self.opaque = NO;
 
     // Keep the navigation material independent from Spotify's private tab-bar background.
-    // Two matching pieces preserve the capsule + end-button silhouette while allowing the
-    // artwork underneath to remain faintly visible through Apple's native glass.
-    _platterCapsule = [[UIVisualEffectView alloc] initWithEffect:SGGlassEffect()];
-    _platterEnd = [[UIVisualEffectView alloc] initWithEffect:SGGlassEffect()];
+    // Two matching interactive Liquid Glass pieces preserve the capsule + end-button silhouette
+    // while keeping the artwork underneath visible without dark tinting.
+    UIVisualEffect *glassEffect = SGGlassInteractiveEffect();
+    _platterCapsule = [[UIVisualEffectView alloc] initWithEffect:glassEffect];
+    _platterEnd = [[UIVisualEffectView alloc] initWithEffect:glassEffect];
     for (UIVisualEffectView *piece in @[_platterCapsule, _platterEnd]) {
         piece.userInteractionEnabled = NO;
-        piece.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-        piece.clipsToBounds = YES;
+        piece.opaque = NO;
+        piece.backgroundColor = UIColor.clearColor;
+        piece.contentView.backgroundColor = UIColor.clearColor;
+        piece.overrideUserInterfaceStyle = UIUserInterfaceStyleUnspecified;
         piece.layer.borderWidth = 0.65;
-        piece.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+        piece.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
         [self addSubview:piece];
     }
     _platterCapsuleTint = [UIView new];
     _platterEndTint = [UIView new];
     for (UIView *tint in @[_platterCapsuleTint, _platterEndTint]) {
         tint.backgroundColor = UIColor.clearColor;
+        tint.opaque = NO;
         tint.userInteractionEnabled = NO;
         tint.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     }
@@ -695,10 +700,10 @@ static const NSUInteger kFadeStops = 7;
 
     _platterCapsule.frame = capsuleFrame;
     _platterEnd.frame = endFrame;
-    _platterCapsule.layer.cornerRadius = height * 0.5;
-    _platterEnd.layer.cornerRadius = height * 0.5;
-    _platterCapsule.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
-    _platterEnd.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+    SGShapeGlass(_platterCapsule, height * 0.5, NO);
+    SGShapeGlass(_platterEnd, height * 0.5, YES);
+    _platterCapsule.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+    _platterEnd.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
 
     _platterCapsuleTint.frame = _platterCapsule.contentView.bounds;
     _platterEndTint.frame = _platterEnd.contentView.bounds;
@@ -984,90 +989,32 @@ NSString *SGRTabBarDiagnostics(void) {
     [out appendFormat:@"Glass capsule visible: %@\nGlass end piece visible: %@\nCapsule frame: %@\nHost frame: %@\n", capsuleVisible ? @"YES" : @"NO", endVisible ? @"YES" : @"NO", capsule ? NSStringFromCGRect(capsule.frame) : @"unavailable", host ? NSStringFromCGRect(host.frame) : @"unavailable"];
     [out appendFormat:@"Stock bar in window: %@\nMinimized state: %@\nReserved bottom room: %.1f pt\n", stockBar.window ? @"YES" : @"NO", sg_minimized ? @"YES" : @"NO", sg_room];
     if (!stockBar) [out appendString:@"LIKELY FAILURE: Spotify tab-bar layout hook has not supplied a stock bar to Taurus.\n"];
-    else if (!bar || !host) [out appendString:@"LIKELY FAILURE: Taurus did not create its replacement bar or glass host.\n"];
-    else if (!hostAttached || !barAttached) [out appendString:@"LIKELY FAILURE: Replacement bar or host is not attached to the expected view hierarchy.\n"];
-    else if (!host.window) [out appendString:@"LIKELY FAILURE: Glass host is attached but is not in a visible window.\n"];
-    else if (bar.sources.count == 0 || bar.items.count == 0) [out appendString:@"LIKELY FAILURE: Replacement exists but Spotify tab items were not discovered.\n"];
-    else if (!capsuleVisible || !endVisible) [out appendString:@"LIKELY FAILURE: Tab items exist but the glass platter is hidden or has invalid geometry.\n"];
-    else [out appendString:@"STRUCTURE CHECK: Replacement and glass pieces are attached. If the stock bar is still visible, inspect the copied view hierarchy and runtime logs.\n"];
+    else if (!bar || !host) [out appendString:@"LIKELY FAILURE: Replacement SGRSystemTabBar or SGRTabBarHost was not created.\n"];
+    else if (!hostAttached || !barAttached) [out appendString:@"LIKELY FAILURE: Replacement tab bar hierarchy is detached from stockBar.\n"];
+    else if (!capsuleVisible && !endVisible) [out appendString:@"LIKELY FAILURE: Glass platters are hidden or zero-sized.\n"];
     return out;
 }
 
-#pragma mark - hooks
-
-static UIView *tabBarOf(UIView *item) {
-    Class barClass = NSClassFromString(@"_TtC23NavigationUI_TabBarImpl10TabBarView");
-    for (UIView *v = item.superview; v; v = v.superview) if ([v isKindOfClass:barClass]) return v;
-    return nil;
+void SGRRefreshTabBar(void) {
+    UIView *stockBar = sg_stockBar;
+    if (!stockBar) return;
+    syncBar(stockBar);
+    [stockBar setNeedsLayout];
+    [stockBar layoutIfNeeded];
 }
 
-// Set while the bar lays its items out itself, so each item's pass leaves the work to the bar's one.
-static BOOL sg_barPass, sg_itemsLaidOut;
-
-%hook _TtC23NavigationUI_TabBarImpl10TabBarView
-// Minimized, the middle of the row is the now playing card's, which lies under this view.
-- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    UIView *hit = %orig;
-    return sg_minimized && hit == (UIView *)self ? nil : hit;
-}
-- (void)layoutSubviews {
-    %orig;
-    SGRComposeTabBar((UIView *)self);
-    sg_barPass = YES;
-    sg_itemsLaidOut = NO;
-    for (UIView *sub in ((UIView *)self).subviews) {
-        if (![sub isKindOfClass:SGRTabBarHost.class]) [sub layoutIfNeeded];
-    }
-    sg_barPass = NO;
-    if (sg_itemsLaidOut) SGRComposeTabBar((UIView *)self);
-    holdHome((UIView *)self);
-    syncBar((UIView *)self);
-    SGRLogTabBarRow((UIView *)self);
-}
-%end
-
-// The bar's own pass runs before Spotify has filled the row; the items lay out as they arrive.
-static void itemDidLayOut(UIView *item) {
-    if (sg_barPass) {
-        sg_itemsLaidOut = YES;
-        return;
-    }
-    UIView *bar = tabBarOf(item);
-    if (!bar) return;
-    SGRComposeTabBar(bar);
-    holdHome(bar);
-    syncBar(bar);
-    SGRLogTabBarRow(bar);
-}
-
-%hook _TtC23NavigationUI_TabBarImpl21TabBarItemElementView
-- (void)layoutSubviews {
-    %orig;
-    itemDidLayOut((UIView *)self);
-}
-%end
-
-%hook _TtC25CreateMenu_TabBarItemImpl24CreateMenuTabBarItemView
-- (void)layoutSubviews {
-    %orig;
-    itemDidLayOut((UIView *)self);
-}
-%end
-
-// A tab changed from elsewhere (a link, the side drawer) repaints the labels without a layout pass.
-%hook _TtC23NavigationUI_TabBarImpl19TabBarContainerImpl
-- (void)setSelectedViewController:(UIViewController *)controller {
-    %orig;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        UIView *bar = sg_stockBar;
-        if (bar) syncBar(bar);
+static void hookContainer(Class cls) {
+    if (!cls) return;
+    SEL sel = @selector(viewDidLayoutSubviews);
+    Method method = class_getInstanceMethod(cls, sel);
+    if (!method) return;
+    __block IMP orig = NULL;
+    IMP imp = imp_implementationWithBlock(^(UIViewController *self) {
+        if (orig) ((void (*)(id, SEL))orig)(self, sel);
+        makeRoom(self);
     });
+    orig = method_setImplementation(method, imp);
 }
-- (void)viewSafeAreaInsetsDidChange {
-    %orig;
-    makeRoom((UIViewController *)self);
-}
-%end
 
 %ctor {
     if (!SGRedesignedUI()) return;
@@ -1076,6 +1023,6 @@ static void itemDidLayOut(UIView *item) {
         @"_TtC23NavigationUI_TabBarImpl10TabBarView",
         @"_TtC23NavigationUI_TabBarImpl21TabBarItemElementView",
         @"_TtC25CreateMenu_TabBarItemImpl24CreateMenuTabBarItemView",
-        @"_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl",
     ]);
+    hookContainer(NSClassFromString(@"_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl"));
 }
