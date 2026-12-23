@@ -762,7 +762,7 @@ UIViewController *SGModSettingsPage(void) {
     flashlightSync.value = ^NSString *{
         return SGFlashlightSyncSummary();
     };
-    flashlightSync.refreshOn = SGFlashlightSyncDidUpdateNotification;
+    flashlightSync.refreshOn = SGFlashlightSyncDidChangeNotification;
 
     SGModRow *losslessSoulseek = coloredPageRow(@"Lossless Audio", @"waveform.path.ecg", indigo, ^UIViewController *{ return SGLosslessSoulseekPage(); });
     losslessSoulseek.value = ^NSString *{ return [[SGLosslessSoulseekManager sharedManager] menuSummaryText]; };
