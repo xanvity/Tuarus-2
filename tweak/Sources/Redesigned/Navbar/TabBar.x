@@ -217,7 +217,7 @@ static UIImage *glyphOf(UIView *item, BOOL active) {
                 break;
             }
         }
-        if (SGFlag(SGRKeyNavbarAppleIcons, NO) || SGAppearanceModeStored() == SGAppearanceModeAppleMusic) {
+        if (SGFlag(SGRKeyNavbarAppleIcons, NO) || SGFlag(SGRKeyNavbarAppleMusicLiquid, NO) || SGAppearanceModeStored() == SGAppearanceModeAppleMusic) {
             NSString *symbol = appleMusicSymbolForTab(title);
             if (symbol) return customGlyph(symbol, YES);
         }
@@ -684,7 +684,25 @@ static const NSUInteger kFadeStops = 7;
     _platterEnd.hidden = !visible;
     if (!visible || CGRectIsEmpty(pill) || !isfinite(pill.size.width) || !isfinite(pill.size.height)) return;
 
+    BOOL appleLiquid = SGFlag(SGRKeyNavbarAppleMusicLiquid, NO);
     CGFloat height = MIN(pill.size.height, pill.size.width);
+    if (appleLiquid) {
+        height = MIN(64.0, MAX(56.0, height));
+        CGFloat width = MAX(1.0, self.bounds.size.width - 24.0);
+        CGRect frame = CGRectMake((self.bounds.size.width - width) * 0.5,
+                                  (self.bounds.size.height - height) * 0.5, width, height);
+        _platterCapsule.frame = frame;
+        _platterEnd.hidden = YES;
+        _platterCapsule.layer.cornerRadius = height * 0.5;
+        _platterCapsule.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.23].CGColor;
+        _platterCapsuleTint.frame = _platterCapsule.contentView.bounds;
+        _platterCapsuleTint.layer.cornerRadius = height * 0.5;
+        _platterCapsuleTint.backgroundColor = [UIColor colorWithWhite:0 alpha:0.13];
+        return;
+    }
+    _platterEnd.hidden = NO;
+    _platterCapsule.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+    _platterCapsuleTint.backgroundColor = [UIColor colorWithWhite:0 alpha:0.22];
     CGFloat endWidth = height;
     CGFloat gap = 8.0;
     CGRect endFrame = CGRectMake(CGRectGetMaxX(pill) - endWidth, CGRectGetMinY(pill), endWidth, height);
@@ -851,7 +869,7 @@ static void syncBar(UIView *stockBar) {
     NSArray<UIView *> *sources = tabItems(stockBar);
     if (!sources.count) return;
     // An item with no title is drawn by UIKit as its glyph alone, centred, on a bar of the same height.
-    BOOL hideLabels = SGFlag(SGRKeyNavbarHideLabels, YES);
+    BOOL hideLabels = SGFlag(SGRKeyNavbarHideLabels, SGFlag(SGRKeyNavbarAppleMusicLiquid, NO) ? NO : YES);
 
     if (![sources isEqualToArray:bar.sources]) {
         NSMutableArray<UITabBarItem *> *items = [NSMutableArray array];
@@ -934,7 +952,7 @@ NSString *SGRTabBarDiagnostics(void) {
     BOOL endVisible = endPiece && !endPiece.hidden && endPiece.alpha > 0.01 && !CGRectIsEmpty(endPiece.frame);
     NSMutableString *out = [NSMutableString string];
     [out appendFormat:@"TAURUS TAB BAR DIAGNOSTICS\nDate: %@\niOS: %@\nSpotify bundle: %@\n", [NSDate date], UIDevice.currentDevice.systemVersion, NSBundle.mainBundle.bundleIdentifier ?: @"unknown"];
-    [out appendFormat:@"Custom navbar enabled: %@\nRedesigned UI active: %@\n", SGEnabled(SGRKeyNavbar) ? @"YES" : @"NO", SGRedesignedUI() ? @"YES" : @"NO"];
+    [out appendFormat:@"Custom navbar enabled: %@\nApple Music Liquid Layout: %@\nRedesigned UI active: %@\n", SGEnabled(SGRKeyNavbar) ? @"YES" : @"NO", SGFlag(SGRKeyNavbarAppleMusicLiquid, NO) ? @"YES" : @"NO", SGRedesignedUI() ? @"YES" : @"NO"];
     [out appendFormat:@"Spotify tab-bar class found: %@\nTab item class found: %@\nCreate-menu item class found: %@\nContainer class found: %@\n", stockClass ? @"YES" : @"NO", itemClass ? @"YES" : @"NO", createClass ? @"YES" : @"NO", containerClass ? @"YES" : @"NO"];
     [out appendFormat:@"Stock tab bar detected: %@\nReplacement object created: %@\nReplacement host attached: %@\n", stockBar ? @"YES" : @"NO", bar ? @"YES" : @"NO", hostAttached ? @"YES" : @"NO"];
     [out appendFormat:@"Replacement attached to host: %@\nHost in window: %@\nHost hidden: %@\nHost alpha: %.2f\n", barAttached ? @"YES" : @"NO", host.window ? @"YES" : @"NO", host.hidden ? @"YES" : @"NO", host.alpha];
@@ -946,7 +964,7 @@ NSString *SGRTabBarDiagnostics(void) {
     else if (!hostAttached || !barAttached) [out appendString:@"LIKELY FAILURE: Replacement bar or host is not attached to the expected view hierarchy.\n"];
     else if (!host.window) [out appendString:@"LIKELY FAILURE: Glass host is attached but is not in a visible window.\n"];
     else if (bar.sources.count == 0 || bar.items.count == 0) [out appendString:@"LIKELY FAILURE: Replacement exists but Spotify tab items were not discovered.\n"];
-    else if (!capsuleVisible || !endVisible) [out appendString:@"LIKELY FAILURE: Tab items exist but the glass platter is hidden or has invalid geometry.\n"];
+    else if (!capsuleVisible || (!SGFlag(SGRKeyNavbarAppleMusicLiquid, NO) && !endVisible)) [out appendString:@"LIKELY FAILURE: Tab items exist but the glass platter is hidden or has invalid geometry.\n"];
     else [out appendString:@"STRUCTURE CHECK: Replacement and glass pieces are attached. If the stock bar is still visible, inspect the copied view hierarchy and runtime logs.\n"];
     return out;
 }
