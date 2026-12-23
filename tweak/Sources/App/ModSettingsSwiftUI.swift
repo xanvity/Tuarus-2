@@ -198,6 +198,7 @@ private struct SGTaurusSettingsRoot: View {
 
     var body: some View {
         let currentTheme = theme
+        let publishers = refreshNotifications.map { NotificationCenter.default.publisher(for: $0) }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 consoleHeader(theme: currentTheme)
@@ -243,7 +244,14 @@ private struct SGTaurusSettingsRoot: View {
                                 }
                             }
                         }
-                        .taurusLiquidGlass(cornerRadius: 18, theme: currentTheme)
+                        .background(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(currentTheme.tintColor)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                        .strokeBorder(currentTheme.borderColor, lineWidth: currentTheme.isChristmas ? 0.9 : 0.75)
+                                )
+                        )
                         .padding(.horizontal, 16)
 
                         if let footer = section.footer, !footer.isEmpty {
@@ -270,7 +278,7 @@ private struct SGTaurusSettingsRoot: View {
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             revision += 1
         }
-        .onReceive(Publishers.MergeMany(refreshNotifications.map { NotificationCenter.default.publisher(for: $0) })) { _ in
+        .onReceive(Publishers.MergeMany(publishers)) { _ in
             revision += 1
         }
         .alert(alertTitle, isPresented: $showingAlert) {
