@@ -14,13 +14,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: taurus-2-ipa-${{ github.ref }}-intel
+  group: taurus-2-ipa-${{ github.ref }}-arm64
   cancel-in-progress: false
 
 jobs:
   build:
     name: Build Taurus 2
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       THEOS: ${{ github.workspace }}/theos
@@ -35,6 +35,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "Runner architecture: $(uname -m)"
+          if [ "$(uname -m)" != "arm64" ]; then
+            echo "::error::Taurus 2 must build on Apple Silicon ARM64."
+            exit 1
+          fi
           XCODE="/Applications/Xcode_26.5.app/Contents/Developer"
           if [ ! -d "$XCODE" ]; then
             echo "::error::Xcode 26.5 was not found on this runner."
