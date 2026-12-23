@@ -1,66 +1,131 @@
-name: Build IPA from your own Spotify IPA
+name: Build Taurus 2 IPA
 
 on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
   workflow_dispatch:
     inputs:
       ipa_url:
-        description: "Direct link to a decrypted Spotify IPA"
-        required: true
+        description: "Optional direct link to a decrypted Spotify IPA (defaults to the current build source)"
+        required: false
         type: string
-      upload_method:
-        description: "Where to put the result"
-        default: artifacts
-        type: choice
-        options: [artifacts, filebin, both]
 
-env:
-  THEOS: ${{ github.workspace }}/theos
+permissions:
+  contents: read
+
+concurrency:
+  group: taurus-2-ipa-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
-    runs-on: macos-latest
+    name: Build Taurus 2
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      THEOS: ${{ github.workspace }}/theos
+      TAURUS_INCREMENTAL_BUILD: "0"
+      IPA_URL: ${{ inputs.ipa_url || secrets.SPOTIFY_IPA_URL || 'https://files.catbox.moe/qa5eyg.ipa' }}
+
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout Taurus 2
+        uses: actions/checkout@v4
 
-      - uses: levibostian/action-hide-sensitive-inputs@v1
-
-      - uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
-
-      - uses: actions/checkout@v5
-        with:
-          repository: theos/theos
-          path: theos
-          submodules: recursive
-
-      - name: Install tools
+      - name: Select Xcode 26.5
+        shell: bash
         run: |
+          set -euo pipefail
+          XCODE="/Applications/Xcode_26.5.app/Contents/Developer"
+          if [ ! -d "$XCODE" ]; then
+            echo "::error::Xcode 26.5 was not found on this runner."
+            ls -1 /Applications | grep -i Xcode || true
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$XCODE" >> "$GITHUB_ENV"
+          sudo xcode-select --switch "$XCODE"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
           brew install make dpkg ldid
-          python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
+          if ! command -v uv >/dev/null 2>&1; then
+            curl -LsSf https://astral.sh/uv/install.sh | sh
+          fi
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          uv tool install 'cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw'
+          gmake --version
+          dpkg-deb --version
+          ldid -h >/dev/null 2>&1 || true
+          cyan --help >/dev/null
 
-      - name: Download IPA
+      - name: Install Theos
+        shell: bash
         run: |
-          mkdir -p ipa
-          curl -fsSL "${{ inputs.ipa_url }}" -o ipa/spotify.ipa
-          case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
+          set -euo pipefail
+          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          test -d "$THEOS/sdks"
 
-      - run: make release
+      - name: Download decrypted Spotify IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ipa out
+          curl -fL --retry 3 --retry-delay 2 "$IPA_URL" -o ipa/spotify.ipa
+          test -s ipa/spotify.ipa
+          file ipa/spotify.ipa
+          unzip -tq ipa/spotify.ipa
 
-      - uses: actions/upload-artifact@v5
-        if: inputs.upload_method != 'filebin'
+      - name: Build Taurus 2 IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x scripts/pipeline.sh
+          bash ./scripts/pipeline.sh ipa/spotify.ipa --no-flex -o out/Taurus.ipa
+          test -s out/Taurus.ipa
+          zip -0 -j out/Taurus_ipa.zip out/Taurus.ipa
+          shasum -a 256 out/Taurus.ipa | tee out/Taurus.ipa.sha256
+
+      - name: Collect failure diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          set +e
+          mkdir -p out
+          {
+            echo "Taurus 2 GitHub Actions failure"
+            echo "Commit: $GITHUB_SHA"
+            echo "Branch: $GITHUB_REF_NAME"
+            echo "Runner: $RUNNER_OS"
+            echo ""
+            if [ -f out/build-diagnostics.txt ]; then
+              cat out/build-diagnostics.txt
+            fi
+            if [ -f out/pipeline-build.log ]; then
+              echo ""
+              echo "=== Theos build log (last 400 lines) ==="
+              tail -n 400 out/pipeline-build.log
+            fi
+          } > out/failure-summary.txt
+
+      - name: Upload Taurus 2 build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: spoti.ipa
-          path: out/*.ipa
-          if-no-files-found: error
-
-      - name: Upload to filebin.net
-        if: inputs.upload_method != 'artifacts'
-        run: |
-          BIN="spotifyglass-${{ github.run_id }}"
-          echo "### filebin.net download" >> "$GITHUB_STEP_SUMMARY"
-          for f in out/*.ipa; do
-            curl -fsS -X POST -H "Content-Type: application/octet-stream" --data-binary "@$f" "https://filebin.net/$BIN/$(basename "$f")" >/dev/null
-            echo "- https://filebin.net/$BIN/$(basename "$f")" >> "$GITHUB_STEP_SUMMARY"
-          done
-          echo "- _filebin deletes bins after a few days of inactivity, download promptly._" >> "$GITHUB_STEP_SUMMARY"
+          name: Taurus-2-Build-${{ github.run_number }}
+          if-no-files-found: warn
+          path: |
+            out/Taurus.ipa
+            out/Taurus_ipa.zip
+            out/Taurus.ipa.sha256
+            out/failure-summary.txt
+            out/build-diagnostics.txt
+            out/pipeline-build.log
+            tweak/packages/*.deb
