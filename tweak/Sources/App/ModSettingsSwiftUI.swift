@@ -3,7 +3,10 @@ import SwiftUI
 
 private struct SGTaurusHero: UIViewRepresentable {
     let view: UIView
-    func makeUIView(context: Context) -> UIView { view }
+    func makeUIView(context: Context) -> UIView {
+        view.translatesAutoresizingMaskIntoConstraints = true
+        return view
+    }
     func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
@@ -104,34 +107,6 @@ private struct SGTaurusThemeSnapshot {
     }
 }
 
-private struct SGTaurusLiquidGlass: ViewModifier {
-    var cornerRadius: CGFloat
-    var theme: SGTaurusThemeSnapshot
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        Group {
-            if #available(iOS 26.0, *) {
-                content
-                    .background(theme.tintColor, in: shape)
-                    .glassEffect(.clear, in: shape)
-                    .overlay(shape.strokeBorder(theme.borderColor, lineWidth: theme.isChristmas ? 0.9 : 0.75))
-            } else {
-                content
-                    .background(theme.tintColor, in: shape)
-                    .background(.ultraThinMaterial.opacity(0.45), in: shape)
-                    .overlay(shape.strokeBorder(theme.borderColor, lineWidth: theme.isChristmas ? 0.9 : 0.75))
-            }
-        }
-    }
-}
-
-private extension View {
-    func taurusLiquidGlass(cornerRadius: CGFloat = 16, theme: SGTaurusThemeSnapshot) -> some View {
-        modifier(SGTaurusLiquidGlass(cornerRadius: cornerRadius, theme: theme))
-    }
-}
-
 private struct SGTaurusSectionDisplay: Identifiable {
     let id: Int
     let section: SGModSection
@@ -144,19 +119,16 @@ private struct SGTaurusSettingsRoot: View {
     let hero: UIView
     @State private var search = ""
     @State private var selectedSectionID: Int? = nil
+    @State private var themeSnapshot: SGTaurusThemeSnapshot = SGTaurusThemeSnapshot.current()
     @State private var revision = 0
     @State private var alertTitle = ""
     @State private var alertMessage = ""
     @State private var showingAlert = false
 
-    private var theme: SGTaurusThemeSnapshot {
-        _ = revision
-        return SGTaurusThemeSnapshot.current()
-    }
-    private var accent: Color { theme.accentColor }
+    private var accent: Color { themeSnapshot.accentColor }
     private var canvas: Color { .black }
     private var hairline: Color {
-        theme.isChristmas ? Color(red: 0.96, green: 0.94, blue: 0.90).opacity(0.16) : Color.white.opacity(0.10)
+        themeSnapshot.isChristmas ? Color(red: 0.96, green: 0.94, blue: 0.90).opacity(0.16) : Color.white.opacity(0.10)
     }
 
     private var refreshNotifications: [Notification.Name] {
@@ -197,7 +169,7 @@ private struct SGTaurusSettingsRoot: View {
     }
 
     var body: some View {
-        let currentTheme = theme
+        let currentTheme = themeSnapshot
         let publishers = refreshNotifications.map { NotificationCenter.default.publisher(for: $0) }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
@@ -276,10 +248,10 @@ private struct SGTaurusSettingsRoot: View {
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 76) }
         .preferredColorScheme(.dark)
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
-            revision += 1
+            refreshThemeAndRevision()
         }
         .onReceive(Publishers.MergeMany(publishers)) { _ in
-            revision += 1
+            refreshThemeAndRevision()
         }
         .alert(alertTitle, isPresented: $showingAlert) {
             Button("OK", role: .cancel) {}
@@ -287,6 +259,16 @@ private struct SGTaurusSettingsRoot: View {
                 Button("Open GitHub") { SGOpenURL(SGRepoURL) }
             }
         } message: { Text(alertMessage) }
+    }
+
+    private func refreshThemeAndRevision() {
+        let nextTheme = SGTaurusThemeSnapshot.current()
+        if nextTheme.presetIndex != themeSnapshot.presetIndex
+            || nextTheme.label != themeSnapshot.label
+            || nextTheme.isChristmas != themeSnapshot.isChristmas {
+            themeSnapshot = nextTheme
+        }
+        revision += 1
     }
 
     private func consoleHeader(theme: SGTaurusThemeSnapshot) -> some View {
@@ -449,7 +431,7 @@ private struct SGTaurusSettingsRoot: View {
                         .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(row.color.map { Color(uiColor: $0) } ?? .white)
                     if let subtitle = row.subtitle, !subtitle.isEmpty {
-                        Text(subtitle).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(subtitle).font(.system(size: 11.5)).foregroundStyle(.secondary)
                     }
                     if let progress = row.progress, progress() >= 0 {
                         ProgressView(value: min(1, progress())).tint(rowAccent).padding(.top, 4)
