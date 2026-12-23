@@ -46,17 +46,47 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
+      - name: Cache cyan and uv packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/uv
+            ~/.local/share/uv/tools
+            ~/.local/bin/cyan
+          key: taurus-cyan-macos-${{ runner.arch }}-v1
+          restore-keys: |
+            taurus-cyan-macos-${{ runner.arch }}-
+
       - name: Install build dependencies
         shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
           set -euo pipefail
-          brew install make dpkg ldid
+
+          missing=()
+          command -v gmake >/dev/null 2>&1 || missing+=(make)
+          command -v dpkg-deb >/dev/null 2>&1 || missing+=(dpkg)
+          command -v ldid >/dev/null 2>&1 || missing+=(ldid)
+          if [ "${#missing[@]}" -gt 0 ]; then
+            brew install "${missing[@]}"
+          else
+            echo "All required Homebrew tools are already installed."
+          fi
+
           if ! command -v uv >/dev/null 2>&1; then
             curl -LsSf https://astral.sh/uv/install.sh | sh
           fi
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.local/bin:$PATH"
-          uv tool install 'cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw'
+
+          if ! command -v cyan >/dev/null 2>&1; then
+            uv tool install 'cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw'
+          else
+            echo "Using cached cyan installation."
+          fi
+
           gmake --version
           dpkg-deb --version
           ldid -h >/dev/null 2>&1 || true
