@@ -47,9 +47,16 @@ private struct SGTaurusThemeSnapshot {
             "Taurus", "Midnight Rain", "Ocean Abyss", "Christmas",
             "Sunset", "Custom", "Cyberpunk", "Deep Space"
         ]
+        let fallbackRGB = rgbTable[0]
+        let fallbackColor = Color(
+            red: Double((fallbackRGB >> 16) & 255) / 255.0,
+            green: Double((fallbackRGB >> 8) & 255) / 255.0,
+            blue: Double(fallbackRGB & 255) / 255.0
+        )
         let accent: Color
         if index == 5 {
-            accent = Color(uiColor: SGRedesignedUIStored() ? SGRAccentColor() : SGAccentColor())
+            let customUI: UIColor? = SGRedesignedUIStored() ? SGRAccentColor() : SGAccentColor()
+            accent = customUI.map { Color(uiColor: $0) } ?? fallbackColor
         } else {
             let rgb = rgbTable[index]
             accent = Color(
@@ -59,7 +66,6 @@ private struct SGTaurusThemeSnapshot {
             )
         }
         let cranberry = Color(red: 0.82, green: 0.18, blue: 0.27)
-        let ivory = Color(red: 0.96, green: 0.94, blue: 0.90)
         let secondaryAccent = isChristmas ? cranberry : accent.opacity(0.75)
         let tintColor = isChristmas ? cranberry.opacity(0.14) : accent.opacity(0.08)
         let borderColor = isChristmas ? cranberry.opacity(0.42) : Color.white.opacity(0.16)
