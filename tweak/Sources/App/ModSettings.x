@@ -40,6 +40,7 @@
 #import "Shared/TaurusIntro/TaurusOnboarding.h"
 #import "Shared/AppTranslator/SGAppTranslator.h"
 #import "Shared/BackgroundStickers/BackgroundStickers.h"
+#import "Shared/Wallpapers/Wallpapers.h"
 
 static const CGFloat kRowHeight __unused = 56;
 static char kInsetKey __unused, kRowKey __unused, kSettingsRowGlassKey __unused;
@@ -687,6 +688,7 @@ UIViewController *SGModSettingsPage(void) {
     }
     [topUiRows addObjectsFromArray:@[
         coloredPageRow(@"Taurus Themes", @"paintpalette", purple, ^UIViewController *{ return SGTaurusThemesPage(); }),
+        coloredPageRow(@"Wallpapers", @"photo.on.rectangle.angled", purple, ^UIViewController *{ return SGWallpapersPage(); }),
         coloredPageRow(@"Appearance", @"slider.horizontal.3", blue, ^UIViewController *{ return SGAppearanceSettingsPage(); }),
         coloredPageRow(@"Tab bar", @"dock.rectangle", blue, ^UIViewController *{ return SGNavbarPage(); }),
     ]];
@@ -760,7 +762,7 @@ UIViewController *SGModSettingsPage(void) {
     flashlightSync.value = ^NSString *{
         return SGFlashlightSyncSummary();
     };
-    flashlightSync.refreshOn = SGFlashlightSyncDidChangeNotification;
+    flashlightSync.refreshOn = SGFlashlightSyncDidUpdateNotification;
 
     SGModRow *losslessSoulseek = coloredPageRow(@"Lossless Audio", @"waveform.path.ecg", indigo, ^UIViewController *{ return SGLosslessSoulseekPage(); });
     losslessSoulseek.value = ^NSString *{ return [[SGLosslessSoulseekManager sharedManager] menuSummaryText]; };
