@@ -621,7 +621,7 @@ async function gitlabText(accessToken, path) {
     throw error;
   }
   const contentType = response.headers.get('content-type') || '';
-  if (/text\\/html/i.test(contentType)) {
+  if (contentType.toLowerCase().includes('text/html')) {
     throw new Error('GitLab returned HTML instead of repository text; request may have been redirected or blocked.');
   }
   return text;
