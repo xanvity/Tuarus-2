@@ -638,7 +638,7 @@ static const NSUInteger kFadeStops = 7;
         piece.contentView.backgroundColor = UIColor.clearColor;
         piece.overrideUserInterfaceStyle = UIUserInterfaceStyleUnspecified;
         piece.layer.borderWidth = 0.65;
-        piece.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+        piece.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.20].CGColor;
         [self addSubview:piece];
     }
     _platterCapsuleTint = [UIView new];
@@ -659,7 +659,7 @@ static const NSUInteger kFadeStops = 7;
     NSMutableArray *colors = [NSMutableArray array], *locations = [NSMutableArray array];
     for (NSUInteger i = 0; i < kFadeStops; i++) {
         CGFloat t = (CGFloat)i / (kFadeStops - 1);
-        [colors addObject:(id)[UIColor colorWithWhite:0 alpha:0.06 * t * t * (3 - 2 * t)].CGColor];
+        [colors addObject:(id)[UIColor colorWithWhite:0 alpha:0.04 * t * t * (3 - 2 * t)].CGColor];
         [locations addObject:@(t)];
     }
     _fade.colors = colors;
@@ -673,7 +673,7 @@ static const NSUInteger kFadeStops = 7;
     _motion.locations = @[@0, @0.52, @1];
     _motion.startPoint = CGPointMake(0, 0.5);
     _motion.endPoint = CGPointMake(1, 0.5);
-    _motion.opacity = 0.08;
+    _motion.opacity = 0.06;
     _motion.hidden = !SGFlag(SGRKeyNavbarMotionBackground, NO);
     [self.layer insertSublayer:_motion atIndex:0];
     [self.layer insertSublayer:_fade above:_motion];
@@ -702,8 +702,8 @@ static const NSUInteger kFadeStops = 7;
     _platterEnd.frame = endFrame;
     SGShapeGlass(_platterCapsule, height * 0.5, NO);
     SGShapeGlass(_platterEnd, height * 0.5, YES);
-    _platterCapsule.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
-    _platterEnd.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.22].CGColor;
+    _platterCapsule.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.20].CGColor;
+    _platterEnd.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.20].CGColor;
 
     _platterCapsuleTint.frame = _platterCapsule.contentView.bounds;
     _platterEndTint.frame = _platterEnd.contentView.bounds;
@@ -719,10 +719,10 @@ static const NSUInteger kFadeStops = 7;
         _capsuleReflection.startPoint = CGPointMake(0.5, 0.0);
         _capsuleReflection.endPoint = CGPointMake(0.5, 1.0);
         _capsuleReflection.colors = @[
-            (id)[UIColor colorWithWhite:1 alpha:0.20].CGColor,
-            (id)[UIColor colorWithWhite:1 alpha:0.055].CGColor,
+            (id)[UIColor colorWithWhite:1 alpha:0.18].CGColor,
+            (id)[UIColor colorWithWhite:1 alpha:0.045].CGColor,
             (id)[UIColor colorWithWhite:1 alpha:0.0].CGColor,
-            (id)[UIColor colorWithWhite:1 alpha:0.025].CGColor
+            (id)[UIColor colorWithWhite:1 alpha:0.02].CGColor
         ];
         _capsuleReflection.locations = @[@0.0, @0.16, @0.68, @1.0];
         [_platterCapsuleTint.layer addSublayer:_capsuleReflection];
@@ -732,10 +732,10 @@ static const NSUInteger kFadeStops = 7;
         _endReflection.startPoint = CGPointMake(0.5, 0.0);
         _endReflection.endPoint = CGPointMake(0.5, 1.0);
         _endReflection.colors = @[
-            (id)[UIColor colorWithWhite:1 alpha:0.20].CGColor,
-            (id)[UIColor colorWithWhite:1 alpha:0.055].CGColor,
+            (id)[UIColor colorWithWhite:1 alpha:0.18].CGColor,
+            (id)[UIColor colorWithWhite:1 alpha:0.045].CGColor,
             (id)[UIColor colorWithWhite:1 alpha:0.0].CGColor,
-            (id)[UIColor colorWithWhite:1 alpha:0.025].CGColor
+            (id)[UIColor colorWithWhite:1 alpha:0.02].CGColor
         ];
         _endReflection.locations = @[@0.0, @0.16, @0.68, @1.0];
         [_platterEndTint.layer addSublayer:_endReflection];
