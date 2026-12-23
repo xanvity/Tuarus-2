@@ -70,14 +70,19 @@ jobs:
         run: |
           set -euo pipefail
 
-          missing=()
-          command -v gmake >/dev/null 2>&1 || missing+=(make)
-          command -v dpkg-deb >/dev/null 2>&1 || missing+=(dpkg)
-          command -v ldid >/dev/null 2>&1 || missing+=(ldid)
-          if [ "${#missing[@]}" -gt 0 ]; then
-            brew install "${missing[@]}"
-          else
-            echo "All required Homebrew tools are already installed."
+          # Install each tool separately. Homebrew's dpkg dependency graph pulls
+          # several build-only formulae and can spend a long time compiling them.
+          if ! command -v gmake >/dev/null 2>&1; then
+            brew install make
+          fi
+
+          if ! command -v ldid >/dev/null 2>&1; then
+            brew install ldid
+          fi
+
+          if ! command -v dpkg-deb >/dev/null 2>&1; then
+            # Skip optional/build-time dependency upgrades on the hosted runner.
+            brew install --ignore-dependencies dpkg
           fi
 
           if ! command -v uv >/dev/null 2>&1; then
