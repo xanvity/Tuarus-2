@@ -475,9 +475,42 @@ private struct SGTaurusSettingsRoot: View {
         }
     }
 
+    private func resolveNavigationController() -> UINavigationController? {
+        var candidates: [UIViewController?] = [
+            owner,
+            owner.navigationController,
+            owner.presentedViewController,
+            owner.presentingViewController,
+            owner.presentingViewController?.navigationController,
+            SGTopController(),
+            SGTopController()?.navigationController,
+        ]
+        var seen = Set<ObjectIdentifier>()
+        while !candidates.isEmpty {
+            guard let current = candidates.removeFirst() else { continue }
+            let id = ObjectIdentifier(current)
+            if seen.contains(id) { continue }
+            seen.insert(id)
+            if let nav = current as? UINavigationController {
+                return nav
+            }
+            if let nav = current.navigationController {
+                return nav
+            }
+            candidates.append(current.presentedViewController)
+            candidates.append(current.presentingViewController)
+        }
+        return nil
+    }
+
     private func activate(_ row: SGModRow) {
         if let page = row.page?() {
-            owner.navigationController?.pushViewController(page, animated: true)
+            if let nav = resolveNavigationController() {
+                nav.pushViewController(page, animated: true)
+            } else {
+                let targetOwner = SGTopController() ?? owner
+                SGShowPage(targetOwner, page)
+            }
             return
         }
         row.action?()
