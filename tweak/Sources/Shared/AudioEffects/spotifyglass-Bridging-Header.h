@@ -1,7 +1,5 @@
 #import <UIKit/UIKit.h>
 #import "Core/SGUIMode.h"
-#import "Native/Appearance/Appearance.h"
-#import "Redesigned/Kit/SGRAccent.h"
 #import "Shared/AudioEffects/AudioEffects.h"
 #import "Shared/AudioEffects/AudioEffectsPage.h"
 #import "Settings/SGPageStyle.h"
