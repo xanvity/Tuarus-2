@@ -9,6 +9,13 @@
 #import <objc/message.h>
 
 static char kBarKey, kHostKey, kDockKey;
+
+@interface SGRTabBarHost : UIView
+- (void)setFadeVisible:(BOOL)visible;
+- (void)setMotionVisible:(BOOL)visible;
+- (void)setPlatterFrame:(CGRect)pill visible:(BOOL)visible;
+@end
+
 static __weak UIView *sg_stockBar;
 static CGFloat sg_room, sg_glassHeight;   // see "room for the glass bar"
 
@@ -584,12 +591,6 @@ static void applyMinimized(UIView *stockBar, BOOL animated) {
 
 static const CGFloat kFadeRise = 64;
 static const NSUInteger kFadeStops = 7;
-
-@interface SGRTabBarHost : UIView
-- (void)setFadeVisible:(BOOL)visible;
-- (void)setMotionVisible:(BOOL)visible;
-- (void)setPlatterFrame:(CGRect)pill visible:(BOOL)visible;
-@end
 
 @implementation SGRTabBarHost {
     CAGradientLayer *_fade;
