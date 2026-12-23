@@ -7,19 +7,20 @@ on:
     paths-ignore:
       - "**.md"
       - "docs/**"
+      - ".gitlab-ci.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: taurus-2-ipa-${{ github.ref }}
+  group: taurus-2-ipa-${{ github.ref }}-intel
   cancel-in-progress: false
 
 jobs:
   build:
     name: Build Taurus 2
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 60
     env:
       THEOS: ${{ github.workspace }}/theos
