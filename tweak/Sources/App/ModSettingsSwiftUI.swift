@@ -13,9 +13,34 @@ public final class SGTaurusSettingsSwiftUIFactory: NSObject {
     public static func makeController(sections: [SGModSection], owner: UIViewController, hero: UIView) -> UIViewController {
         let root = SGTaurusSettingsRoot(sections: sections, owner: owner, hero: hero)
         let host = UIHostingController(rootView: root)
-        host.view.backgroundColor = SGCustomBackgroundIsEnabled() ? .clear : .black
+        host.view.backgroundColor = .black
         host.view.overrideUserInterfaceStyle = .dark
         return host
+    }
+}
+
+private struct SGTaurusLiquidGlass: ViewModifier {
+    var cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        Group {
+            if #available(iOS 26.0, *) {
+                content
+                    .glassEffect(.regular, in: shape)
+                    .overlay(shape.strokeBorder(Color.white.opacity(0.13), lineWidth: 0.7))
+            } else {
+                content
+                    .background(.ultraThinMaterial, in: shape)
+                    .overlay(shape.strokeBorder(Color.white.opacity(0.11), lineWidth: 0.7))
+            }
+        }
+    }
+}
+
+private extension View {
+    func taurusLiquidGlass(cornerRadius: CGFloat = 16) -> some View {
+        modifier(SGTaurusLiquidGlass(cornerRadius: cornerRadius))
     }
 }
 
@@ -37,7 +62,7 @@ private struct SGTaurusSettingsRoot: View {
     @State private var showingAlert = false
 
     private var accent: Color { Color(uiColor: SGGreen()) }
-    private var canvas: Color { SGCustomBackgroundIsEnabled() ? .clear : Color.black }
+    private var canvas: Color { .black }
     private var railFill: Color { Color(white: 0.055) }
     private var hairline: Color { Color.white.opacity(0.09) }
 
@@ -141,11 +166,7 @@ private struct SGTaurusSettingsRoot: View {
                                 }
                             }
                         }
-                        .background(railFill)
-                        .overlay(
-                            Rectangle()
-                                .stroke(hairline, lineWidth: 0.66)
-                        )
+                        .taurusLiquidGlass(cornerRadius: 18)
                         .padding(.horizontal, 16)
 
                         if let footer = section.footer, !footer.isEmpty {
@@ -209,8 +230,7 @@ private struct SGTaurusSettingsRoot: View {
                     .foregroundStyle(.white.opacity(0.75))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Color.black.opacity(0.55))
-                    .overlay(Rectangle().stroke(hairline, lineWidth: 0.66))
+                    .taurusLiquidGlass(cornerRadius: 10)
             }
             .padding(14)
         }
@@ -226,8 +246,7 @@ private struct SGTaurusSettingsRoot: View {
             signalCell(label: "Surface", value: SGCustomBackgroundIsEnabled() ? "Glass" : "Black")
         }
         .frame(height: 44)
-        .background(railFill)
-        .overlay(Rectangle().stroke(hairline, lineWidth: 0.66))
+        .taurusLiquidGlass(cornerRadius: 14)
     }
 
     private func signalCell(label: String, value: String) -> some View {
@@ -263,8 +282,8 @@ private struct SGTaurusSettingsRoot: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(railFill)
-        .overlay(Rectangle().stroke(search.isEmpty ? hairline : accent.opacity(0.65), lineWidth: 0.66))
+        .taurusLiquidGlass(cornerRadius: 14)
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(search.isEmpty ? Color.white.opacity(0.10) : accent.opacity(0.55), lineWidth: 0.7))
     }
 
     private var sectionJumpRail: some View {
@@ -292,8 +311,8 @@ private struct SGTaurusSettingsRoot: View {
                 .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.78))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(isSelected ? accent : railFill)
-                .overlay(Rectangle().stroke(isSelected ? accent : hairline, lineWidth: 0.66))
+                .taurusLiquidGlass(cornerRadius: 12)
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(isSelected ? accent.opacity(0.7) : Color.white.opacity(0.10), lineWidth: 0.7))
         }
         .buttonStyle(.plain)
     }
