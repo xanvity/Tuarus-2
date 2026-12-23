@@ -352,15 +352,31 @@ static CGRect pillIn(UIView *host, UITabBar *bar) {
     SGForEachView(bar, ^(UIView *v) {
         CGSize size = v.bounds.size;
         if (v == bar || size.width < bar.bounds.size.width * 0.5 || size.height < 44 || size.height > 72) return;
+
+        CGRect candidate = SGFrameIn(v, host);
+        if (!isfinite(candidate.origin.x) || !isfinite(candidate.origin.y) ||
+            !isfinite(candidate.size.width) || !isfinite(candidate.size.height) ||
+            CGRectIsEmpty(candidate)) return;
+
+        CGRect visible = CGRectIntersection(candidate, host.bounds);
+        if (CGRectIsNull(visible) || CGRectIsEmpty(visible) ||
+            CGRectGetWidth(visible) < candidate.size.width * 0.5 ||
+            CGRectGetHeight(visible) < candidate.size.height * 0.5) return;
+
         if (size.width > widest) {
             widest = size.width;
-            best = SGFrameIn(v, host);
+            best = candidate;
         }
     });
     if (!CGRectIsNull(best)) return best;
-    CGFloat bottom = host.window.safeAreaInsets.bottom;
-    CGFloat height = 62;
-    return CGRectMake(20, host.bounds.size.height - bottom - height, host.bounds.size.width - 40, height);
+
+    // The host already occupies the tab bar's safe-area-adjusted height. Window safe-area
+    // insets use a different coordinate space and must not be subtracted from host.bounds.
+    CGFloat height = MIN(62.0, MAX(1.0, host.bounds.size.height));
+    CGFloat width = MAX(1.0, host.bounds.size.width - 40.0);
+    return CGRectMake((host.bounds.size.width - width) * 0.5,
+                      (host.bounds.size.height - height) * 0.5,
+                      width, height);
 }
 
 // Sets a view's place without its frame, which means nothing while it is scaled.
