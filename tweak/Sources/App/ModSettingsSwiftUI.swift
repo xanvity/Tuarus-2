@@ -1,12 +1,6 @@
 import Combine
 import SwiftUI
 
-@_silgen_name("SGRAccentColor")
-private func sg_SGR_AccentColor() -> UIColor?
-
-@_silgen_name("SGAccentColor")
-private func sg_SG_AccentColor() -> UIColor?
-
 private struct SGTaurusHero: UIViewRepresentable {
     let view: UIView
     func makeUIView(context: Context) -> UIView { view }
@@ -33,6 +27,28 @@ private struct SGTaurusThemeSnapshot {
     let tintColor: Color
     let borderColor: Color
     let label: String
+
+    private static func readHexColor(forKey key: String, defaults: UserDefaults) -> Color? {
+        guard let raw = defaults.object(forKey: key) else { return nil }
+        let rgb: Int
+        if let num = raw as? NSNumber {
+            rgb = num.intValue
+        } else if let str = raw as? String {
+            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "#", with: "")
+                .replacingOccurrences(of: "0x", with: "", options: .caseInsensitive)
+            guard let parsed = Int(trimmed, radix: 16) else { return nil }
+            rgb = parsed
+        } else {
+            return nil
+        }
+        guard rgb >= 0 && rgb <= 0xFFFFFF else { return nil }
+        return Color(
+            red: Double((rgb >> 16) & 0xFF) / 255.0,
+            green: Double((rgb >> 8) & 0xFF) / 255.0,
+            blue: Double(rgb & 0xFF) / 255.0
+        )
+    }
 
     static func current() -> SGTaurusThemeSnapshot {
         let defaults = UserDefaults.standard
@@ -61,8 +77,8 @@ private struct SGTaurusThemeSnapshot {
         )
         let accent: Color
         if index == 5 {
-            let customUI: UIColor? = SGRedesignedUIStored() ? sg_SGR_AccentColor() : sg_SG_AccentColor()
-            accent = customUI.map { Color(uiColor: $0) } ?? fallbackColor
+            let key = SGRedesignedUIStored() ? "spotifyglass.redesign.accent" : "spotifyglass.accent"
+            accent = readHexColor(forKey: key, defaults: defaults) ?? fallbackColor
         } else {
             let rgb = rgbTable[index]
             accent = Color(
