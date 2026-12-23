@@ -615,6 +615,7 @@ static const NSUInteger kFadeStops = 7;
     UIVisualEffectView *_platterEnd;
     UIView *_platterCapsuleTint;
     UIView *_platterEndTint;
+    CAGradientLayer *_appleReflection;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -697,7 +698,24 @@ static const NSUInteger kFadeStops = 7;
         _platterCapsule.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.23].CGColor;
         _platterCapsuleTint.frame = _platterCapsule.contentView.bounds;
         _platterCapsuleTint.layer.cornerRadius = height * 0.5;
-        _platterCapsuleTint.backgroundColor = [UIColor colorWithWhite:0 alpha:0.13];
+        // Keep the system clear-glass material unobscured so artwork remains visible beneath it.
+        _platterCapsuleTint.backgroundColor = UIColor.clearColor;
+        if (!_appleReflection) {
+            _appleReflection = [CAGradientLayer layer];
+            _appleReflection.startPoint = CGPointMake(0.5, 0.0);
+            _appleReflection.endPoint = CGPointMake(0.5, 1.0);
+            _appleReflection.colors = @[
+                (id)[UIColor colorWithWhite:1 alpha:0.20].CGColor,
+                (id)[UIColor colorWithWhite:1 alpha:0.055].CGColor,
+                (id)[UIColor colorWithWhite:1 alpha:0.0].CGColor,
+                (id)[UIColor colorWithWhite:1 alpha:0.025].CGColor
+            ];
+            _appleReflection.locations = @[@0.0, @0.16, @0.68, @1.0];
+            [_platterCapsuleTint.layer addSublayer:_appleReflection];
+        }
+        _appleReflection.frame = _platterCapsuleTint.bounds;
+        _appleReflection.cornerRadius = height * 0.5;
+        _appleReflection.masksToBounds = YES;
         return;
     }
     _platterEnd.hidden = NO;
