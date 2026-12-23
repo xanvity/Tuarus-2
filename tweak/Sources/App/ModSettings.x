@@ -265,7 +265,7 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    self.tableView.backgroundColor = [UIColor colorWithRed:0.025 green:0.065 blue:0.10 alpha:1];
+    self.tableView.backgroundColor = UIColor.blackColor;
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
@@ -292,7 +292,7 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
     if (!cell) {
         cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"SGVisStyleCell"];
     }
-    cell.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
+    cell.backgroundColor = UIColor.clearColor;
     cell.textLabel.textColor = UIColor.whiteColor;
     cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
     cell.accessoryView = nil;
@@ -326,6 +326,7 @@ static SGModRow *coloredPageRow(NSString *title, NSString *symbol, UIColor *badg
         cell.accessoryView = slider;
         cell.detailTextLabel.text = [NSString stringWithFormat:@"%d%%", (int)llround(SGCurrentVisualizerSmoothness() * 100.0)];
     }
+    SGApplyLiquidGlassToCell(cell);
     return cell;
 }
 
@@ -450,13 +451,13 @@ CAGradientLayer *SGAquaGradient(CGRect frame) {
 
 static UIView *SGTaurusBrandHeader(CGFloat width) {
     SGTaurusBrandHeaderView *header = [[SGTaurusBrandHeaderView alloc] initWithFrame:CGRectMake(0, 0, width, 116)];
-    header.backgroundColor = [UIColor colorWithRed:0.025 green:0.075 blue:0.12 alpha:1];
+    header.backgroundColor = UIColor.blackColor;
     CAGradientLayer *wash = [CAGradientLayer layer];
     wash.frame = header.bounds;
     wash.colors = @[
-        (id)[UIColor colorWithRed:0.07 green:0.27 blue:0.39 alpha:1].CGColor,
-        (id)[UIColor colorWithRed:0.025 green:0.10 blue:0.17 alpha:1].CGColor,
-        (id)[UIColor colorWithRed:0.018 green:0.055 blue:0.09 alpha:1].CGColor
+        (id)[UIColor colorWithWhite:1 alpha:0.06].CGColor,
+        (id)[UIColor colorWithWhite:1 alpha:0.02].CGColor,
+        (id)UIColor.blackColor.CGColor
     ];
     wash.startPoint = CGPointMake(0.1, 0);
     wash.endPoint = CGPointMake(0.9, 1);
@@ -545,9 +546,10 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
     self.navigationController.navigationBar.prefersLargeTitles = NO;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
 
-    self.tableView.backgroundColor = [UIColor colorWithRed:0.025 green:0.065 blue:0.10 alpha:1];
+    self.view.backgroundColor = UIColor.blackColor;
+    self.tableView.backgroundColor = UIColor.blackColor;
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
-    self.tableView.separatorColor = [UIColor colorWithRed:0.28 green:0.66 blue:0.79 alpha:0.16];
+    self.tableView.separatorColor = [UIColor colorWithWhite:1 alpha:0.10];
     _brandHeader = SGTaurusBrandHeader(self.tableView.bounds.size.width);
     self.tableView.tableHeaderView = _brandHeader;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
@@ -578,17 +580,18 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationController.navigationBar.prefersLargeTitles = NO;
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    self.tableView.backgroundColor = [UIColor colorWithRed:0.025 green:0.065 blue:0.10 alpha:1];
+    self.view.backgroundColor = UIColor.blackColor;
+    self.tableView.backgroundColor = UIColor.blackColor;
 }
 
 - (void)tableView:(UITableView *)table willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)path {
-    UIBackgroundConfiguration *background = [UIBackgroundConfiguration listGroupedCellConfiguration];
-    background.backgroundColor = [UIColor colorWithRed:0.055 green:0.13 blue:0.19 alpha:1];
+    UIBackgroundConfiguration *background = [UIBackgroundConfiguration clearConfiguration];
     cell.backgroundConfiguration = background;
     cell.backgroundView = nil;
     cell.backgroundColor = UIColor.clearColor;
     cell.contentView.backgroundColor = UIColor.clearColor;
     cell.tintColor = SGAquaColor();
+    SGApplyLiquidGlassToCell(cell);
 
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     if (content) {
@@ -619,7 +622,7 @@ static UIView *SGTaurusBrandHeader(CGFloat width) {
         if (![subview isKindOfClass:UILabel.class]) continue;
         UILabel *label = (UILabel *)subview;
         label.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-        label.textColor = [UIColor colorWithRed:0.48 green:0.79 blue:0.89 alpha:0.82];
+        label.textColor = [UIColor colorWithWhite:1 alpha:0.65];
         label.frame = CGRectMake(20, 12, MAX(0, table.bounds.size.width - 40), 18);
     }
     return header;
@@ -885,6 +888,12 @@ UIViewController *SGModSettingsPage(void) {
         [bottomRows addObject:signing];
     }
     [sections addObject:SGSection(@"Taurus", bottomRows)];
+
+    UIViewController *owner = SGTopController();
+    if (owner && [SGTaurusSettingsSwiftUIFactory respondsToSelector:@selector(makeControllerWithSections:owner:hero:)]) {
+        UIView *hero = SGTaurusBrandHeader(390);
+        return [SGTaurusSettingsSwiftUIFactory makeControllerWithSections:sections owner:owner hero:hero];
+    }
 
     return [[SGTaurusSettingsPage alloc] initWithSections:sections];
 }

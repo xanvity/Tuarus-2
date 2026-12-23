@@ -27,12 +27,13 @@ private struct SGTaurusLiquidGlass: ViewModifier {
         Group {
             if #available(iOS 26.0, *) {
                 content
-                    .glassEffect(.regular, in: shape)
-                    .overlay(shape.strokeBorder(Color.white.opacity(0.13), lineWidth: 0.7))
+                    .background(Color.black.opacity(0.18), in: shape)
+                    .glassEffect(.clear, in: shape)
+                    .overlay(shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75))
             } else {
                 content
-                    .background(.ultraThinMaterial, in: shape)
-                    .overlay(shape.strokeBorder(Color.white.opacity(0.11), lineWidth: 0.7))
+                    .background(.ultraThinMaterial.opacity(0.45), in: shape)
+                    .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75))
             }
         }
     }
@@ -63,8 +64,7 @@ private struct SGTaurusSettingsRoot: View {
 
     private var accent: Color { Color(uiColor: SGGreen()) }
     private var canvas: Color { .black }
-    private var railFill: Color { Color(white: 0.055) }
-    private var hairline: Color { Color.white.opacity(0.09) }
+    private var hairline: Color { Color.white.opacity(0.10) }
 
     private var refreshNotifications: [Notification.Name] {
         var names = Set<Notification.Name>()
@@ -234,7 +234,8 @@ private struct SGTaurusSettingsRoot: View {
             }
             .padding(14)
         }
-        .overlay(Rectangle().stroke(hairline, lineWidth: 0.66))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(hairline, lineWidth: 0.66))
     }
 
     private var signalStrip: some View {
@@ -243,7 +244,7 @@ private struct SGTaurusSettingsRoot: View {
             Rectangle().fill(hairline).frame(width: 0.66)
             signalCell(label: "Rows", value: "\(totalRowCount)")
             Rectangle().fill(hairline).frame(width: 0.66)
-            signalCell(label: "Surface", value: SGCustomBackgroundIsEnabled() ? "Glass" : "Black")
+            signalCell(label: "Surface", value: "Glass")
         }
         .frame(height: 44)
         .taurusLiquidGlass(cornerRadius: 14)
