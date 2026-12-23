@@ -98,27 +98,31 @@ jobs:
           zip -0 -j out/Taurus_ipa.zip out/Taurus.ipa
           shasum -a 256 out/Taurus.ipa | tee out/Taurus.ipa.sha256
 
-      - name: Collect failure diagnostics
+      - name: Collect errors only
         if: failure()
         shell: bash
         run: |
           set +e
           mkdir -p out
-          {
-            echo "Taurus 2 GitHub Actions failure"
-            echo "Commit: $GITHUB_SHA"
-            echo "Branch: $GITHUB_REF_NAME"
-            echo "Runner: $RUNNER_OS"
-            echo ""
-            if [ -f out/build-diagnostics.txt ]; then
-              cat out/build-diagnostics.txt
+          : > out/errors-only.txt
+          for log in out/build-diagnostics.txt out/pipeline-build.log; do
+            if [ -f "$log" ]; then
+              sed -E 's/\x1B\[[0-9;]*[[:alpha:]]//g' "$log" |
+                grep -Ei '(^|[[:space:]])error:|fatal error:|undefined symbols for architecture|ld: |clang: error:|swiftc: error:|make\[[0-9]+\]: \*\*\*|make: \*\*\*|error \[|error:' |
+                awk '!seen[$0]++' >> out/errors-only.txt
             fi
-            if [ -f out/pipeline-build.log ]; then
-              echo ""
-              echo "=== Theos build log (last 400 lines) ==="
-              tail -n 400 out/pipeline-build.log
-            fi
-          } > out/failure-summary.txt
+          done
+          if [ ! -s out/errors-only.txt ]; then
+            echo "Build failed but no compiler or linker error line was captured" > out/errors-only.txt
+          fi
+
+      - name: Upload errors
+        if: failure() && hashFiles('out/errors-only.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Taurus-2-Errors
+          path: out/errors-only.txt
+          if-no-files-found: error
 
       - name: Upload Taurus 2 IPA
         if: success() && hashFiles('out/Taurus.ipa') != ''
@@ -145,30 +149,6 @@ jobs:
           name: Taurus-2-Checksum
           path: out/Taurus.ipa.sha256
           if-no-files-found: error
-
-      - name: Upload build diagnostics
-        if: always() && hashFiles('out/build-diagnostics.txt') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: Taurus-2-Build-Diagnostics
-          path: out/build-diagnostics.txt
-          if-no-files-found: warn
-
-      - name: Upload pipeline build log
-        if: always() && hashFiles('out/pipeline-build.log') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: Taurus-2-Pipeline-Log
-          path: out/pipeline-build.log
-          if-no-files-found: warn
-
-      - name: Upload copy-ready failure log
-        if: failure() && hashFiles('out/failure-summary.txt') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: Taurus-2-Error-Log
-          path: out/failure-summary.txt
-          if-no-files-found: warn
 
       - name: Upload Debian package
         if: success() && hashFiles('tweak/packages/*.deb') != ''
