@@ -193,6 +193,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     SGRNavbarSectionTabs,
     SGRNavbarSectionAdd,
     SGRNavbarSectionReset,
+    SGRNavbarSectionDiagnostics,
     SGRNavbarSectionCount,
 };
 
@@ -308,8 +309,12 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
             SGFillCell(cell, @"Add a tab…", nil, nil, @"plus");
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
             break;
-        default:
+        case SGRNavbarSectionReset:
             SGFillCell(cell, @"Use Spotify's order", nil, nil, @"arrow.uturn.backward");
+            cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+            break;
+        default:
+            SGFillCell(cell, @"Diagnose tab bar", @"Check installation and copy a live report", nil, @"stethoscope");
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
             break;
     }
@@ -361,7 +366,22 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
         [self.navigationController pushViewController:[SGRTabPickerPage new] animated:YES];
     } else if (path.section == SGRNavbarSectionReset) {
         [self reset];
+    } else if (path.section == SGRNavbarSectionDiagnostics) {
+        [self showTabBarDiagnostics];
     }
+}
+
+- (void)showTabBarDiagnostics {
+    NSString *report = SGRTabBarDiagnostics() ?: @"Tab bar diagnostics returned no report.";
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Tab Bar Diagnosis" message:report preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Copy Report" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        UIPasteboard.generalPasteboard.string = report;
+        UIAlertController *copied = [UIAlertController alertControllerWithTitle:@"Report copied" message:@"Paste the report into ChatGPT so the tab bar issue can be traced." preferredStyle:UIAlertControllerStyleAlert];
+        [copied addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+        [self presentViewController:copied animated:YES completion:nil];
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Close" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)visibilityToggled:(UISwitch *)toggle {

@@ -41,6 +41,7 @@ UIViewController *SGRNavbarSettingsPage(void);   // the tab editor, in Mod Setti
 UIViewController *SGRNavbarEditorPage(void);     // the tab editor alone, for the welcome tour
 
 // TabBar.x: whether the glass bar is minimized by a page's scroll, and minimizing it (TabBarMinimize.x).
+NSString *SGRTabBarDiagnostics(void);
 BOOL SGRTabBarMinimized(void);
 void SGRSetTabBarMinimized(BOOL minimized, BOOL animated);
 

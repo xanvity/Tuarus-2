@@ -917,6 +917,40 @@ static void syncBar(UIView *stockBar) {
     makeRoom(containerOf(stockBar));
 }
 
+NSString *SGRTabBarDiagnostics(void) {
+    UIView *stockBar = sg_stockBar;
+    SGRSystemTabBar *bar = stockBar ? objc_getAssociatedObject(stockBar, &kBarKey) : nil;
+    UIView *host = stockBar ? objc_getAssociatedObject(stockBar, &kHostKey) : nil;
+    SGRTabBarHost *glassHost = [host isKindOfClass:SGRTabBarHost.class] ? (SGRTabBarHost *)host : nil;
+    UIView *capsule = glassHost.subviews.count ? glassHost.subviews.firstObject : nil;
+    UIView *endPiece = glassHost.subviews.count > 1 ? glassHost.subviews[1] : nil;
+    BOOL stockClass = NSClassFromString(@"_TtC23NavigationUI_TabBarImpl10TabBarView") != Nil;
+    BOOL itemClass = NSClassFromString(@"_TtC23NavigationUI_TabBarImpl21TabBarItemElementView") != Nil;
+    BOOL createClass = NSClassFromString(@"_TtC25CreateMenu_TabBarItemImpl24CreateMenuTabBarItemView") != Nil;
+    BOOL containerClass = NSClassFromString(@"_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl") != Nil;
+    BOOL hostAttached = host && stockBar && host.superview == stockBar;
+    BOOL barAttached = bar && host && bar.superview == host;
+    BOOL capsuleVisible = capsule && !capsule.hidden && capsule.alpha > 0.01 && !CGRectIsEmpty(capsule.frame);
+    BOOL endVisible = endPiece && !endPiece.hidden && endPiece.alpha > 0.01 && !CGRectIsEmpty(endPiece.frame);
+    NSMutableString *out = [NSMutableString string];
+    [out appendFormat:@"TAURUS TAB BAR DIAGNOSTICS\nDate: %@\niOS: %@\nSpotify bundle: %@\n", [NSDate date], UIDevice.currentDevice.systemVersion, NSBundle.mainBundle.bundleIdentifier ?: @"unknown"];
+    [out appendFormat:@"Custom navbar enabled: %@\nRedesigned UI active: %@\n", SGEnabled(SGRKeyNavbar) ? @"YES" : @"NO", SGRedesignedUI() ? @"YES" : @"NO"];
+    [out appendFormat:@"Spotify tab-bar class found: %@\nTab item class found: %@\nCreate-menu item class found: %@\nContainer class found: %@\n", stockClass ? @"YES" : @"NO", itemClass ? @"YES" : @"NO", createClass ? @"YES" : @"NO", containerClass ? @"YES" : @"NO"];
+    [out appendFormat:@"Stock tab bar detected: %@\nReplacement object created: %@\nReplacement host attached: %@\n", stockBar ? @"YES" : @"NO", bar ? @"YES" : @"NO", hostAttached ? @"YES" : @"NO"];
+    [out appendFormat:@"Replacement attached to host: %@\nHost in window: %@\nHost hidden: %@\nHost alpha: %.2f\n", barAttached ? @"YES" : @"NO", host.window ? @"YES" : @"NO", host.hidden ? @"YES" : @"NO", host.alpha];
+    [out appendFormat:@"Replacement tab count: %lu\nSource tab count: %lu\nReplacement alpha: %.2f\n", (unsigned long)bar.items.count, (unsigned long)bar.sources.count, bar.alpha];
+    [out appendFormat:@"Glass capsule visible: %@\nGlass end piece visible: %@\nCapsule frame: %@\nHost frame: %@\n", capsuleVisible ? @"YES" : @"NO", endVisible ? @"YES" : @"NO", capsule ? NSStringFromCGRect(capsule.frame) : @"unavailable", host ? NSStringFromCGRect(host.frame) : @"unavailable"];
+    [out appendFormat:@"Stock bar in window: %@\nMinimized state: %@\nReserved bottom room: %.1f pt\n", stockBar.window ? @"YES" : @"NO", sg_minimized ? @"YES" : @"NO", sg_room];
+    if (!stockBar) [out appendString:@"LIKELY FAILURE: Spotify tab-bar layout hook has not supplied a stock bar to Taurus.\n"];
+    else if (!bar || !host) [out appendString:@"LIKELY FAILURE: Taurus did not create its replacement bar or glass host.\n"];
+    else if (!hostAttached || !barAttached) [out appendString:@"LIKELY FAILURE: Replacement bar or host is not attached to the expected view hierarchy.\n"];
+    else if (!host.window) [out appendString:@"LIKELY FAILURE: Glass host is attached but is not in a visible window.\n"];
+    else if (bar.sources.count == 0 || bar.items.count == 0) [out appendString:@"LIKELY FAILURE: Replacement exists but Spotify tab items were not discovered.\n"];
+    else if (!capsuleVisible || !endVisible) [out appendString:@"LIKELY FAILURE: Tab items exist but the glass platter is hidden or has invalid geometry.\n"];
+    else [out appendString:@"STRUCTURE CHECK: Replacement and glass pieces are attached. If the stock bar is still visible, inspect the copied view hierarchy and runtime logs.\n"];
+    return out;
+}
+
 #pragma mark - hooks
 
 static UIView *tabBarOf(UIView *item) {
