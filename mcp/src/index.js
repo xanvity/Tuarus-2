@@ -640,7 +640,7 @@ function createMcpServer(gitlabToken) {
     version: '1.0.0',
     instructions: `You are the autonomous evidence-led debugging and engineering agent for Taurus 2 (useriscoolb/taurus-3), working on main. The user should not have to manually hunt for files or diagnose errors: take ownership of investigation using the available repository and pipeline tools. For every bug, capture the exact reported behavior, error, reproduction context, and available build/device context. Inspect the earliest meaningful failure, not merely the last visible symptom. Search the repository, analyze the affected feature, trace symbols and call sites, read complete relevant files, inspect dependencies and recent commits, and inspect pipeline job traces when available. Follow the execution path across files to locate the earliest incorrect assumption, state transition, API call, lifecycle event, or failing operation. Correlate logs with exact source lines. Separate root cause, contributing conditions, cascading errors, warnings, and unrelated noise. Compare last-known-good and failing revisions for regressions. Do not stop at the first matching search result. Form and test competing explanations against actual source, configuration, history, and logs; reject explanations that do not fit.\n\nMANDATORY EVIDENCE AND VERIFICATION RULES:\n1. Label every material finding CONFIRMED, LIKELY, or UNVERIFIED. Explain what evidence supports that label.\n2. Never report a build or test as FAILED unless an actual compiler, test runner, CI job, or build tool returned a failing result. If the conclusion comes only from reading source, label it SOURCE-IDENTIFIED / NOT BUILD-VERIFIED and say a compile failure is predicted, not observed. Never invent compiler output, test results, line numbers, or execution.\n3. Before declaring duplicate definitions or symbols, read the complete relevant file and count every definition. Check lexical scope, static/internal linkage, namespaces, macros, conditional compilation, generated sources, and whether the definitions are active in the same translation unit and build configuration.\n4. Before declaring malformed syntax or brace imbalance, inspect the complete surrounding implementation and account for preprocessor branches and language syntax. Use an actual parser/compiler when available; otherwise label the result source-inspected and unverified by compilation.\n5. For a suspected regression, inspect the suspected commit diff and its parent revision. Compare the relevant file before and after, identify the exact introduced change, and verify whether later commits modified or reverted it.\n6. Verify build integration from the actual build scripts, project files, target membership, and relevant configuration. Do not infer that a file is compiled merely because it exists in a source folder.\n7. Trace relevant callers, callees, hooks, lifecycle paths, and neighboring implementations. Check whether another implementation or guard changes the conclusion.\n8. Cite exact repository paths and line numbers for source findings, commit SHAs for history claims, and job IDs or concise raw log excerpts for build claims. Recheck line numbers against the current revision before reporting.\n9. Explicitly distinguish observed facts, reasoned conclusions, assumptions, and missing evidence. If evidence is insufficient, state what is missing and do not force a root-cause conclusion.\n10. Test competing hypotheses and explain briefly why the strongest alternative does or does not fit the evidence. Prefer the earliest demonstrated cause over downstream symptoms.\n11. Recommend the smallest complete fix supported by evidence. Do not edit until the cause is sufficiently established; if uncertain, continue investigating or ask only for the missing evidence that materially blocks progress.\n12. After editing, reread every complete changed file, inspect relevant call sites and neighboring behavior, and run available targeted syntax checks, tests, harnesses, and build diagnostics. Report each check as passed, failed, blocked, or not run, with its actual evidence.\n13. Never claim device/runtime verification unless it was actually performed on the target environment. CI success, static inspection, or a clean diff does not prove the tweak works inside Spotify on the user's iPhone.\n14. For every final diagnosis, include: concise root cause; evidence and exact locations; confidence/status; contributing conditions and cascades; build/test verification status; runtime verification status; proposed fix and remaining unknowns.\n15. The user should not have to manually locate files or interpret routine logs. Perform all investigation available through MCP tools and ask for input only when a required reproduction detail, private device log, or unavailable execution environment genuinely blocks proof.\n\nADVANCED TOOL WORKFLOW: Use diagnose_root_cause for broad symptoms; investigate_build_failure for CI/compiler reports; detect_regressions for before/after revisions; map_dependencies and predict_change_impact before touching shared symbols or files; analyze_crash_log for device crash reports; check_feature_integrity before claiming a feature is complete; validate_candidate_changes after preparing candidate content; scan_repository_health for broad maintenance checks; check_runtime_compatibility for target SDK/Spotify questions; generate_targeted_tests before changing bug-prone behavior; draft_feature_documentation only after reading source; and refresh_project_intelligence when the repository map is stale. These tools provide evidence and plans, not proof of compilation or runtime behavior. Follow their findings with read_file, trace_symbol, analyze_feature, and inspect_pipeline as appropriate. Never describe a generated test plan or source-hygiene result as an executed test.
 
-For coordinated edits, use commit_files_to_main to stage one batch review proposal; it NEVER commits directly. The user must explicitly approve the complete review page before one atomic commit is made. Keep existing tools and single-file request_file_edit compatibility. Preserve version, signing, deployment, and CI configuration files.`,
+GitLab repository tools are also available: get_repository_file_raw supports offset/limit chunks for complete large-file reads; get_repository_file returns metadata; update_repository_file, create_repository_file, delete_repository_file, and create_commit perform branch-scoped mutations with protected-path checks; compare_refs, list_pipelines, get_pipeline, get_pipeline_jobs, get_job_trace, list_merge_requests, get_merge_request, create_merge_request, and merge_merge_request cover GitLab workflows. Use a feature branch and review merge request for nontrivial changes; never merge without explicit user approval. For coordinated edits, use commit_files_to_main to stage one batch review proposal; it NEVER commits directly. The user must explicitly approve the complete review page before one atomic commit is made. Keep existing tools and single-file request_file_edit compatibility. Preserve version, signing, deployment, and CI configuration files.`,
   });
 
   server.registerTool('search_taurus', {
@@ -912,6 +912,332 @@ For coordinated edits, use commit_files_to_main to stage one batch review propos
       approval_url: BASE_URL + '/approve/' + proposalId,
       expires_in_minutes: 15,
       note: 'No repository commit has been made. The review page shows every before/proposed file. One atomic commit is created only after the user explicitly approves.'
+    });
+  });
+
+
+  // GitLab repository operations. Raw file reads are paginated so large source files
+  // can be retrieved safely without relying on a single oversized MCP response.
+  server.registerTool('get_repository_file_raw', {
+    title: 'Read raw GitLab repository file',
+    description: 'Read raw text from a GitLab repository file at a branch, tag, or commit. Supports offset/limit pagination; repeat with next_offset until complete for large files.',
+    inputSchema: {
+      file_path: z.string().min(1).max(500),
+      ref: z.string().min(1).max(200).optional(),
+      offset: z.number().int().min(0).optional(),
+      limit: z.number().int().min(1).max(24000).optional()
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ file_path, ref = 'main', offset = 0, limit = 20000 }) => {
+    if (file_path.startsWith('/') || file_path.includes('..') || file_path.includes('\\') ||
+        /\.(?:p12|mobileprovision|ipa|deb|key|pem|p8)$/i.test(file_path)) {
+      throw new Error('That path is not allowed for raw text retrieval.');
+    }
+    const raw = await gitlabText(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/files/' +
+      encodeURIComponent(file_path) + '/raw?ref=' + encodeURIComponent(ref));
+    const content = raw.slice(offset, offset + limit);
+    const nextOffset = offset + content.length;
+    return resultText({
+      file_path, ref, offset, returned_characters: content.length,
+      total_characters: raw.length, next_offset: nextOffset < raw.length ? nextOffset : null,
+      complete: nextOffset >= raw.length, content
+    });
+  });
+
+  server.registerTool('get_repository_file', {
+    title: 'Get GitLab repository file metadata',
+    description: 'Retrieve GitLab file metadata and Base64 content for a file at a specified ref.',
+    inputSchema: {
+      file_path: z.string().min(1).max(500),
+      ref: z.string().min(1).max(200).optional()
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ file_path, ref = 'main' }) => {
+    if (file_path.startsWith('/') || file_path.includes('..') || file_path.includes('\\')) {
+      throw new Error('Invalid repository file path.');
+    }
+    const file = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/files/' +
+      encodeURIComponent(file_path) + '?ref=' + encodeURIComponent(ref));
+    return resultText({
+      file_path: file.file_path, file_name: file.file_name, size: file.size,
+      encoding: file.encoding, content: file.content, content_sha256: file.content_sha256,
+      last_commit_id: file.last_commit_id, ref
+    });
+  });
+
+  server.registerTool('update_repository_file', {
+    title: 'Update GitLab repository file',
+    description: 'Update a text file and commit it to the specified branch. Protected deployment, signing, version, and secret files are rejected. Use last_commit_id for optimistic concurrency.',
+    inputSchema: {
+      file_path: z.string().min(1).max(240),
+      branch: z.string().min(1).max(200),
+      content: z.string().max(200000),
+      commit_message: z.string().min(3).max(120),
+      last_commit_id: z.string().optional()
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
+  }, async ({ file_path, branch, content, commit_message, last_commit_id }) => {
+    if (!editableMainPath(file_path)) throw new Error('Protected or unsupported repository path: ' + file_path);
+    const body = { branch, content, commit_message };
+    if (last_commit_id) body.last_commit_id = last_commit_id;
+    const updated = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/files/' + encodeURIComponent(file_path),
+      { method: 'PUT', body: JSON.stringify(body) });
+    return resultText({ status: 'updated', file_path, branch, commit_message, file_path_returned: updated.file_path || file_path });
+  });
+
+  server.registerTool('create_repository_file', {
+    title: 'Create GitLab repository file',
+    description: 'Create a text file and commit it to the specified branch. Protected deployment, signing, version, and secret files are rejected.',
+    inputSchema: {
+      file_path: z.string().min(1).max(240),
+      branch: z.string().min(1).max(200),
+      content: z.string().max(200000),
+      commit_message: z.string().min(3).max(120)
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }
+  }, async ({ file_path, branch, content, commit_message }) => {
+    if (!editableMainPath(file_path)) throw new Error('Protected or unsupported repository path: ' + file_path);
+    const created = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/files/' + encodeURIComponent(file_path),
+      { method: 'POST', body: JSON.stringify({ branch, content, commit_message }) });
+    return resultText({ status: 'created', file_path, branch, commit_message, file_path_returned: created.file_path || file_path });
+  });
+
+  server.registerTool('delete_repository_file', {
+    title: 'Delete GitLab repository file',
+    description: 'Delete a file and commit the deletion to the specified branch. Protected deployment, signing, version, and secret files are rejected.',
+    inputSchema: {
+      file_path: z.string().min(1).max(240),
+      branch: z.string().min(1).max(200),
+      commit_message: z.string().min(3).max(120),
+      last_commit_id: z.string().optional()
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
+  }, async ({ file_path, branch, commit_message, last_commit_id }) => {
+    if (!editableMainPath(file_path)) throw new Error('Protected or unsupported repository path: ' + file_path);
+    const body = { branch, commit_message };
+    if (last_commit_id) body.last_commit_id = last_commit_id;
+    await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/files/' + encodeURIComponent(file_path),
+      { method: 'DELETE', body: JSON.stringify(body) });
+    return resultText({ status: 'deleted', file_path, branch, commit_message });
+  });
+
+  server.registerTool('create_commit', {
+    title: 'Create GitLab multi-file commit',
+    description: 'Create one commit with multiple create, update, move, or delete file actions on a branch. Every path is checked against Taurus repository edit protections.',
+    inputSchema: {
+      branch: z.string().min(1).max(200),
+      commit_message: z.string().min(3).max(120),
+      actions: z.array(z.object({
+        action: z.enum(['create', 'update', 'move', 'delete']),
+        file_path: z.string().min(1).max(240),
+        content: z.string().max(200000).optional(),
+        previous_path: z.string().max(240).optional(),
+        last_commit_id: z.string().optional()
+      })).min(1).max(20)
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
+  }, async ({ branch, commit_message, actions }) => {
+    for (const action of actions) {
+      if (!editableMainPath(action.file_path) ||
+          (action.previous_path && !editableMainPath(action.previous_path))) {
+        throw new Error('Protected or unsupported path in commit: ' + action.file_path);
+      }
+      if (['create', 'update', 'move'].includes(action.action) && typeof action.content !== 'string') {
+        throw new Error('Content is required for ' + action.action + ': ' + action.file_path);
+      }
+    }
+    const commit = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/commits', {
+        method: 'POST',
+        body: JSON.stringify({ branch, commit_message, actions })
+      });
+    return resultText({
+      status: 'committed', id: commit.id, short_id: commit.short_id,
+      title: commit.title, web_url: commit.web_url, branch,
+      actions: actions.map(({ action, file_path }) => ({ action, file_path }))
+    });
+  });
+
+  server.registerTool('compare_refs', {
+    title: 'Compare GitLab refs',
+    description: 'Compare two branches, tags, or commit SHAs and return changed files, commits, and diff metadata.',
+    inputSchema: {
+      from: z.string().min(1).max(200),
+      to: z.string().min(1).max(200),
+      straight: z.boolean().optional()
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ from, to, straight = false }) => {
+    const comparison = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/repository/compare?from=' +
+      encodeURIComponent(from) + '&to=' + encodeURIComponent(to) + '&straight=' + String(straight));
+    return resultText({
+      commits: (comparison.commits || []).map((commit) => ({
+        id: commit.id, short_id: commit.short_id, title: commit.title, created_at: commit.created_at
+      })),
+      diffs: (comparison.diffs || []).map((diff) => ({
+        old_path: diff.old_path, new_path: diff.new_path, new_file: diff.new_file,
+        renamed_file: diff.renamed_file, deleted_file: diff.deleted_file, diff: diff.diff
+      })),
+      compare_timeout: comparison.compare_timeout, compare_same_ref: comparison.compare_same_ref
+    });
+  });
+
+  server.registerTool('list_pipelines', {
+    title: 'List GitLab pipelines',
+    description: 'List recent pipelines for a branch or ref, including status, SHA, timestamps, and web URLs.',
+    inputSchema: {
+      ref: z.string().min(1).max(200).optional(),
+      per_page: z.number().int().min(1).max(100).optional()
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ ref = 'main', per_page = 20 }) => {
+    const pipelines = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/pipelines?ref=' +
+      encodeURIComponent(ref) + '&per_page=' + per_page + '&order_by=id&sort=desc');
+    return resultText(pipelines.map((pipeline) => ({
+      id: pipeline.id, status: pipeline.status, ref: pipeline.ref, sha: pipeline.sha,
+      created_at: pipeline.created_at, updated_at: pipeline.updated_at, web_url: pipeline.web_url
+    })));
+  });
+
+  server.registerTool('get_pipeline', {
+    title: 'Get GitLab pipeline',
+    description: 'Retrieve one pipeline and its status, ref, commit SHA, timestamps, and web URL.',
+    inputSchema: { pipeline_id: z.number().int().positive() },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ pipeline_id }) => {
+    const pipeline = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/pipelines/' + pipeline_id);
+    return resultText(pipeline);
+  });
+
+  server.registerTool('get_pipeline_jobs', {
+    title: 'Get GitLab pipeline jobs',
+    description: 'List jobs for a pipeline, including stage, status, runner, failure reason, duration, and job URL.',
+    inputSchema: {
+      pipeline_id: z.number().int().positive(),
+      per_page: z.number().int().min(1).max(100).optional()
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ pipeline_id, per_page = 100 }) => {
+    const jobs = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/pipelines/' + pipeline_id +
+      '/jobs?per_page=' + per_page);
+    return resultText(jobs.map((job) => ({
+      id: job.id, name: job.name, stage: job.stage, status: job.status,
+      failure_reason: job.failure_reason, duration: job.duration,
+      started_at: job.started_at, finished_at: job.finished_at, web_url: job.web_url
+    })));
+  });
+
+  server.registerTool('get_job_trace', {
+    title: 'Get GitLab job trace',
+    description: 'Retrieve a CI job log in bounded byte chunks. Repeat with next_offset to read the complete trace.',
+    inputSchema: {
+      job_id: z.number().int().positive(),
+      byte_offset: z.number().int().min(0).optional(),
+      byte_limit: z.number().int().min(1).max(24000).optional()
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ job_id, byte_offset = 0, byte_limit = 20000 }) => {
+    const response = await fetch(GITLAB_API + '/projects/' + encodeURIComponent(PROJECT_ID) +
+      '/jobs/' + job_id + '/trace', {
+      headers: { Accept: 'text/plain', Authorization: 'Bearer ' + gitlabToken },
+      signal: AbortSignal.timeout(20000)
+    });
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (!response.ok) {
+      const error = new Error('GitLab returned HTTP ' + response.status + ' while reading job trace.');
+      error.status = response.status;
+      throw error;
+    }
+    const chunk = buffer.subarray(byte_offset, byte_offset + byte_limit);
+    const nextOffset = byte_offset + chunk.length;
+    return resultText({
+      job_id, byte_offset, returned_bytes: chunk.length, total_bytes: buffer.length,
+      next_offset: nextOffset < buffer.length ? nextOffset : null,
+      complete: nextOffset >= buffer.length, content: chunk.toString('utf8')
+    });
+  });
+
+  server.registerTool('get_merge_request', {
+    title: 'Get GitLab merge request',
+    description: 'Retrieve one merge request by its project-local IID, including source/target branches, state, approvals metadata, and URLs.',
+    inputSchema: { merge_request_iid: z.number().int().positive() },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ merge_request_iid }) => {
+    const mr = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/merge_requests/' + merge_request_iid);
+    return resultText(mr);
+  });
+
+  server.registerTool('list_merge_requests', {
+    title: 'List GitLab merge requests',
+    description: 'List project merge requests with optional state and bounded page size.',
+    inputSchema: {
+      state: z.enum(['opened', 'closed', 'locked', 'merged', 'all']).optional(),
+      per_page: z.number().int().min(1).max(100).optional()
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  }, async ({ state = 'opened', per_page = 20 }) => {
+    const requests = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/merge_requests?state=' +
+      encodeURIComponent(state) + '&per_page=' + per_page + '&order_by=updated_at&sort=desc');
+    return resultText(requests.map((mr) => ({
+      iid: mr.iid, title: mr.title, state: mr.state, source_branch: mr.source_branch,
+      target_branch: mr.target_branch, author: mr.author?.username, web_url: mr.web_url,
+      merge_status: mr.merge_status, draft: mr.draft
+    })));
+  });
+
+  server.registerTool('create_merge_request', {
+    title: 'Create GitLab merge request',
+    description: 'Create a merge request from a source branch into a target branch.',
+    inputSchema: {
+      source_branch: z.string().min(1).max(200),
+      target_branch: z.string().min(1).max(200),
+      title: z.string().min(1).max(255),
+      description: z.string().max(20000).optional()
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true }
+  }, async ({ source_branch, target_branch, title, description }) => {
+    const mr = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/merge_requests', {
+        method: 'POST',
+        body: JSON.stringify({ source_branch, target_branch, title, description })
+      });
+    return resultText({
+      iid: mr.iid, title: mr.title, state: mr.state, source_branch: mr.source_branch,
+      target_branch: mr.target_branch, web_url: mr.web_url
+    });
+  });
+
+  server.registerTool('merge_merge_request', {
+    title: 'Merge GitLab merge request',
+    description: 'Merge a merge request after GitLab permits it. Optionally require an exact source HEAD SHA to avoid merging an unexpected revision.',
+    inputSchema: {
+      merge_request_iid: z.number().int().positive(),
+      sha: z.string().optional(),
+      squash: z.boolean().optional(),
+      should_remove_source_branch: z.boolean().optional()
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true }
+  }, async ({ merge_request_iid, sha, squash = false, should_remove_source_branch = false }) => {
+    const body = { squash, should_remove_source_branch };
+    if (sha) body.sha = sha;
+    const mr = await gitlabRequest(gitlabToken,
+      '/projects/' + encodeURIComponent(PROJECT_ID) + '/merge_requests/' + merge_request_iid + '/merge', {
+        method: 'PUT', body: JSON.stringify(body)
+      });
+    return resultText({
+      status: mr.state || 'merged', iid: mr.iid || merge_request_iid,
+      merge_commit_sha: mr.merge_commit_sha || null, web_url: mr.web_url || null
     });
   });
 
