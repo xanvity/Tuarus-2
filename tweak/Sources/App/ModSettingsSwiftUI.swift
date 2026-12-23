@@ -138,7 +138,7 @@ private struct SGTaurusSettingsRoot: View {
     }
 
     private var refreshNotifications: [Notification.Name] {
-        var names = Set<Notification.Name>([NSNotification.Name.SGRAccentDidChange])
+        var names = Set<Notification.Name>([SGRAccentDidChangeNotification])
         for section in sections {
             for row in section.rows ?? [] {
                 if let name = row.refreshOn {
