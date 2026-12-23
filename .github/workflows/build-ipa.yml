@@ -8,11 +8,6 @@ on:
       - "**.md"
       - "docs/**"
   workflow_dispatch:
-    inputs:
-      ipa_url:
-        description: "Optional direct link to a decrypted Spotify IPA (defaults to the existing Codemagic download source)"
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -29,7 +24,7 @@ jobs:
     env:
       THEOS: ${{ github.workspace }}/theos
       TAURUS_INCREMENTAL_BUILD: "0"
-      IPA_URL: ${{ inputs.ipa_url || secrets.SPOTIFY_IPA_URL || 'https://files.catbox.moe/qa5eyg.ipa' }}
+      IPA_URL: ${{ secrets.SPOTIFY_IPA_URL || 'https://files.catbox.moe/qa5eyg.ipa' }}
 
     steps:
       - name: Checkout Taurus 2
