@@ -19,28 +19,88 @@ public final class SGTaurusSettingsSwiftUIFactory: NSObject {
     }
 }
 
+private struct SGTaurusThemeSnapshot {
+    let presetIndex: Int
+    let isChristmas: Bool
+    let accentColor: Color
+    let secondaryAccent: Color
+    let tintColor: Color
+    let borderColor: Color
+    let label: String
+
+    static func current() -> SGTaurusThemeSnapshot {
+        let defaults = UserDefaults.standard
+        let rawIndex = defaults.object(forKey: "spotifyglass.theme.preset") as? Int ?? 0
+        let index = max(0, min(7, rawIndex))
+        let isChristmas = index == 3
+        let rgbTable: [UInt32] = [
+            0x1ED760, // Taurus
+            0x8B7CFF, // Midnight Rain
+            0x25C7E8, // Ocean Abyss
+            0x159B58, // Christmas
+            0xFF9B55, // Sunset
+            0x1ED760, // Custom
+            0xD65CFF, // Cyberpunk
+            0x658CFF  // Deep Space
+        ]
+        let nameTable = [
+            "Taurus", "Midnight Rain", "Ocean Abyss", "Christmas",
+            "Sunset", "Custom", "Cyberpunk", "Deep Space"
+        ]
+        let accent: Color
+        if index == 5 {
+            accent = Color(uiColor: SGRedesignedUIStored() ? SGRAccentColor() : SGAccentColor())
+        } else {
+            let rgb = rgbTable[index]
+            accent = Color(
+                red: Double((rgb >> 16) & 255) / 255.0,
+                green: Double((rgb >> 8) & 255) / 255.0,
+                blue: Double(rgb & 255) / 255.0
+            )
+        }
+        let cranberry = Color(red: 0.82, green: 0.18, blue: 0.27)
+        let ivory = Color(red: 0.96, green: 0.94, blue: 0.90)
+        let secondaryAccent = isChristmas ? cranberry : accent.opacity(0.75)
+        let tintColor = isChristmas ? cranberry.opacity(0.14) : accent.opacity(0.08)
+        let borderColor = isChristmas ? cranberry.opacity(0.42) : Color.white.opacity(0.16)
+        let label = isChristmas ? "Christmas" : nameTable[index]
+        return SGTaurusThemeSnapshot(
+            presetIndex: index,
+            isChristmas: isChristmas,
+            accentColor: accent,
+            secondaryAccent: secondaryAccent,
+            tintColor: tintColor,
+            borderColor: borderColor,
+            label: label
+        )
+    }
+}
+
 private struct SGTaurusLiquidGlass: ViewModifier {
     var cornerRadius: CGFloat
+    var theme: SGTaurusThemeSnapshot
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         Group {
             if #available(iOS 26.0, *) {
                 content
+                    .background(theme.tintColor, in: shape)
                     .glassEffect(.clear, in: shape)
-                    .overlay(shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75))
+                    .overlay(shape.strokeBorder(theme.borderColor, lineWidth: theme.isChristmas ? 0.9 : 0.75))
             } else {
                 content
+                    .background(theme.tintColor, in: shape)
                     .background(.ultraThinMaterial.opacity(0.45), in: shape)
-                    .overlay(shape.strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75))
+                    .overlay(shape.strokeBorder(theme.borderColor, lineWidth: theme.isChristmas ? 0.9 : 0.75))
             }
         }
     }
 }
 
 private extension View {
-    func taurusLiquidGlass(cornerRadius: CGFloat = 16) -> some View {
-        modifier(SGTaurusLiquidGlass(cornerRadius: cornerRadius))
+    func taurusLiquidGlass(cornerRadius: CGFloat = 16, theme: SGTaurusThemeSnapshot) -> some View {
+        modifier(SGTaurusLiquidGlass(cornerRadius: cornerRadius, theme: theme))
     }
 }
 
@@ -61,12 +121,18 @@ private struct SGTaurusSettingsRoot: View {
     @State private var alertMessage = ""
     @State private var showingAlert = false
 
-    private var accent: Color { Color(uiColor: SGGreen()) }
+    private var theme: SGTaurusThemeSnapshot {
+        _ = revision
+        return SGTaurusThemeSnapshot.current()
+    }
+    private var accent: Color { theme.accentColor }
     private var canvas: Color { .black }
-    private var hairline: Color { Color.white.opacity(0.10) }
+    private var hairline: Color {
+        theme.isChristmas ? Color(red: 0.96, green: 0.94, blue: 0.90).opacity(0.16) : Color.white.opacity(0.10)
+    }
 
     private var refreshNotifications: [Notification.Name] {
-        var names = Set<Notification.Name>()
+        var names = Set<Notification.Name>([SGRAccentDidChangeNotification])
         for section in sections {
             for row in section.rows ?? [] {
                 if let name = row.refreshOn {
@@ -101,17 +167,18 @@ private struct SGTaurusSettingsRoot: View {
     }
 
     var body: some View {
+        let currentTheme = theme
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
-                consoleHeader
+                consoleHeader(theme: currentTheme)
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
 
-                commandSearchBar
+                commandSearchBar(theme: currentTheme)
                     .padding(.horizontal, 16)
 
                 if sections.count > 1 {
-                    sectionJumpRail
+                    sectionJumpRail(theme: currentTheme)
                 }
 
                 ForEach(visibleSections) { item in
@@ -120,12 +187,12 @@ private struct SGTaurusSettingsRoot: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .firstTextBaseline) {
                             Rectangle()
-                                .fill(accent.opacity(0.75))
+                                .fill(currentTheme.isChristmas ? currentTheme.secondaryAccent : accent.opacity(0.75))
                                 .frame(width: 2, height: 11)
                             if let title = section.title, !title.isEmpty {
                                 Text(title)
                                     .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(currentTheme.isChristmas ? Color(red: 0.96, green: 0.94, blue: 0.90).opacity(0.85) : .secondary)
                             }
                             Spacer()
                             Text("\(rows.count)")
@@ -137,7 +204,7 @@ private struct SGTaurusSettingsRoot: View {
                         VStack(spacing: 0) {
                             ForEach(Array(rows.enumerated()), id: \.element.index) { pos, entry in
                                 let row = entry.row
-                                settingsRow(row)
+                                settingsRow(row, theme: currentTheme)
                                 if pos != rows.count - 1 {
                                     Rectangle()
                                         .fill(hairline)
@@ -146,7 +213,7 @@ private struct SGTaurusSettingsRoot: View {
                                 }
                             }
                         }
-                        .taurusLiquidGlass(cornerRadius: 18)
+                        .taurusLiquidGlass(cornerRadius: 18, theme: currentTheme)
                         .padding(.horizontal, 16)
 
                         if let footer = section.footer, !footer.isEmpty {
@@ -184,14 +251,18 @@ private struct SGTaurusSettingsRoot: View {
         } message: { Text(alertMessage) }
     }
 
-    private var consoleHeader: some View {
+    private func consoleHeader(theme: SGTaurusThemeSnapshot) -> some View {
         ZStack(alignment: .bottomLeading) {
             SGTaurusHero(view: hero)
                 .frame(height: 172)
                 .clipped()
 
             LinearGradient(
-                colors: [
+                colors: theme.isChristmas ? [
+                    Color.black.opacity(0.05),
+                    Color(red: 0.05, green: 0.14, blue: 0.10).opacity(0.55),
+                    Color.black.opacity(0.84)
+                ] : [
                     Color.black.opacity(0.0),
                     Color.black.opacity(0.32),
                     Color.black.opacity(0.76)
@@ -205,20 +276,20 @@ private struct SGTaurusSettingsRoot: View {
                     .font(.system(size: 26, weight: .semibold))
                     .foregroundStyle(.white)
                 Spacer()
-                Text("Stereo")
+                Text(theme.label)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(theme.isChristmas ? Color(red: 0.96, green: 0.94, blue: 0.90) : .white.opacity(0.75))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .taurusLiquidGlass(cornerRadius: 10)
+                    .taurusLiquidGlass(cornerRadius: 10, theme: theme)
             }
             .padding(14)
         }
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(hairline, lineWidth: 0.66))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(theme.borderColor, lineWidth: 0.75))
     }
 
-    private var commandSearchBar: some View {
+    private func commandSearchBar(theme: SGTaurusThemeSnapshot) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13))
@@ -238,20 +309,20 @@ private struct SGTaurusSettingsRoot: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .taurusLiquidGlass(cornerRadius: 14)
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(search.isEmpty ? Color.white.opacity(0.10) : accent.opacity(0.55), lineWidth: 0.7))
+        .taurusLiquidGlass(cornerRadius: 14, theme: theme)
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(search.isEmpty ? theme.borderColor : theme.accentColor.opacity(0.65), lineWidth: 0.75))
     }
 
-    private var sectionJumpRail: some View {
+    private func sectionJumpRail(theme: SGTaurusThemeSnapshot) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                jumpChip(title: "All", isSelected: selectedSectionID == nil) {
+                jumpChip(title: "All", isSelected: selectedSectionID == nil, theme: theme) {
                     selectedSectionID = nil
                 }
                 ForEach(sections.indices, id: \.self) { idx in
                     let raw = sections[idx].title ?? "Section \(idx + 1)"
                     let shortTitle = raw.split(separator: " ").first.map(String.init) ?? raw
-                    jumpChip(title: shortTitle, isSelected: selectedSectionID == idx) {
+                    jumpChip(title: shortTitle, isSelected: selectedSectionID == idx, theme: theme) {
                         selectedSectionID = selectedSectionID == idx ? nil : idx
                     }
                 }
@@ -260,20 +331,25 @@ private struct SGTaurusSettingsRoot: View {
         }
     }
 
-    private func jumpChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+    private func jumpChip(title: String, isSelected: Bool, theme: SGTaurusThemeSnapshot, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
-                .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.78))
+                .foregroundStyle(isSelected ? Color.black : Color.white.opacity(0.82))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .taurusLiquidGlass(cornerRadius: 12)
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(isSelected ? accent.opacity(0.7) : Color.white.opacity(0.10), lineWidth: 0.7))
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(isSelected ? (theme.isChristmas ? theme.secondaryAccent : theme.accentColor) : Color.clear)
+                )
+                .taurusLiquidGlass(cornerRadius: 12, theme: theme)
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(isSelected ? theme.accentColor.opacity(0.85) : theme.borderColor, lineWidth: 0.75))
         }
         .buttonStyle(.plain)
     }
 
-    @ViewBuilder private func settingsRow(_ row: SGModRow) -> some View {
+    @ViewBuilder private func settingsRow(_ row: SGModRow, theme: SGTaurusThemeSnapshot) -> some View {
+        let rowAccent = theme.isChristmas ? theme.secondaryAccent : theme.accentColor
         if row.number != nil {
             let waitKey = row.waitsOn ?? ""
             let waiting = !waitKey.isEmpty && !SGFlag(waitKey, false)
@@ -299,7 +375,7 @@ private struct SGTaurusSettingsRoot: View {
                         revision += 1
                     }
                 ), in: minVal...maxVal, step: stepVal)
-                .tint(accent)
+                .tint(rowAccent)
             }
             .padding(.horizontal, 14).padding(.vertical, 11)
             .opacity(waiting ? 0.38 : 1)
@@ -312,7 +388,7 @@ private struct SGTaurusSettingsRoot: View {
                     Image(uiImage: image).resizable().scaledToFit().frame(width: 28, height: 28)
                 } else if let symbol = row.symbol, !symbol.isEmpty {
                     Image(systemName: symbol).font(.system(size: 16, weight: .regular))
-                        .foregroundStyle(Color(uiColor: row.color ?? SGGreen()))
+                        .foregroundStyle(theme.isChristmas ? theme.accentColor : Color(uiColor: row.color ?? SGGreen()))
                         .frame(width: 24, height: 24)
                 }
                 VStack(alignment: .leading, spacing: 3) {
@@ -323,7 +399,7 @@ private struct SGTaurusSettingsRoot: View {
                         Text(subtitle).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     if let progress = row.progress, progress() >= 0 {
-                        ProgressView(value: min(1, progress())).tint(accent).padding(.top, 4)
+                        ProgressView(value: min(1, progress())).tint(rowAccent).padding(.top, 4)
                     }
                 }
                 Spacer(minLength: 4)
@@ -332,7 +408,7 @@ private struct SGTaurusSettingsRoot: View {
                         get: { rowIsOn(row, key: key) },
                         set: { setRow(row, key: key, on: $0) }
                     ))
-                    .labelsHidden().toggleStyle(.switch).tint(accent).disabled(isLocked(row, key: key) || waiting)
+                    .labelsHidden().toggleStyle(.switch).tint(rowAccent).disabled(isLocked(row, key: key) || waiting)
                     if let info = row.info, !info.isEmpty {
                         Button { presentAlert(row.title ?? "About", info) } label: {
                             Image(systemName: "info.circle").foregroundStyle(.secondary).font(.system(size: 16))

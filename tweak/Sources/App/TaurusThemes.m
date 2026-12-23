@@ -19,15 +19,15 @@ static NSString *const kSGThemeDescriptions[] = {
     @"Signature green · graphite",
     @"Violet glow · midnight",
     @"Arctic cyan · deep ocean",
-    @"Evergreen · cranberry · winter ivory",
+    @"Pine green · cranberry · frosted glass",
     @"Amber glow · warm shadows",
     @"Your own accent colour",
     @"Neon magenta · dark city",
     @"Starlight blue · cosmic black"
 };
 static const uint32_t kSGThemeBackgrounds[] = {
-    0x101410, 0x0C0B18, 0x07141B, 0x071A12,
-    0x17100A, 0x101010, 0x12091B, 0x080D1A
+    0x000000, 0x000000, 0x000000, 0x000000,
+    0x000000, 0x000000, 0x000000, 0x000000
 };
 static const uint32_t kSGThemeAccents[] = {
     0x1ED760, 0x8B7CFF, 0x25C7E8, 0x159B58,
@@ -61,8 +61,8 @@ static NSString *SGThemeDescriptionAt(NSInteger index) {
 }
 static UIColor *SGThemeBackgroundAt(NSInteger index) {
     if (index == 5) {
-        NSInteger hex = SGInt(@"spotifyglass.theme.custom.background", 0x101010);
-        if (hex < 0 || hex > 0xFFFFFF) hex = 0x101010;
+        NSInteger hex = SGInt(@"spotifyglass.theme.custom.background", 0x000000);
+        if (hex < 0 || hex > 0xFFFFFF) hex = 0x000000;
         return SGThemeColor((uint32_t)hex);
     }
     return SGThemeColor(kSGThemeBackgrounds[MAX(0, MIN(7, index))]);
@@ -128,12 +128,13 @@ static BOOL SGThemeAtmosphereOn(void) {
 - (void)refresh {
     UIColor *accent = SGThemeAccentAt(self.themeIndex);
     UIColor *background = SGThemeBackgroundAt(self.themeIndex);
+    // Christmas previously had a harsh white/ivory band across the middle of the card.
+    // Keep it anchored to black with balanced evergreen and cranberry glass.
     NSArray *nextColors = self.themeIndex == 3 ? @[
-        (__bridge id)SGThemeColor(0x071A12).CGColor,
-        (__bridge id)SGThemeColor(0xA91F32).CGColor,
-        (__bridge id)SGThemeColor(0xF4F0E5).CGColor,
-        (__bridge id)SGThemeColor(0x159B58).CGColor,
-        (__bridge id)SGThemeColor(0x071A12).CGColor
+        (__bridge id)SGThemeColor(0x000000).CGColor,
+        (__bridge id)[SGThemeColor(0x159B58) colorWithAlphaComponent:0.34].CGColor,
+        (__bridge id)[SGThemeColor(0xC62839) colorWithAlphaComponent:0.26].CGColor,
+        (__bridge id)SGThemeColor(0x000000).CGColor
     ] : @[
         (__bridge id)[background colorWithAlphaComponent:1].CGColor,
         (__bridge id)[accent colorWithAlphaComponent:0.25].CGColor,
@@ -146,7 +147,7 @@ static BOOL SGThemeAtmosphereOn(void) {
         blend.fromValue = oldColors; blend.toValue = nextColors; blend.duration = 0.38;
         [self.gradient addAnimation:blend forKey:@"taurus.theme.cardBlend"];
     }
-    self.gradient.locations = self.themeIndex == 3 ? @[@0, @0.28, @0.52, @0.76, @1] : @[@0, @0.58, @1];
+    self.gradient.locations = self.themeIndex == 3 ? @[@0, @0.38, @0.72, @1] : @[@0, @0.58, @1];
     UIColor *orbColor = self.themeIndex == 3 ? SGThemeColor(0xD12D42) : accent;
     self.orb.backgroundColor = [orbColor colorWithAlphaComponent:0.24];
     self.orb.layer.shadowColor = orbColor.CGColor;
@@ -154,7 +155,7 @@ static BOOL SGThemeAtmosphereOn(void) {
     self.detailLabel.text = SGThemeDescriptionAt(self.themeIndex);
     self.check.hidden = !self.selectedTheme;
     self.layer.borderWidth = self.selectedTheme ? 1.7 : 0.8;
-    self.layer.borderColor = (self.selectedTheme ? accent : [UIColor colorWithWhite:1 alpha:0.10]).CGColor;
+    self.layer.borderColor = (self.selectedTheme ? orbColor : [UIColor colorWithWhite:1 alpha:0.10]).CGColor;
     self.accessibilityLabel = [NSString stringWithFormat:@"%@ theme%@", SGThemeNameAt(self.themeIndex), self.selectedTheme ? @", selected" : @""];
     self.accessibilityTraits = self.selectedTheme ? UIAccessibilityTraitButton | UIAccessibilityTraitSelected : UIAccessibilityTraitButton;
     [self.orb.layer removeAnimationForKey:@"taurus.theme.orbPulse"];
@@ -219,7 +220,7 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
     UIColorPickerViewController *picker = [UIColorPickerViewController new];
     picker.supportsAlpha = NO;
     if (background) {
-        NSInteger rgb = SGInt(@"spotifyglass.theme.custom.background", 0x101010);
+        NSInteger rgb = SGInt(@"spotifyglass.theme.custom.background", 0x000000);
         picker.selectedColor = SGThemeColor((uint32_t)rgb);
     } else {
         picker.selectedColor = SGThemeAccentAt(5);
@@ -246,9 +247,9 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
     self.title = @"Taurus Themes";
     self.tableView.scrollEnabled = NO;
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
-    self.tableView.backgroundColor = UIColor.clearColor;
+    self.tableView.backgroundColor = UIColor.blackColor;
     self.tableView.showsVerticalScrollIndicator = NO;
-    self.view.backgroundColor = SGPageBackground();
+    self.view.backgroundColor = UIColor.blackColor;
 
     _scroll = [UIScrollView new];
     _scroll.alwaysBounceVertical = YES;
@@ -571,7 +572,14 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
 
 - (void)themeCardTapped:(SGTaurusThemeCard *)card {
     SGSetInt(kSGThemePresetKey, card.themeIndex);
-    // Refresh the redesigned accent cache as well as the theme preview.
+    // Keep the redesigned accent synced for presets too, and notify SwiftUI/UIKit listeners.
+    if (card.themeIndex != 5) {
+        UIColor *presetAccent = SGThemeAccentAt(card.themeIndex);
+        NSInteger rgb = SGThemeRGBFromColor(presetAccent);
+        if (rgb >= 0) {
+            SGSetInt(SGKeyAccent, rgb);
+        }
+    }
     [NSNotificationCenter.defaultCenter postNotificationName:SGRAccentDidChangeNotification object:nil];
     [self refreshSelection];
     UIImpactFeedbackGenerator *feedback = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
@@ -592,16 +600,15 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
     NSInteger selected = SGThemeSelected();
     UIColor *accent = SGThemeAccentAt(selected);
     UIColor *background = SGThemeBackgroundAt(selected);
-    _atmosphereSwitch.onTintColor = accent;
+    _atmosphereSwitch.onTintColor = selected == 3 ? SGThemeColor(0xD12D42) : accent;
     _heroName.text = SGThemeNameAt(selected);
     _heroSubtitle.text = SGThemeDescriptionAt(selected);
-    _hero.backgroundColor = background;
+    _hero.backgroundColor = UIColor.blackColor;
     NSArray *nextHeroColors = selected == 3 ? @[
-        (__bridge id)SGThemeColor(0x06170F).CGColor,
-        (__bridge id)SGThemeColor(0x8F192B).CGColor,
-        (__bridge id)SGThemeColor(0xF4F0E5).CGColor,
-        (__bridge id)SGThemeColor(0x13864D).CGColor,
-        (__bridge id)SGThemeColor(0x06170F).CGColor
+        (__bridge id)SGThemeColor(0x000000).CGColor,
+        (__bridge id)[SGThemeColor(0x159B58) colorWithAlphaComponent:0.38].CGColor,
+        (__bridge id)[SGThemeColor(0xC62839) colorWithAlphaComponent:0.32].CGColor,
+        (__bridge id)SGThemeColor(0x000000).CGColor
     ] : @[
         (__bridge id)[background colorWithAlphaComponent:1].CGColor,
         (__bridge id)[accent colorWithAlphaComponent:0.28].CGColor,
@@ -616,7 +623,7 @@ static void SGThemePresentColorPicker(UIViewController *owner, BOOL background) 
     }
     UIView *previewArt = [_hero viewWithTag:702];
     UIView *previewLine = [_hero viewWithTag:703];
-    previewArt.backgroundColor = selected == 3 ? SGThemeColor(0xB51F34) : [accent colorWithAlphaComponent:0.88];
+    previewArt.backgroundColor = selected == 3 ? SGThemeColor(0xD12D42) : [accent colorWithAlphaComponent:0.88];
     previewLine.backgroundColor = selected == 3 ? SGThemeColor(0xF4F0E5) : accent;
     UIColor *heroGlowColor = selected == 3 ? SGThemeColor(0x159B58) : accent;
     _heroGlow.backgroundColor = [heroGlowColor colorWithAlphaComponent:0.25];
