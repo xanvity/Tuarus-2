@@ -120,17 +120,61 @@ jobs:
             fi
           } > out/failure-summary.txt
 
-      - name: Upload Taurus 2 build artifacts
-        if: always()
+      - name: Upload Taurus 2 IPA
+        if: success() && hashFiles('out/Taurus.ipa') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: Taurus-2-Build-${{ github.run_number }}
+          name: Taurus-2-IPA
+          path: out/Taurus.ipa
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Upload Taurus 2 ZIP
+        if: success() && hashFiles('out/Taurus_ipa.zip') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Taurus-2-ZIP
+          path: out/Taurus_ipa.zip
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Upload SHA-256 checksum
+        if: success() && hashFiles('out/Taurus.ipa.sha256') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Taurus-2-Checksum
+          path: out/Taurus.ipa.sha256
+          if-no-files-found: error
+
+      - name: Upload build diagnostics
+        if: always() && hashFiles('out/build-diagnostics.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Taurus-2-Build-Diagnostics
+          path: out/build-diagnostics.txt
           if-no-files-found: warn
-          path: |
-            out/Taurus.ipa
-            out/Taurus_ipa.zip
-            out/Taurus.ipa.sha256
-            out/failure-summary.txt
-            out/build-diagnostics.txt
-            out/pipeline-build.log
-            tweak/packages/*.deb
+
+      - name: Upload pipeline build log
+        if: always() && hashFiles('out/pipeline-build.log') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Taurus-2-Pipeline-Log
+          path: out/pipeline-build.log
+          if-no-files-found: warn
+
+      - name: Upload copy-ready failure log
+        if: failure() && hashFiles('out/failure-summary.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Taurus-2-Error-Log
+          path: out/failure-summary.txt
+          if-no-files-found: warn
+
+      - name: Upload Debian package
+        if: success() && hashFiles('tweak/packages/*.deb') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Taurus-2-Debian-Package
+          path: tweak/packages/*.deb
+          if-no-files-found: warn
+          compression-level: 0
