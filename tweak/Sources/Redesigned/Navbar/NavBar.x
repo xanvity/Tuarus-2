@@ -279,10 +279,6 @@ static CGFloat slotCentreX(UIView *view) {
 }
 %end
 
-void SGRRefreshTabBar(void) {
-    [sg_navbarRoot setNeedsLayout];
-}
-
 void SGRLogTabBarRow(UIView *tabBar) {
     UIStackView *stack = SGRowIn(tabBar);
     if (!stack) return;
