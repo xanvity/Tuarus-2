@@ -14,13 +14,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: taurus-2-ipa-${{ github.ref }}-arm64
+  group: taurus-2-ipa-${{ github.ref }}-intel
   cancel-in-progress: false
 
 jobs:
   build:
     name: Build Taurus 2
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 60
     env:
       THEOS: ${{ github.workspace }}/theos
@@ -36,8 +36,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "Runner architecture: $(uname -m)"
-          if [ "$(uname -m)" != "arm64" ]; then
-            echo "::error::Taurus 2 must build on Apple Silicon ARM64."
+          if [ "$(uname -m)" != "x86_64" ]; then
+            echo "::error::Taurus 2 must build on the Intel macOS runner (x86_64)."
             exit 1
           fi
           XCODE="/Applications/Xcode_26.5.app/Contents/Developer"
