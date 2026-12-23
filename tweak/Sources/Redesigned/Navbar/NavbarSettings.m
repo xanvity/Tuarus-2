@@ -248,7 +248,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    if (section == SGRNavbarSectionSwitch) return 5;
+    if (section == SGRNavbarSectionSwitch) return 4;
     return section == SGRNavbarSectionTabs ? (NSInteger)_entries.count : 1;
 }
 
@@ -274,17 +274,16 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     UITableViewCell *cell = SGDequeueCell(table, @"navbar");
     switch (path.section) {
         case SGRNavbarSectionSwitch: {
-            BOOL appleLiquid = path.row == 1, labels = path.row == 2, appleIcons = path.row == 3, motion = path.row == 4;
-            NSString *title = motion ? @"Moving tab background" : appleIcons ? @"Apple Music tab icons" : labels ? @"Hide labels" : appleLiquid ? @"Apple Music Liquid Layout" : @"Custom navbar";
-            NSString *detail = motion ? @"A slow color wash behind the glass bar" : appleIcons ? @"Use Apple's style for built-in tabs" : labels ? @"Icons only" : appleLiquid ? @"Use the wide, single-piece floating glass tab bar" : @"Customize and reorder Spotify's tabs";
+            BOOL labels = path.row == 1, appleIcons = path.row == 2, motion = path.row == 3;
+            NSString *title = motion ? @"Moving tab background" : appleIcons ? @"Apple Music tab icons" : labels ? @"Hide labels" : @"Custom navbar";
+            NSString *detail = motion ? @"A slow color wash behind the glass bar" : appleIcons ? @"Use Apple's style for built-in tabs" : labels ? @"Icons only" : @"Customize and reorder Spotify's tabs";
             SGFillCell(cell, title, detail, nil, nil);
             UISwitch *toggle = [UISwitch new];
             toggle.onTintColor = SGGreen();
             toggle.tag = path.row;
             toggle.on = motion ? SGFlag(SGRKeyNavbarMotionBackground, NO)
                 : appleIcons ? SGFlag(SGRKeyNavbarAppleIcons, NO)
-                : labels ? SGFlag(SGRKeyNavbarHideLabels, SGFlag(SGRKeyNavbarAppleMusicLiquid, NO) ? NO : YES)
-                : appleLiquid ? SGFlag(SGRKeyNavbarAppleMusicLiquid, NO) : SGEnabled(SGRKeyNavbar);
+                : labels ? SGFlag(SGRKeyNavbarHideLabels, YES) : SGEnabled(SGRKeyNavbar);
             [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = toggle;
             break;
@@ -467,14 +466,12 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
 }
 
 - (void)toggled:(UISwitch *)toggle {
-    if (toggle.tag == 4) {
+    if (toggle.tag == 3) {
         SGSetEnabled(SGRKeyNavbarMotionBackground, toggle.on);
-    } else if (toggle.tag == 3) {
-        SGSetEnabled(SGRKeyNavbarAppleIcons, toggle.on);
     } else if (toggle.tag == 2) {
-        SGSetEnabled(SGRKeyNavbarHideLabels, toggle.on);
+        SGSetEnabled(SGRKeyNavbarAppleIcons, toggle.on);
     } else if (toggle.tag == 1) {
-        SGSetEnabled(SGRKeyNavbarAppleMusicLiquid, toggle.on);
+        SGSetEnabled(SGRKeyNavbarHideLabels, toggle.on);
     } else {
         SGSetEnabled(SGRKeyNavbar, toggle.on);
     }

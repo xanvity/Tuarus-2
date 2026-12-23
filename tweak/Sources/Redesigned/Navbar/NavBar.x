@@ -165,9 +165,7 @@ void SGRComposeTabBar(UIView *tabBar) {
     NSMutableSet<NSString *> *keep = [NSMutableSet set];
     NSSet<NSString *> *removedStock = [NSSet setWithArray:SGRNavbarRemovedStock()];
 
-    // Apple Music Liquid owns the visible tab composition. Do not also inject Taurus's legacy custom tabs or apply its saved hide/order list.
-    BOOL appleLiquid = SGFlag(SGRKeyNavbarAppleMusicLiquid, NO);
-    if (SGEnabled(SGRKeyNavbar) && !appleLiquid) {
+    if (SGEnabled(SGRKeyNavbar)) {
         for (NSDictionary *entry in SGRNavbarLayout()) {
             NSString *ident = entry[SGRNavbarID];
             if (![ident isKindOfClass:NSString.class] || [placed containsObject:ident]) continue;
@@ -189,7 +187,7 @@ void SGRComposeTabBar(UIView *tabBar) {
     for (NSString *ident in sg_stockOrder) {
         UIView *item = stockViews[ident];
         if (!item || [wanted containsObject:item]) continue;
-        if (SGEnabled(SGRKeyNavbar) && !appleLiquid && [removedStock containsObject:ident]) {
+        if (SGEnabled(SGRKeyNavbar) && [removedStock containsObject:ident]) {
             item.hidden = YES;
             continue;
         }

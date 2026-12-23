@@ -1,7 +1,6 @@
 #import <UIKit/UIKit.h>
 
 #define SGRKeyNavbar @"spotifyglass.redesign.navbar"
-#define SGRKeyNavbarAppleMusicLiquid @"spotifyglass.redesign.navbar.appleMusicLiquid"
 // Icons only on the glass bar. Off unless set; applies as soon as the bar lays out again.
 #define SGRKeyNavbarHideLabels @"spotifyglass.redesign.navbar.hideLabels"
 #define SGRKeyNavbarAppleIcons @"spotifyglass.redesign.navbar.appleIcons"

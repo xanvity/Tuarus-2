@@ -217,7 +217,7 @@ static UIImage *glyphOf(UIView *item, BOOL active) {
                 break;
             }
         }
-        if (SGFlag(SGRKeyNavbarAppleIcons, NO) || SGFlag(SGRKeyNavbarAppleMusicLiquid, NO) || SGAppearanceModeStored() == SGAppearanceModeAppleMusic) {
+        if (SGFlag(SGRKeyNavbarAppleIcons, NO) || SGAppearanceModeStored() == SGAppearanceModeAppleMusic) {
             NSString *symbol = appleMusicSymbolForTab(title);
             if (symbol) return customGlyph(symbol, YES);
         }
@@ -615,7 +615,8 @@ static const NSUInteger kFadeStops = 7;
     UIVisualEffectView *_platterEnd;
     UIView *_platterCapsuleTint;
     UIView *_platterEndTint;
-    CAGradientLayer *_appleReflection;
+    CAGradientLayer *_capsuleReflection;
+    CAGradientLayer *_endReflection;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -639,7 +640,7 @@ static const NSUInteger kFadeStops = 7;
     _platterCapsuleTint = [UIView new];
     _platterEndTint = [UIView new];
     for (UIView *tint in @[_platterCapsuleTint, _platterEndTint]) {
-        tint.backgroundColor = [UIColor colorWithWhite:0 alpha:0.22];
+        tint.backgroundColor = UIColor.clearColor;
         tint.userInteractionEnabled = NO;
         tint.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     }
@@ -685,57 +686,62 @@ static const NSUInteger kFadeStops = 7;
     _platterEnd.hidden = !visible;
     if (!visible || CGRectIsEmpty(pill) || !isfinite(pill.size.width) || !isfinite(pill.size.height)) return;
 
-    BOOL appleLiquid = SGFlag(SGRKeyNavbarAppleMusicLiquid, NO);
     CGFloat height = MIN(pill.size.height, pill.size.width);
-    if (appleLiquid) {
-        height = MIN(64.0, MAX(56.0, height));
-        CGFloat width = MAX(1.0, self.bounds.size.width - 24.0);
-        CGRect frame = CGRectMake((self.bounds.size.width - width) * 0.5,
-                                  (self.bounds.size.height - height) * 0.5, width, height);
-        _platterCapsule.frame = frame;
-        _platterEnd.hidden = YES;
-        _platterCapsule.layer.cornerRadius = height * 0.5;
-        _platterCapsule.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.23].CGColor;
-        _platterCapsuleTint.frame = _platterCapsule.contentView.bounds;
-        _platterCapsuleTint.layer.cornerRadius = height * 0.5;
-        // Keep the system clear-glass material unobscured so artwork remains visible beneath it.
-        _platterCapsuleTint.backgroundColor = UIColor.clearColor;
-        if (!_appleReflection) {
-            _appleReflection = [CAGradientLayer layer];
-            _appleReflection.startPoint = CGPointMake(0.5, 0.0);
-            _appleReflection.endPoint = CGPointMake(0.5, 1.0);
-            _appleReflection.colors = @[
-                (id)[UIColor colorWithWhite:1 alpha:0.20].CGColor,
-                (id)[UIColor colorWithWhite:1 alpha:0.055].CGColor,
-                (id)[UIColor colorWithWhite:1 alpha:0.0].CGColor,
-                (id)[UIColor colorWithWhite:1 alpha:0.025].CGColor
-            ];
-            _appleReflection.locations = @[@0.0, @0.16, @0.68, @1.0];
-            [_platterCapsuleTint.layer addSublayer:_appleReflection];
-        }
-        _appleReflection.frame = _platterCapsuleTint.bounds;
-        _appleReflection.cornerRadius = height * 0.5;
-        _appleReflection.masksToBounds = YES;
-        return;
-    }
-    _platterEnd.hidden = NO;
-    _platterCapsule.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
-    _platterCapsuleTint.backgroundColor = [UIColor colorWithWhite:0 alpha:0.22];
     CGFloat endWidth = height;
     CGFloat gap = 8.0;
     CGRect endFrame = CGRectMake(CGRectGetMaxX(pill) - endWidth, CGRectGetMinY(pill), endWidth, height);
     CGRect capsuleFrame = CGRectMake(CGRectGetMinX(pill), CGRectGetMinY(pill),
                                      MAX(height, pill.size.width - endWidth - gap), height);
+
     _platterCapsule.frame = capsuleFrame;
     _platterEnd.frame = endFrame;
     _platterCapsule.layer.cornerRadius = height * 0.5;
     _platterEnd.layer.cornerRadius = height * 0.5;
+    _platterCapsule.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+    _platterEnd.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+
     _platterCapsuleTint.frame = _platterCapsule.contentView.bounds;
     _platterEndTint.frame = _platterEnd.contentView.bounds;
     _platterCapsuleTint.layer.cornerRadius = height * 0.5;
     _platterEndTint.layer.cornerRadius = height * 0.5;
-}
+    _platterCapsuleTint.backgroundColor = UIColor.clearColor;
+    _platterEndTint.backgroundColor = UIColor.clearColor;
 
+    // A restrained specular reflection gives the native glass a visible edge without
+    // placing a dark fill over the artwork or the content behind the custom tab bar.
+    if (!_capsuleReflection) {
+        _capsuleReflection = [CAGradientLayer layer];
+        _capsuleReflection.startPoint = CGPointMake(0.5, 0.0);
+        _capsuleReflection.endPoint = CGPointMake(0.5, 1.0);
+        _capsuleReflection.colors = @[
+            (id)[UIColor colorWithWhite:1 alpha:0.20].CGColor,
+            (id)[UIColor colorWithWhite:1 alpha:0.055].CGColor,
+            (id)[UIColor colorWithWhite:1 alpha:0.0].CGColor,
+            (id)[UIColor colorWithWhite:1 alpha:0.025].CGColor
+        ];
+        _capsuleReflection.locations = @[@0.0, @0.16, @0.68, @1.0];
+        [_platterCapsuleTint.layer addSublayer:_capsuleReflection];
+    }
+    if (!_endReflection) {
+        _endReflection = [CAGradientLayer layer];
+        _endReflection.startPoint = CGPointMake(0.5, 0.0);
+        _endReflection.endPoint = CGPointMake(0.5, 1.0);
+        _endReflection.colors = @[
+            (id)[UIColor colorWithWhite:1 alpha:0.20].CGColor,
+            (id)[UIColor colorWithWhite:1 alpha:0.055].CGColor,
+            (id)[UIColor colorWithWhite:1 alpha:0.0].CGColor,
+            (id)[UIColor colorWithWhite:1 alpha:0.025].CGColor
+        ];
+        _endReflection.locations = @[@0.0, @0.16, @0.68, @1.0];
+        [_platterEndTint.layer addSublayer:_endReflection];
+    }
+    _capsuleReflection.frame = _platterCapsuleTint.bounds;
+    _endReflection.frame = _platterEndTint.bounds;
+    _capsuleReflection.cornerRadius = height * 0.5;
+    _endReflection.cornerRadius = height * 0.5;
+    _capsuleReflection.masksToBounds = YES;
+    _endReflection.masksToBounds = YES;
+}
 - (void)setMotionVisible:(BOOL)visible {
     _motion.hidden = !visible;
     if (!visible) {
@@ -887,7 +893,7 @@ static void syncBar(UIView *stockBar) {
     NSArray<UIView *> *sources = tabItems(stockBar);
     if (!sources.count) return;
     // An item with no title is drawn by UIKit as its glyph alone, centred, on a bar of the same height.
-    BOOL hideLabels = SGFlag(SGRKeyNavbarHideLabels, SGFlag(SGRKeyNavbarAppleMusicLiquid, NO) ? NO : YES);
+    BOOL hideLabels = SGFlag(SGRKeyNavbarHideLabels, YES);
 
     if (![sources isEqualToArray:bar.sources]) {
         NSMutableArray<UITabBarItem *> *items = [NSMutableArray array];
@@ -970,7 +976,7 @@ NSString *SGRTabBarDiagnostics(void) {
     BOOL endVisible = endPiece && !endPiece.hidden && endPiece.alpha > 0.01 && !CGRectIsEmpty(endPiece.frame);
     NSMutableString *out = [NSMutableString string];
     [out appendFormat:@"TAURUS TAB BAR DIAGNOSTICS\nDate: %@\niOS: %@\nSpotify bundle: %@\n", [NSDate date], UIDevice.currentDevice.systemVersion, NSBundle.mainBundle.bundleIdentifier ?: @"unknown"];
-    [out appendFormat:@"Custom navbar enabled: %@\nApple Music Liquid Layout: %@\nRedesigned UI active: %@\n", SGEnabled(SGRKeyNavbar) ? @"YES" : @"NO", SGFlag(SGRKeyNavbarAppleMusicLiquid, NO) ? @"YES" : @"NO", SGRedesignedUI() ? @"YES" : @"NO"];
+    [out appendFormat:@"Custom navbar enabled: %@\nRedesigned UI active: %@\n", SGEnabled(SGRKeyNavbar) ? @"YES" : @"NO", SGRedesignedUI() ? @"YES" : @"NO"];
     [out appendFormat:@"Spotify tab-bar class found: %@\nTab item class found: %@\nCreate-menu item class found: %@\nContainer class found: %@\n", stockClass ? @"YES" : @"NO", itemClass ? @"YES" : @"NO", createClass ? @"YES" : @"NO", containerClass ? @"YES" : @"NO"];
     [out appendFormat:@"Stock tab bar detected: %@\nReplacement object created: %@\nReplacement host attached: %@\n", stockBar ? @"YES" : @"NO", bar ? @"YES" : @"NO", hostAttached ? @"YES" : @"NO"];
     [out appendFormat:@"Replacement attached to host: %@\nHost in window: %@\nHost hidden: %@\nHost alpha: %.2f\n", barAttached ? @"YES" : @"NO", host.window ? @"YES" : @"NO", host.hidden ? @"YES" : @"NO", host.alpha];
@@ -982,7 +988,7 @@ NSString *SGRTabBarDiagnostics(void) {
     else if (!hostAttached || !barAttached) [out appendString:@"LIKELY FAILURE: Replacement bar or host is not attached to the expected view hierarchy.\n"];
     else if (!host.window) [out appendString:@"LIKELY FAILURE: Glass host is attached but is not in a visible window.\n"];
     else if (bar.sources.count == 0 || bar.items.count == 0) [out appendString:@"LIKELY FAILURE: Replacement exists but Spotify tab items were not discovered.\n"];
-    else if (!capsuleVisible || (!SGFlag(SGRKeyNavbarAppleMusicLiquid, NO) && !endVisible)) [out appendString:@"LIKELY FAILURE: Tab items exist but the glass platter is hidden or has invalid geometry.\n"];
+    else if (!capsuleVisible || !endVisible) [out appendString:@"LIKELY FAILURE: Tab items exist but the glass platter is hidden or has invalid geometry.\n"];
     else [out appendString:@"STRUCTURE CHECK: Replacement and glass pieces are attached. If the stock bar is still visible, inspect the copied view hierarchy and runtime logs.\n"];
     return out;
 }
