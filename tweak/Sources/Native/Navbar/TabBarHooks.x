@@ -40,7 +40,6 @@ static void applyNativeTabAccent(UIView *bar) {
     }
 }
 
-
 @interface SGHomeHold : UILongPressGestureRecognizer
 @end
 
@@ -66,13 +65,26 @@ static UIView *tabBarOf(UIView *item) {
     return nil;
 }
 
+static void syncBarState(UIView *bar) {
+    if (!bar) return;
+    SGComposeTabBar(bar);
+    if (!SGEnabled(SGKeyNavbar)) {
+        bar.hidden = NO;
+        bar.alpha = 1.0;
+        applyNativeTabAccent(bar);
+        holdHome(bar);
+    }
+    SGLogTabBarRow(bar);
+}
+
 %hook _TtC23NavigationUI_TabBarImpl10TabBarView
 - (void)layoutSubviews {
     %orig;
-    SGComposeTabBar((UIView *)self);
-    applyNativeTabAccent((UIView *)self);
-    holdHome((UIView *)self);
-    SGLogTabBarRow((UIView *)self);
+    syncBarState((UIView *)self);
+}
+- (void)didMoveToWindow {
+    %orig;
+    syncBarState((UIView *)self);
 }
 %end
 
@@ -80,10 +92,7 @@ static UIView *tabBarOf(UIView *item) {
 static void itemDidLayOut(UIView *item) {
     UIView *bar = tabBarOf(item);
     if (!bar) return;
-    SGComposeTabBar(bar);
-    applyNativeTabAccent(bar);
-    holdHome(bar);
-    SGLogTabBarRow(bar);
+    syncBarState(bar);
 }
 
 %hook _TtC23NavigationUI_TabBarImpl21TabBarItemElementView

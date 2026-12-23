@@ -9,7 +9,7 @@ static const CGFloat kIconSize = 24;
 static const CGFloat kIconTop = 12.5;
 static const CGFloat kLabelTop = 35;
 static const CGFloat kLabelHeight = 14;
-static char kCustomKey, kOrderKey;
+static char kCustomKey, kOrderKey, kCustomBarKey;
 
 static CGRect sg_iconBox = {{0, kIconTop}, {kIconSize, kIconSize}};
 static CGRect sg_labelBox = {{0, kLabelTop}, {0, kLabelHeight}};
@@ -132,13 +132,33 @@ static void measureItem(UIView *item) {
     if (!sg_tabFont) sg_tabFont = ((UILabel *)label).font;
 }
 
-static NSMutableDictionary<NSString *, SGTabItemView *> *customItems(UIStackView *stack) {
-    NSMutableDictionary *items = objc_getAssociatedObject(stack, &kCustomKey);
-    if (!items) {
-        items = [NSMutableDictionary dictionary];
-        objc_setAssociatedObject(stack, &kCustomKey, items, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+static UIView *customBarFor(UIView *stockBar, BOOL createIfMissing) {
+    UIView *bar = objc_getAssociatedObject(stockBar, &kCustomBarKey);
+    if (!bar && createIfMissing && stockBar.superview) {
+        bar = [[UIView alloc] initWithFrame:stockBar.frame];
+        bar.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin;
+        bar.backgroundColor = UIColor.blackColor;
+        bar.accessibilityIdentifier = @"com.taurus.customTabBar";
+        [stockBar.superview insertSubview:bar aboveSubview:stockBar];
+        objc_setAssociatedObject(stockBar, &kCustomBarKey, bar, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    return items;
+    if (bar && stockBar.superview && bar.superview != stockBar.superview) {
+        [stockBar.superview insertSubview:bar aboveSubview:stockBar];
+    }
+    if (bar) {
+        bar.frame = stockBar.frame;
+    }
+    return bar;
+}
+
+static void teardownCustomBar(UIView *stockBar) {
+    UIView *bar = objc_getAssociatedObject(stockBar, &kCustomBarKey);
+    if (bar) {
+        [bar removeFromSuperview];
+        objc_setAssociatedObject(stockBar, &kCustomBarKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    stockBar.hidden = NO;
+    stockBar.alpha = 1.0;
 }
 
 void SGComposeTabBar(UIView *tabBar) {
@@ -158,57 +178,53 @@ void SGComposeTabBar(UIView *tabBar) {
     }
     if (sg_stockOrder && ![sg_stockOrder isEqualToArray:SGNavbarStock()]) SGSetNavbarStock(sg_stockOrder);
 
-    NSMutableDictionary<NSString *, SGTabItemView *> *custom = customItems(stack);
-    NSMutableArray<UIView *> *wanted = [NSMutableArray array];
-    NSMutableSet<NSString *> *placed = [NSMutableSet set];
-    NSMutableSet<NSString *> *keep = [NSMutableSet set];
+    if (!SGEnabled(SGKeyNavbar)) {
+        teardownCustomBar(tabBar);
+        for (NSString *ident in sg_stockOrder) {
+            stockViews[ident].hidden = NO;
+        }
+        return;
+    }
 
-    if (SGEnabled(SGKeyNavbar)) {
-        for (NSDictionary *entry in SGNavbarLayout()) {
-            NSString *ident = entry[SGNavbarID];
-            if (![ident isKindOfClass:NSString.class] || [placed containsObject:ident]) continue;
-            [placed addObject:ident];
-            BOOL hidden = [entry[SGNavbarHidden] boolValue];
-            if (entry[SGNavbarURI]) {
-                if (hidden) continue;
-                SGTabItemView *item = custom[ident];
-                if (item) [item applyEntry:entry];
-                else custom[ident] = item = [[SGTabItemView alloc] initWithEntry:entry];
-                [keep addObject:ident];
-                [wanted addObject:item];
-            } else if (stockViews[ident]) {
-                stockViews[ident].hidden = hidden;
-                [wanted addObject:stockViews[ident]];
-            }
+    UIView *customBar = customBarFor(tabBar, YES);
+    if (!customBar) return;
+
+    tabBar.hidden = YES;
+    tabBar.alpha = 0.0;
+
+    for (UIView *sub in [customBar.subviews copy]) {
+        [sub removeFromSuperview];
+    }
+
+    NSArray<NSDictionary *> *layout = SGNavbarLayout();
+    NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
+    if (layout.count) {
+        for (NSDictionary *entry in layout) {
+            if ([entry[SGNavbarHidden] boolValue]) continue;
+            [entries addObject:entry];
         }
     }
-    for (NSString *ident in sg_stockOrder) {
-        UIView *item = stockViews[ident];
-        if (!item || [wanted containsObject:item]) continue;
-        item.hidden = NO;
-        [wanted addObject:item];
-    }
-    for (NSString *ident in custom.allKeys) {
-        if ([keep containsObject:ident]) continue;
-        [custom[ident] removeFromSuperview];
-        [custom removeObjectForKey:ident];
+    if (!entries.count) {
+        for (NSString *ident in sg_stockOrder) {
+            [entries addObject:@{
+                SGNavbarID: ident,
+                SGNavbarTitle: ident,
+                SGNavbarURI: [ident isEqualToString:@"Search"] ? @"spotify:search" :
+                             ([ident isEqualToString:@"Your Library"] ? @"spotify:collection" : @"spotify:home"),
+                SGNavbarIcon: [ident isEqualToString:@"Search"] ? @"search" :
+                              ([ident isEqualToString:@"Your Library"] ? @"collection" : @"home"),
+            }];
+        }
     }
 
-    // A bar with nothing on it would strand whoever emptied it, so the last word is Spotify's.
-    BOOL empty = YES;
-    for (UIView *item in wanted) if (!item.hidden) empty = NO;
-    if (empty) for (UIView *item in wanted) item.hidden = NO;
-
-    for (UIView *item in wanted) {
-        if ([item isKindOfClass:SGTabItemView.class] && item.superview != stack) [stack addArrangedSubview:item];
-    }
-    NSMutableArray<UIView *> *order = [NSMutableArray array];
-    for (UIView *item in wanted) if (!item.hidden && item.superview == stack) [order addObject:item];
+    CGFloat itemWidth = customBar.bounds.size.width / MAX((CGFloat)entries.count, 1.0);
+    CGFloat itemHeight = customBar.bounds.size.height;
+    [entries enumerateObjectsUsingBlock:^(NSDictionary *entry, NSUInteger idx, BOOL *stop) {
+        SGTabItemView *item = [[SGTabItemView alloc] initWithEntry:entry];
+        item.frame = CGRectMake(idx * itemWidth, 0, itemWidth, itemHeight);
+        [customBar addSubview:item];
+    }];
     sg_row = stack;
-    if (![order isEqualToArray:objc_getAssociatedObject(stack, &kOrderKey)]) {
-        objc_setAssociatedObject(stack, &kOrderKey, order, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [stack setNeedsLayout];
-    }
 }
 
 static void centreContents(UIView *item) {
@@ -275,7 +291,11 @@ static CGFloat slotCentreX(UIView *view) {
 %end
 
 void SGRefreshTabBar(void) {
-    [sg_navbarRoot setNeedsLayout];
+    UIView *bar = sg_navbarRoot;
+    if (!bar) return;
+    SGComposeTabBar(bar);
+    [bar.superview setNeedsLayout];
+    [bar.superview layoutIfNeeded];
 }
 
 void SGLogTabBarRow(UIView *tabBar) {
