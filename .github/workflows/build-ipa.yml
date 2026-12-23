@@ -93,7 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x scripts/pipeline.sh
-          bash ./scripts/pipeline.sh ipa/spotify.ipa --no-flex -o out/Taurus.ipa
+          bash ./scripts/pipeline.sh ipa/spotify.ipa --no-flex -o out/Taurus.ipa 2>&1 | tee out/pipeline-build.log
           test -s out/Taurus.ipa
           zip -0 -j out/Taurus_ipa.zip out/Taurus.ipa
           shasum -a 256 out/Taurus.ipa | tee out/Taurus.ipa.sha256
