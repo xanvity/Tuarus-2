@@ -1,250 +1,66 @@
-name: Build Taurus 2 IPA
+name: Build IPA from your own Spotify IPA
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-      - ".gitlab-ci.yml"
   workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: "Direct link to a decrypted Spotify IPA"
+        required: true
+        type: string
+      upload_method:
+        description: "Where to put the result"
+        default: artifacts
+        type: choice
+        options: [artifacts, filebin, both]
 
-permissions:
-  contents: read
-
-concurrency:
-  group: taurus-2-ipa-${{ github.ref }}-intel
-  cancel-in-progress: false
+env:
+  THEOS: ${{ github.workspace }}/theos
 
 jobs:
   build:
-    name: Build Taurus 2
-    runs-on: macos-26-intel
-    timeout-minutes: 60
-    env:
-      THEOS: ${{ github.workspace }}/theos
-      TAURUS_INCREMENTAL_BUILD: "0"
-      IPA_URL: ${{ secrets.SPOTIFY_IPA_URL || 'https://files.catbox.moe/qa5eyg.ipa' }}
-
+    runs-on: macos-latest
     steps:
-      - name: Checkout Taurus 2
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: Select Xcode 26.5
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "Runner architecture: $(uname -m)"
-          if [ "$(uname -m)" != "x86_64" ]; then
-            echo "::error::Taurus 2 must build on the Intel macOS runner (x86_64)."
-            exit 1
-          fi
-          XCODE="/Applications/Xcode_26.5.app/Contents/Developer"
-          if [ ! -d "$XCODE" ]; then
-            echo "::error::Xcode 26.5 was not found on this runner."
-            ls -1 /Applications | grep -i Xcode || true
-            exit 1
-          fi
-          echo "DEVELOPER_DIR=$XCODE" >> "$GITHUB_ENV"
-          sudo xcode-select --switch "$XCODE"
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
+      - uses: levibostian/action-hide-sensitive-inputs@v1
 
-      - name: Cache cyan and uv packages
-        uses: actions/cache@v4
+      - uses: maxim-lobanov/setup-xcode@v1
         with:
-          path: |
-            ~/.cache/uv
-            ~/.local/share/uv/tools
-            ~/.local/bin/cyan
-          key: taurus-cyan-macos-${{ runner.arch }}-v1
-          restore-keys: |
-            taurus-cyan-macos-${{ runner.arch }}-
+          xcode-version: latest-stable
 
-      - name: Install build dependencies
-        shell: bash
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      - uses: actions/checkout@v5
+        with:
+          repository: theos/theos
+          path: theos
+          submodules: recursive
+
+      - name: Install tools
         run: |
-          set -euo pipefail
+          brew install make dpkg ldid
+          python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
 
-          # Install each tool separately. Homebrew's dpkg dependency graph pulls
-          # several build-only formulae and can spend a long time compiling them.
-          if ! command -v gmake >/dev/null 2>&1; then
-            brew install make
-          fi
-
-          if ! command -v ldid >/dev/null 2>&1; then
-            brew install ldid
-          fi
-
-          if ! command -v dpkg-deb >/dev/null 2>&1; then
-            # Skip optional/build-time dependency upgrades on the hosted runner.
-            brew install --ignore-dependencies dpkg
-          fi
-
-          if ! command -v uv >/dev/null 2>&1; then
-            curl -LsSf https://astral.sh/uv/install.sh | sh
-          fi
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.local/bin:$PATH"
-
-          if ! command -v cyan >/dev/null 2>&1; then
-            uv tool install 'cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw'
-          else
-            echo "Using cached cyan installation."
-          fi
-
-          gmake --version
-          dpkg-deb --version
-          ldid -h >/dev/null 2>&1 || true
-          cyan --help >/dev/null
-
-      - name: Install Theos
-        shell: bash
+      - name: Download IPA
         run: |
-          set -euo pipefail
-          git clone --recursive https://github.com/theos/theos.git "$THEOS"
-          test -d "$THEOS/sdks"
+          mkdir -p ipa
+          curl -fsSL "${{ inputs.ipa_url }}" -o ipa/spotify.ipa
+          case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
 
-      - name: Download decrypted Spotify IPA
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p ipa out
-          echo "Downloading the same IPA source used by Codemagic."
-          curl -fL --retry 3 --retry-delay 2 "$IPA_URL" -o ipa/spotify.ipa
-          test -s ipa/spotify.ipa
-          file ipa/spotify.ipa
-          unzip -tq ipa/spotify.ipa
+      - run: make release
 
-      - name: Generate Spotify flag table
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 scripts/extract-flags.py ipa/spotify.ipa
-          test -s tweak/Sources/Shared/Flags/SGFlagList.m
-          grep -q '^const SGFlagDef SGFlagTable\[\] = {' tweak/Sources/Shared/Flags/SGFlagList.m
-          grep -q '^const NSUInteger SGFlagCount =' tweak/Sources/Shared/Flags/SGFlagList.m
+      - uses: actions/upload-artifact@v5
+        if: inputs.upload_method != 'filebin'
+        with:
+          name: spoti.ipa
+          path: out/*.ipa
+          if-no-files-found: error
 
-      - name: Build Taurus 2 IPA
-        shell: bash
+      - name: Upload to filebin.net
+        if: inputs.upload_method != 'artifacts'
         run: |
-          set -euo pipefail
-          chmod +x scripts/pipeline.sh
-          bash ./scripts/pipeline.sh ipa/spotify.ipa --no-flex -o out/Taurus.ipa 2>&1 | tee out/pipeline-build.log
-          test -s out/Taurus.ipa
-          zip -0 -j out/Taurus_ipa.zip out/Taurus.ipa
-          shasum -a 256 out/Taurus.ipa | tee out/Taurus.ipa.sha256
-
-      - name: Collect errors only
-        if: failure()
-        shell: bash
-        run: |
-          set +e
-          mkdir -p out
-          : > out/errors-only.txt
-          for log in out/build-diagnostics.txt out/pipeline-build.log; do
-            if [ -f "$log" ]; then
-              sed -E 's/\x1B\[[0-9;]*[[:alpha:]]//g' "$log" |
-                grep -Ei '(^|[[:space:]])error:|fatal error:|undefined symbols for architecture|ld: |clang: error:|swiftc: error:|make\[[0-9]+\]: \*\*\*|make: \*\*\*|error \[|error:' |
-                awk '!seen[$0]++' >> out/errors-only.txt
-            fi
+          BIN="spotifyglass-${{ github.run_id }}"
+          echo "### filebin.net download" >> "$GITHUB_STEP_SUMMARY"
+          for f in out/*.ipa; do
+            curl -fsS -X POST -H "Content-Type: application/octet-stream" --data-binary "@$f" "https://filebin.net/$BIN/$(basename "$f")" >/dev/null
+            echo "- https://filebin.net/$BIN/$(basename "$f")" >> "$GITHUB_STEP_SUMMARY"
           done
-          if [ ! -s out/errors-only.txt ]; then
-            echo "Build failed but no compiler or linker error line was captured" > out/errors-only.txt
-          fi
-
-      - name: Send build errors to Taurus MCP
-        if: failure() && github.ref == 'refs/heads/main' && hashFiles('out/errors-only.txt') != ''
-        continue-on-error: true
-        timeout-minutes: 1
-        shell: bash
-        env:
-          TAURUS_MCP_BUILD_TOKEN: ${{ secrets.TAURUS_MCP_BUILD_TOKEN }}
-          BUILD_RUN_ID: ${{ github.run_id }}
-          BUILD_RUN_ATTEMPT: ${{ github.run_attempt }}
-          BUILD_RUN_NUMBER: ${{ github.run_number }}
-          BUILD_WORKFLOW_NAME: ${{ github.workflow }}
-          BUILD_BRANCH: ${{ github.ref_name }}
-          BUILD_COMMIT_SHA: ${{ github.sha }}
-          BUILD_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          BUILD_REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          if [ -z "${TAURUS_MCP_BUILD_TOKEN:-}" ]; then
-            echo "::warning::TAURUS_MCP_BUILD_TOKEN is not configured; errors remain available as the Taurus-2-Errors artifact."
-            exit 0
-          fi
-
-          python3 - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          payload = {
-              "repository": os.environ["BUILD_REPOSITORY"],
-              "run_id": os.environ["BUILD_RUN_ID"],
-              "run_attempt": int(os.environ["BUILD_RUN_ATTEMPT"]),
-              "run_number": os.environ["BUILD_RUN_NUMBER"],
-              "workflow_name": os.environ["BUILD_WORKFLOW_NAME"],
-              "branch": os.environ["BUILD_BRANCH"],
-              "commit_sha": os.environ["BUILD_COMMIT_SHA"],
-              "conclusion": "failure",
-              "job_name": "Build Taurus 2",
-              "run_url": os.environ["BUILD_RUN_URL"],
-              "errors": Path("out/errors-only.txt").read_text(encoding="utf-8", errors="replace"),
-          }
-          Path("out/build-report.json").write_text(json.dumps(payload), encoding="utf-8")
-          PY
-
-          curl --fail --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --max-time 20 \
-            -X POST "https://taurus-34.onrender.com/internal/github-actions/build-report" \
-            -H "Content-Type: application/json" \
-            -H "X-Taurus-Build-Token: ${TAURUS_MCP_BUILD_TOKEN}" \
-            --data-binary "@out/build-report.json"
-
-      - name: Upload errors
-        if: failure() && hashFiles('out/errors-only.txt') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: Taurus-2-Errors
-          path: out/errors-only.txt
-          if-no-files-found: error
-
-      - name: Upload Taurus 2 IPA
-        if: success() && hashFiles('out/Taurus.ipa') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: Taurus-2-IPA
-          path: out/Taurus.ipa
-          if-no-files-found: error
-          compression-level: 0
-
-      - name: Upload Taurus 2 ZIP
-        if: success() && hashFiles('out/Taurus_ipa.zip') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: Taurus-2-ZIP
-          path: out/Taurus_ipa.zip
-          if-no-files-found: error
-          compression-level: 0
-
-      - name: Upload SHA-256 checksum
-        if: success() && hashFiles('out/Taurus.ipa.sha256') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: Taurus-2-Checksum
-          path: out/Taurus.ipa.sha256
-          if-no-files-found: error
-
-      - name: Upload Debian package
-        if: success() && hashFiles('tweak/packages/*.deb') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: Taurus-2-Debian-Package
-          path: tweak/packages/*.deb
-          if-no-files-found: warn
-          compression-level: 0
+          echo "- _filebin deletes bins after a few days of inactivity, download promptly._" >> "$GITHUB_STEP_SUMMARY"
