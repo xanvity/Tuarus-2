@@ -1,46 +1,287 @@
-name: Build IPA from your own Spotify IPA
+name: Build IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      build_nova:
+        description: Also build the separate NOVA llama.cpp iOS engine
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   THEOS: ${{ github.workspace }}/theos
+  TAURUS_INCREMENTAL_BUILD: "0"
   IPA_URL: https://files.catbox.moe/qa5eyg.ipa
 
 jobs:
-  build:
+  build-theos-tweak:
+    name: Build Theos Tweak & IPA with NOVA
     runs-on: macos-26
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout Taurus 2
+        uses: actions/checkout@v5
 
-      - uses: levibostian/action-hide-sensitive-inputs@v1
-
-      - uses: maxim-lobanov/setup-xcode@v1
+      - name: Select Xcode 26.5
+        uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: '26.5'
 
-      - uses: actions/checkout@v5
+      - name: Restore build caches
+        uses: actions/cache@v4
         with:
-          repository: theos/theos
-          path: theos
-          submodules: recursive
+          path: |
+            theos
+            vendor/nova
+            tweak/.theos
+            .codemagic-cache/flags
+            ~/.local/bin
+            ~/.local/share/uv
+            ~/.cache/uv
+            ~/Library/Caches/Homebrew
+          key: taurus-build-${{ runner.os }}-${{ hashFiles('Makefile', 'codemagic.yaml', 'scripts/**') }}
+          restore-keys: |
+            taurus-build-${{ runner.os }}-
 
-      - name: Install tools
+      - name: Restore or Update Theos
         run: |
-          brew install make dpkg ldid
-          python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
+          set -euo pipefail
+          mkdir -p out .cm-step-logs
+          LOG=".cm-step-logs/restore-theos.log"
+          : > "$LOG"
+          {
+            if [ ! -d "$THEOS/.git" ]; then
+              rm -rf "$THEOS"
+              git clone --recursive https://github.com/theos/theos.git "$THEOS"
+            else
+              git -C "$THEOS" pull --ff-only
+              git -C "$THEOS" submodule update --init --recursive
+            fi
+          } 2>&1 | tee "$LOG"
 
-      - name: Download decrypted Spotify IPA
+      - name: Install Missing Build Tools
         run: |
-          mkdir -p ipa
-          curl -fsSL "$IPA_URL" -o ipa/spotify.ipa
-          case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "::error::Not an IPA"; exit 1 ;; esac
+          set -euo pipefail
+          mkdir -p out .cm-step-logs
+          LOG=".cm-step-logs/install-tools.log"
+          : > "$LOG"
+          {
+            missing=()
+            command -v gmake >/dev/null 2>&1 || missing+=(make)
+            command -v dpkg-deb >/dev/null 2>&1 || missing+=(dpkg)
+            command -v ldid >/dev/null 2>&1 || missing+=(ldid)
+            command -v zip >/dev/null 2>&1 || missing+=(zip)
+            command -v cmake >/dev/null 2>&1 || missing+=(cmake)
+            if [ "${#missing[@]}" -gt 0 ]; then
+              brew install "${missing[@]}"
+            else
+              echo "All required build tools are already installed."
+            fi
+          } 2>&1 | tee "$LOG"
 
-      - run: make release
+      - name: Download Decrypted IPA
+        run: |
+          set -euo pipefail
+          mkdir -p out .cm-step-logs
+          LOG=".cm-step-logs/download-ipa.log"
+          : > "$LOG"
+          {
+            curl -fL --retry 3 --retry-delay 2 -o decrypted.ipa "$IPA_URL"
+            test -s decrypted.ipa
+            file decrypted.ipa
+          } 2>&1 | tee "$LOG"
 
-      - uses: actions/upload-artifact@v5
+      - name: Generate Flag Table
+        run: |
+          set -euo pipefail
+          mkdir -p out .cm-step-logs .codemagic-cache/flags
+          LOG=".cm-step-logs/generate-flags.log"
+          : > "$LOG"
+          {
+            IPA_HASH="$(shasum -a 256 decrypted.ipa | awk '{print $1}')"
+            CACHED_TABLE=".codemagic-cache/flags/SGFlagList.m"
+            CACHED_HASH=".codemagic-cache/flags/ipa.sha256"
+            if [ -s "$CACHED_TABLE" ] && [ -s "$CACHED_HASH" ] && [ "$(cat "$CACHED_HASH")" = "$IPA_HASH" ]; then
+              echo "Spotify IPA unchanged; restoring cached flag table."
+              cp "$CACHED_TABLE" tweak/Sources/Shared/Flags/SGFlagList.m
+            else
+              echo "Spotify IPA changed; generating flag table."
+              python3 scripts/extract-flags.py decrypted.ipa
+              cp tweak/Sources/Shared/Flags/SGFlagList.m "$CACHED_TABLE"
+              printf '%s\n' "$IPA_HASH" > "$CACHED_HASH"
+            fi
+            grep -q '^const SGFlagDef SGFlagTable\[\] = {' tweak/Sources/Shared/Flags/SGFlagList.m
+            grep -q '^const NSUInteger SGFlagCount =' tweak/Sources/Shared/Flags/SGFlagList.m
+          } 2>&1 | tee "$LOG"
+
+      - name: Build Merged IPA and Zip
+        run: |
+          set -euo pipefail
+          mkdir -p out .cm-step-logs
+          LOG=".cm-step-logs/build-merged-ipa.log"
+          : > "$LOG"
+          {
+            export PATH="$HOME/.local/bin:$PATH"
+            if ! command -v uv >/dev/null 2>&1; then
+              curl -LsSf https://astral.sh/uv/install.sh | sh
+              export PATH="$HOME/.local/bin:$PATH"
+            fi
+            if ! command -v cyan >/dev/null 2>&1; then
+              uv tool install 'cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw'
+            fi
+            chmod +x scripts/pipeline.sh
+            bash ./scripts/pipeline.sh decrypted.ipa --no-flex -o out/Taurus.ipa
+            zip -0 -j out/Taurus_ipa.zip out/Taurus.ipa
+          } 2>&1 | tee "$LOG"
+
+      - name: Collect Failure Diagnostics Summary
+        if: always()
+        run: |
+          set +e
+          mkdir -p out
+          SUMMARY="out/failure-summary.txt"
+          LATEST_LOG="$(ls -t .cm-step-logs/*.log 2>/dev/null | head -n 1 || true)"
+          {
+            echo "=== Taurus 2 GitHub Actions Failure Diagnostics ==="
+            echo "Commit: ${GITHUB_SHA:-unknown}"
+            echo "Branch: ${GITHUB_REF_NAME:-unknown}"
+            echo "Run ID: ${GITHUB_RUN_ID:-unknown}"
+            echo "Latest step log: ${LATEST_LOG:-none}"
+            echo ""
+            if [ -n "$LATEST_LOG" ] && [ -f "$LATEST_LOG" ]; then
+              echo "--- Latest step log tail ---"
+              tail -n 120 "$LATEST_LOG"
+              echo ""
+            fi
+            if [ -f "out/build-diagnostics.txt" ]; then
+              echo "--- Build diagnostics ---"
+              cat "out/build-diagnostics.txt"
+              echo ""
+            fi
+            if [ -f "out/pipeline-build.log" ]; then
+              echo "--- Compiler errors ---"
+              grep -n -E ':(error|fatal error):' "out/pipeline-build.log" | sort -u || true
+              echo ""
+              echo "--- Build log tail ---"
+              tail -n 400 "out/pipeline-build.log"
+            fi
+          } > "$SUMMARY"
+          cat "$SUMMARY"
+
+      - name: Upload IPA and Build Diagnostics
+        if: always()
+        uses: actions/upload-artifact@v5
         with:
-          name: Taurus-2-IPA
-          path: out/*.ipa
-          if-no-files-found: error
+          name: Taurus-2-Build-${{ github.run_number }}
+          path: |
+            out/Taurus.ipa
+            out/Taurus_ipa.zip
+            out/failure-summary.txt
+            out/build-diagnostics.txt
+            out/pipeline-build.log
+            tweak/packages/*.deb
+          if-no-files-found: warn
+          retention-days: 14
+
+  build-nova-engine:
+    name: Build NOVA llama.cpp iOS Engine
+    if: ${{ inputs.build_nova }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Checkout Taurus 2
+        uses: actions/checkout@v5
+
+      - name: Select Xcode 26.5
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.5'
+
+      - name: Restore NOVA build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor/llama.cpp
+            out/NOVA_llama_static
+            ~/Library/Caches/Homebrew
+          key: nova-llama-${{ runner.os }}-${{ hashFiles('codemagic.yaml') }}
+          restore-keys: |
+            nova-llama-${{ runner.os }}-
+
+      - name: Install CMake
+        run: |
+          set -euo pipefail
+          command -v cmake >/dev/null 2>&1 || brew install cmake
+
+      - name: Download llama.cpp
+        run: |
+          set -euo pipefail
+          mkdir -p vendor
+          if [ ! -d vendor/llama.cpp/.git ]; then
+            git clone --depth 1 --recursive https://github.com/ggml-org/llama.cpp.git vendor/llama.cpp
+          else
+            git -C vendor/llama.cpp fetch --depth 1 origin
+            git -C vendor/llama.cpp reset --hard origin/HEAD
+            git -C vendor/llama.cpp submodule update --init --recursive
+          fi
+          git -C vendor/llama.cpp rev-parse HEAD
+
+      - name: Build iOS device framework
+        run: |
+          set -euo pipefail
+          cd vendor/llama.cpp
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path("build-xcframework.sh")
+          source = script.read_text()
+          needle = '        "${base_dir}/${build_dir}/vendor/hash/${release_dir}/libvendor-hash.a"\n'
+          addition = needle + '        "${base_dir}/${build_dir}/vendor/wuffs/${release_dir}/libvendor-wuffs.a"\n'
+          if "libvendor-wuffs.a" not in source:
+              if needle not in source:
+                  raise SystemExit("Could not locate llama.cpp static-library list; refusing an incomplete build")
+              script.write_text(source.replace(needle, addition, 1))
+          PY
+          chmod +x build-xcframework.sh
+          ./build-xcframework.sh ios-device
+          test -d build-apple/llama.xcframework
+          test -d build-ios-device/framework/llama.framework/Headers
+          mkdir -p "$GITHUB_WORKSPACE/out/NOVA_llama_static/include"
+          libs=(
+            build-ios-device/src/Release-iphoneos/libllama.a
+            build-ios-device/ggml/src/Release-iphoneos/libggml.a
+            build-ios-device/ggml/src/Release-iphoneos/libggml-base.a
+            build-ios-device/ggml/src/Release-iphoneos/libggml-cpu.a
+            build-ios-device/ggml/src/ggml-metal/Release-iphoneos/libggml-metal.a
+            build-ios-device/ggml/src/ggml-blas/Release-iphoneos/libggml-blas.a
+            build-ios-device/tools/mtmd/Release-iphoneos/libmtmd.a
+            build-ios-device/vendor/hash/Release-iphoneos/libvendor-hash.a
+            build-ios-device/vendor/wuffs/Release-iphoneos/libvendor-wuffs.a
+          )
+          existing=()
+          for lib in "${libs[@]}"; do
+            if [ -f "$lib" ]; then existing+=("$lib"); fi
+          done
+          test "${#existing[@]}" -ge 5
+          xcrun libtool -static -o "$GITHUB_WORKSPACE/out/NOVA_llama_static/libnova.a" "${existing[@]}"
+          cp -R build-ios-device/framework/llama.framework/Headers/. "$GITHUB_WORKSPACE/out/NOVA_llama_static/include/"
+          ditto -c -k --sequesterRsrc --keepParent "$GITHUB_WORKSPACE/out/NOVA_llama_static" "$GITHUB_WORKSPACE/out/NOVA_llama_static_ios.zip"
+          ditto -c -k --sequesterRsrc --keepParent build-apple/llama.xcframework "$GITHUB_WORKSPACE/out/NOVA_llama_ios.zip"
+
+      - name: Upload NOVA Engine Artifacts
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: Taurus-2-NOVA-${{ github.run_number }}
+          path: |
+            out/NOVA_llama_ios.zip
+            out/NOVA_llama_static_ios.zip
+          if-no-files-found: warn
+          retention-days: 14
