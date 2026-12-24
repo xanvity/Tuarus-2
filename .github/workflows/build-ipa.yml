@@ -76,7 +76,6 @@ jobs:
           {
             missing=()
             command -v gmake >/dev/null 2>&1 || missing+=(make)
-            command -v dpkg-deb >/dev/null 2>&1 || missing+=(dpkg)
             command -v ldid >/dev/null 2>&1 || missing+=(ldid)
             command -v zip >/dev/null 2>&1 || missing+=(zip)
             command -v cmake >/dev/null 2>&1 || missing+=(cmake)
@@ -85,6 +84,11 @@ jobs:
             else
               echo "All required build tools are already installed."
             fi
+            if ! command -v dpkg-deb >/dev/null 2>&1; then
+              echo "Installing dpkg without optional build-time dependencies."
+              brew install --ignore-dependencies dpkg
+            fi
+            dpkg-deb --version
           } 2>&1 | tee "$LOG"
 
       - name: Download Decrypted IPA
