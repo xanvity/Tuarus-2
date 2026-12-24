@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: build-ipa-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   THEOS: ${{ github.workspace }}/theos
@@ -47,9 +47,9 @@ jobs:
             ~/.local/share/uv
             ~/.cache/uv
             ~/Library/Caches/Homebrew
-          key: taurus-build-${{ runner.os }}-${{ hashFiles('Makefile', 'codemagic.yaml', 'scripts/**') }}
+          key: taurus-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Makefile', 'codemagic.yaml', 'scripts/**') }}
           restore-keys: |
-            taurus-build-${{ runner.os }}-
+            taurus-build-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Restore or Update Theos
         run: |
