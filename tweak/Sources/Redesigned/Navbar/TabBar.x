@@ -984,6 +984,21 @@ void SGRRefreshTabBar(void) {
     [stockBar layoutIfNeeded];
 }
 
+%hook _TtC23NavigationUI_TabBarImpl10TabBarView
+- (void)layoutSubviews {
+    %orig;
+    SGRComposeTabBar((UIView *)self);
+    syncBar((UIView *)self);
+}
+- (void)didMoveToWindow {
+    %orig;
+    if (self.window) {
+        SGRComposeTabBar((UIView *)self);
+        syncBar((UIView *)self);
+    }
+}
+%end
+
 static void hookContainer(Class cls) {
     if (!cls) return;
     SEL sel = @selector(viewDidLayoutSubviews);
