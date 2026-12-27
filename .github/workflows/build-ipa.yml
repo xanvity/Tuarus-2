@@ -197,21 +197,21 @@ jobs:
           retention-days: 14
 
       - name: Upload Taurus IPA
-        if: always() && hashFiles('out/Taurus.ipa') != ''
+        if: always()
         uses: actions/upload-artifact@v5
         with:
           name: Taurus-IPA-Build-${{ github.run_number }}
           path: out/Taurus.ipa
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
 
       - name: Upload Taurus ZIP
-        if: always() && hashFiles('out/Taurus_ipa.zip') != ''
+        if: always()
         uses: actions/upload-artifact@v5
         with:
           name: Taurus-ZIP-Build-${{ github.run_number }}
           path: out/Taurus_ipa.zip
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
 
   build-nova-engine:
