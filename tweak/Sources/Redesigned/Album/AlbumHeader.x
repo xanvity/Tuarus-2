@@ -85,6 +85,8 @@ static char kReadyContext;
     AVPlayerLooper *_looper;
     AVPlayerLayer *_motion;
     BOOL _observingReady;
+    NSString *_requestedAlbum;
+    NSString *_requestedArtist;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -109,7 +111,16 @@ static char kReadyContext;
     [self.layer addSublayer:_dissolve];
 
     self.fieldColor = SGRNeutralField();
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sgr_fieldColorDidChange) name:SGRFieldColorDidChangeNotification object:nil];
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center addObserver:self selector:@selector(sgr_fieldColorDidChange) name:SGRFieldColorDidChangeNotification object:nil];
+    for (NSNotificationName name in @[
+        UIApplicationDidBecomeActiveNotification,
+        UIApplicationWillResignActiveNotification,
+        NSProcessInfoPowerStateDidChangeNotification,
+        UIAccessibilityReduceMotionStatusDidChangeNotification
+    ]) {
+        [center addObserver:self selector:@selector(updateMotionSoon) name:name object:nil];
+    }
     return self;
 }
 
@@ -178,6 +189,8 @@ static char kReadyContext;
 }
 
 - (void)findMotionOf:(NSString *)album by:(NSString *)artist {
+    _requestedAlbum = [album copy];
+    _requestedArtist = [artist copy];
     if (!album.length || !artist.length || !SGFlag(SGRKeyAnimatedCovers, YES)) {
         _motionFor = nil;
         [self teardownMotion];
@@ -186,6 +199,8 @@ static char kReadyContext;
     if (SGRReduceMotion() || NSProcessInfo.processInfo.lowPowerModeEnabled) {
         _motionFor = nil;
         [self teardownMotion];
+        SGLog(@"redesign album: animated cover paused for \"%@\" (Reduce Motion=%d, Low Power=%d); will retry when available",
+              album, SGRReduceMotion(), NSProcessInfo.processInfo.lowPowerModeEnabled);
         return;
     }
 
@@ -194,6 +209,7 @@ static char kReadyContext;
 
     _motionFor = wanted;
     [self teardownMotion];
+    SGLog(@"redesign album: requesting Apple Music motion for \"%@\" by %@", album, artist);
 
     __weak SGRAlbumHero *weakSelf = self;
     SGAppleArtworkFind(artist, album, NO, ^(SGCanvas *canvas, NSString *note) {
@@ -238,21 +254,6 @@ static char kReadyContext;
     [_motion addObserver:self forKeyPath:@"readyForDisplay" options:0 context:&kReadyContext];
     _observingReady = YES;
 
-    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    [center removeObserver:self name:UIApplicationDidBecomeActiveNotification object:nil];
-    [center removeObserver:self name:UIApplicationWillResignActiveNotification object:nil];
-    [center removeObserver:self name:NSProcessInfoPowerStateDidChangeNotification object:nil];
-    [center removeObserver:self name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
-
-    for (NSNotificationName name in @[
-        UIApplicationDidBecomeActiveNotification,
-        UIApplicationWillResignActiveNotification,
-        NSProcessInfoPowerStateDidChangeNotification,
-        UIAccessibilityReduceMotionStatusDidChangeNotification
-    ]) {
-        [center addObserver:self selector:@selector(updateMotionSoon) name:name object:nil];
-    }
-
     [self updateMotion];
 }
 
@@ -275,7 +276,13 @@ static char kReadyContext;
 - (void)updateMotionSoon {
     __weak SGRAlbumHero *weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
-        [weakSelf updateMotion];
+        SGRAlbumHero *hero = weakSelf;
+        if (!hero) return;
+        if (hero->_player) {
+            [hero updateMotion];
+        } else if (hero->_requestedAlbum.length && hero->_requestedArtist.length) {
+            [hero findMotionOf:hero->_requestedAlbum by:hero->_requestedArtist];
+        }
     });
 }
 
