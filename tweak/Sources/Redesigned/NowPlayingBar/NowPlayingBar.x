@@ -564,6 +564,10 @@ static void togglePlayback(void);
     _title.numberOfLines = 1;
     _title.userInteractionEnabled = NO;
     [_titleClip addSubview:_title];
+    // Register the mini-player title with the shared title-effects engine.
+    // This keeps animated styles alive when the pill docks, expands, or refreshes its text.
+    SGSetNowPlayingBarTitleHost(self.contentView);
+    SGTrackNowPlayingBarTitleLabel(_title);
     _artist = [UILabel new];
     _artist.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
     _artist.textColor = [UIColor colorWithWhite:1 alpha:0.82];
@@ -618,7 +622,7 @@ static void togglePlayback(void);
     SGShapeGlass(self, radius, !expanded);
     roundView(self, radius);
     [self layoutTitle];
-    SGApplyPlayerTitleColorToLabel(_title);
+    SGTrackNowPlayingBarTitleLabel(_title);
     if (sg_miniProgressView) sg_miniProgressView.frame = self.bounds;
 }
 
